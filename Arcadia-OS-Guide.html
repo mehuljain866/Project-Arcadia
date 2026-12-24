@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Arcadia OS v1.67 — Field Manual</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 9mm 11mm;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 8.3pt;
+    line-height: 1.38;
+    color: #18181b;
+    background: #ffffff;
+  }
+  .page {
+    width: 100%;
+    page-break-after: always;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .page:last-child { page-break-after: auto; }
+
+  /* Minimal Editorial Header */
+  .hero {
+    background: #141416;
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 11px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .hero-left { display: flex; align-items: center; gap: 11px; }
+  .brand-mark {
+    width: 10px;
+    height: 30px;
+    border-radius: 4px;
+    background: #e60012;
+  }
+  .hero h1 {
+    font-size: 16pt;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    line-height: 1.05;
+  }
+  .hero p {
+    font-size: 7.6pt;
+    color: #a1a1aa;
+    margin-top: 2px;
+    letter-spacing: 0.2px;
+  }
+  .pill {
+    background: #27272a;
+    border: 1px solid #3f3f46;
+    color: #f4f4f5;
+    font-size: 7.2pt;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 99px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  /* Layout */
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+
+  .panel {
+    background: #f6f6f7;
+    border: 1px solid #e4e4e7;
+    border-radius: 9px;
+    padding: 9px 11px;
+  }
+  .panel.clean {
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+  }
+  .panel.dark-accent {
+    background: #fafafa;
+    border: 1px solid #d4d4d8;
+    border-left: 3.5px solid #e60012;
+  }
+  .section-title {
+    font-size: 7.6pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #18181b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .section-title::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e60012;
+    display: inline-block;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.7pt;
+  }
+  th {
+    text-align: left;
+    font-size: 6.9pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #52525b;
+    padding: 3px 5px;
+    border-bottom: 1.5px solid #18181b;
+  }
+  td {
+    padding: 3.2px 5px;
+    border-bottom: 1px solid #e4e4e7;
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+
+  /* Inline UI Chips */
+  kbd {
+    display: inline-block;
+    padding: 0.5px 4.5px;
+    font-size: 7pt;
+    font-weight: 700;
+    color: #18181b;
+    background: #ffffff;
+    border: 1px solid #a1a1aa;
+    border-bottom: 2px solid #71717a;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  code {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 7.1pt;
+    background: #e9e9ec;
+    color: #18181b;
+    padding: 0.5px 3.5px;
+    border-radius: 3px;
+  }
+  ul { padding-left: 13px; }
+  li { margin-bottom: 2.5px; }
+  .muted { color: #52525b; font-size: 7.4pt; }
+  .diagram-box {
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    padding: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 ==================== -->
+<div class="page">
+  <div class="hero">
+    <div class="hero-left">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>Arcadia OS Manual</h1>
+        <p>Controls, Shortcuts, Display &amp; System Reference — R36S</p>
+      </div>
+    </div>
+    <div class="pill">v1.67 · Quick Guide</div>
+  </div>
+
+  <!-- Vertical R36S Hardware Diagram -->
+  <div class="panel">
+    <div class="section-title">Console Layout &amp; Controls (R36S Vertical)</div>
+    <div class="diagram-box">
+      <svg viewBox="0 0 660 228" width="100%" height="205" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+        <!-- Back/Top Shoulder Buttons: L1 extreme left, L2 inside, R2 inside, R1 extreme right -->
+        <rect x="260" y="16" width="36" height="14" rx="4" fill="#18181b"/>
+        <text x="278" y="25.5" text-anchor="middle" fill="#fff" font-size="7.5" font-weight="700">L1</text>
+
+        <rect x="300" y="18" width="28" height="12" rx="3" fill="#52525b"/>
+        <text x="314" y="26.5" text-anchor="middle" fill="#fff" font-size="7" font-weight="700">L2</text>
+
+        <rect x="332" y="18" width="28" height="12" rx="3" fill="#52525b"/>
+        <text x="346" y="26.5" text-anchor="middle" fill="#fff" font-size="7" font-weight="700">R2</text>
+
+        <rect x="364" y="16" width="36" height="14" rx="4" fill="#18181b"/>
+        <text x="382" y="25.5" text-anchor="middle" fill="#fff" font-size="7.5" font-weight="700">R1</text>
+
+        <!-- Left Side: Power Button -->
+        <rect x="247" y="66" width="7" height="22" rx="3" fill="#e60012"/>
+
+        <!-- Right Side: Volume Buttons + OS MicroSD slot below -->
+        <rect x="406" y="60" width="7" height="36" rx="3" fill="#18181b"/>
+        <rect x="406" y="114" width="6" height="22" rx="1.5" fill="#71717a"/>
+
+        <!-- Main Vertical Console Shell -->
+        <rect x="252" y="28" width="156" height="190" rx="18" fill="#27272a" stroke="#18181b" stroke-width="2"/>
+
+        <!-- Screen Bezel & Display -->
+        <rect x="266" y="42" width="128" height="90" rx="7" fill="#0f0f11"/>
+        <rect x="272" y="48" width="116" height="74" rx="3" fill="#f4f4f5"/>
+        <!-- Mini Switch-like tiles inside screen -->
+        <rect x="279" y="64" width="22" height="22" rx="2.5" fill="#18181b"/>
+        <rect x="305" y="64" width="22" height="22" rx="2.5" fill="#e60012"/>
+        <rect x="331" y="64" width="22" height="22" rx="2.5" fill="#3f3f46"/>
+        <rect x="357" y="64" width="22" height="22" rx="2.5" fill="#a1a1aa"/>
+        <text x="330" y="57.5" text-anchor="middle" fill="#52525b" font-size="5.5" font-weight="700">640×480 IPS</text>
+        <!-- Tiny dock dots -->
+        <circle cx="305" cy="106" r="3.5" fill="#d4d4d8"/>
+        <circle cx="317" cy="106" r="3.5" fill="#d4d4d8"/>
+        <circle cx="329" cy="106" r="3.5" fill="#d4d4d8"/>
+        <circle cx="341" cy="106" r="3.5" fill="#d4d4d8"/>
+        <circle cx="353" cy="106" r="3.5" fill="#d4d4d8"/>
+
+        <!-- D-Pad (left) -->
+        <rect x="282" y="142" width="12" height="32" rx="2.5" fill="#111113"/>
+        <rect x="272" y="152" width="32" height="12" rx="2.5" fill="#111113"/>
+
+        <!-- Center FN button -->
+        <circle cx="330" cy="164" r="6" fill="#111113" stroke="#3f3f46" stroke-width="0.8"/>
+        <text x="330" y="166.2" text-anchor="middle" fill="#fff" font-size="4.8" font-weight="800">FN</text>
+
+        <!-- ABXY Face Buttons (right) -->
+        <circle cx="368" cy="144" r="6.5" fill="#2563eb"/><text x="368" y="146.5" text-anchor="middle" fill="#fff" font-size="6.2" font-weight="700">X</text>
+        <circle cx="382" cy="157" r="6.5" fill="#e60012"/><text x="382" y="159.5" text-anchor="middle" fill="#fff" font-size="6.2" font-weight="700">A</text>
+        <circle cx="354" cy="157" r="6.5" fill="#16a34a"/><text x="354" y="159.5" text-anchor="middle" fill="#fff" font-size="6.2" font-weight="700">Y</text>
+        <circle cx="368" cy="170" r="6.5" fill="#eab308"/><text x="368" y="172.5" text-anchor="middle" fill="#111" font-size="6.2" font-weight="700">B</text>
+
+        <!-- Dual Analog Sticks -->
+        <circle cx="294" cy="193" r="11" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+        <circle cx="294" cy="193" r="7" fill="#27272a"/>
+        <circle cx="366" cy="193" r="11" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+        <circle cx="366" cy="193" r="7" fill="#27272a"/>
+
+        <!-- Select / Start -->
+        <rect x="315" y="187" width="12" height="5" rx="2.5" fill="#111113"/>
+        <rect x="333" y="187" width="12" height="5" rx="2.5" fill="#111113"/>
+        <text x="321" y="199" text-anchor="middle" fill="#a1a1aa" font-size="4.4" font-weight="700">SEL</text>
+        <text x="339" y="199" text-anchor="middle" fill="#a1a1aa" font-size="4.4" font-weight="700">STR</text>
+
+        <!-- Bottom USB-C OTG port -->
+        <rect x="320" y="216" width="20" height="4" rx="2" fill="#71717a"/>
+
+        <!-- LEFT CALLOUTS -->
+        <line x1="260" y1="22" x2="210" y2="22" stroke="#52525b" stroke-width="1"/>
+        <text x="204" y="20" text-anchor="end" fill="#18181b" font-size="7.5" font-weight="700">L1 (outer) · L2 (inner)</text>
+        <text x="204" y="29" text-anchor="end" fill="#71717a" font-size="6.4">Cycle console tabs / Favorites</text>
+
+        <line x1="247" y1="77" x2="210" y2="77" stroke="#e60012" stroke-width="1.2"/>
+        <text x="204" y="75" text-anchor="end" fill="#18181b" font-size="7.5" font-weight="700">Power Button (Left)</text>
+        <text x="204" y="84" text-anchor="end" fill="#52525b" font-size="6.4">Tap: Sleep · Hold 0.4s: Power Off</text>
+
+        <line x1="272" y1="158" x2="210" y2="158" stroke="#52525b" stroke-width="1"/>
+        <text x="204" y="156" text-anchor="end" fill="#18181b" font-size="7.5" font-weight="700">D-Pad</text>
+        <text x="204" y="165" text-anchor="end" fill="#71717a" font-size="6.4">Hold to auto-repeat scroll</text>
+
+        <line x1="283" y1="193" x2="210" y2="193" stroke="#52525b" stroke-width="1"/>
+        <text x="204" y="191" text-anchor="end" fill="#18181b" font-size="7.5" font-weight="700">Analog Sticks</text>
+        <text x="204" y="200" text-anchor="end" fill="#71717a" font-size="6.4">Hold to scroll · Right to power off</text>
+
+        <!-- RIGHT CALLOUTS -->
+        <line x1="400" y1="22" x2="450" y2="22" stroke="#52525b" stroke-width="1"/>
+        <text x="456" y="20" fill="#18181b" font-size="7.5" font-weight="700">R2 (inner) · R1 (outer)</text>
+        <text x="456" y="29" fill="#71717a" font-size="6.4">L1 + R1 together → Favorites</text>
+
+        <line x1="413" y1="78" x2="450" y2="78" stroke="#e60012" stroke-width="1.2"/>
+        <text x="456" y="75" fill="#18181b" font-size="7.5" font-weight="700">Volume + / - (Right)</text>
+        <text x="456" y="84" fill="#52525b" font-size="6.4">Hold: Repeat · 2× Vol-: Mute</text>
+        <text x="456" y="93" fill="#e60012" font-size="6.4" font-weight="700">FN + Vol±: Brightness</text>
+
+        <line x1="412" y1="125" x2="450" y2="125" stroke="#52525b" stroke-width="1"/>
+        <text x="456" y="123" fill="#18181b" font-size="7.5" font-weight="700">OS MicroSD Slot (Right)</text>
+        <text x="456" y="132" fill="#71717a" font-size="6.4">Located below Volume buttons</text>
+
+        <line x1="388" y1="157" x2="450" y2="157" stroke="#52525b" stroke-width="1"/>
+        <text x="456" y="155" fill="#18181b" font-size="7.5" font-weight="700">A / B / X / Y</text>
+        <text x="456" y="164" fill="#71717a" font-size="6.4">A: Launch / Hold: Options · B: Back</text>
+
+        <line x1="340" y1="218" x2="450" y2="218" stroke="#52525b" stroke-width="1"/>
+        <text x="456" y="216" fill="#18181b" font-size="7.5" font-weight="700">USB-C OTG Port (Bottom)</text>
+        <text x="456" y="225" fill="#71717a" font-size="6.4">Connect to PC → "Arcadia OS" MTP</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Shortcuts Grid -->
+  <div class="row-2">
+    <div class="panel clean">
+      <div class="section-title">HOME Screen Shortcuts</div>
+      <table>
+        <tr><th style="width:44%">Input</th><th>Action</th></tr>
+        <tr><td><kbd>D-Pad</kbd> / <kbd>Stick</kbd></td><td>Browse games &amp; dock (hold to auto-repeat)</td></tr>
+        <tr><td><kbd>A</kbd> (tap)</td><td>Launch game / open dock app</td></tr>
+        <tr><td><kbd>A</kbd> (hold) / <kbd>START</kbd></td><td>Software Options (Play, Favorite, Info)</td></tr>
+        <tr><td><kbd>L1</kbd> / <kbd>R1</kbd></td><td>Cycle active consoles + <strong>Favorites</strong></td></tr>
+        <tr><td><kbd>L1</kbd> (on All Games)</td><td>Wrap directly to <strong>Favorites</strong></td></tr>
+        <tr><td><kbd>L1</kbd> + <kbd>R1</kbd></td><td>Jump to <strong>Favorites</strong> from any tab</td></tr>
+        <tr><td><kbd>SELECT</kbd> + <kbd>L1</kbd></td><td>Take PNG screenshot (white flash)</td></tr>
+        <tr><td><kbd>Vol+</kbd> / <kbd>Vol-</kbd></td><td>Volume ±10% (hold to repeat)</td></tr>
+        <tr><td><kbd>Vol-</kbd> × 2</td><td>Mute audio immediately (0%)</td></tr>
+        <tr><td><kbd>FN</kbd> + <kbd>Vol±</kbd></td><td>Brightness ±10% (hold to repeat)</td></tr>
+      </table>
+    </div>
+
+    <div class="panel clean">
+      <div class="section-title">In-Game &amp; Power Controls</div>
+      <table>
+        <tr><th style="width:44%">Input</th><th>Action</th></tr>
+        <tr><td><kbd>SELECT</kbd> + <kbd>START</kbd></td><td>Save &amp; exit back to HOME</td></tr>
+        <tr><td><kbd>SELECT</kbd> + <kbd>L1</kbd></td><td>Save PNG screenshot</td></tr>
+        <tr><td><kbd>Vol+</kbd> / <kbd>Vol-</kbd></td><td>Volume ±10% (hold to repeat)</td></tr>
+        <tr><td><kbd>Vol-</kbd> × 2</td><td>Mute audio immediately (0%)</td></tr>
+        <tr><td><kbd>FN</kbd> + <kbd>Vol±</kbd></td><td>Brightness ±10% (hold to repeat)</td></tr>
+        <tr><td><kbd>Power</kbd> (tap)</td><td>Real <code>s2idle</code> sleep (backlight off)</td></tr>
+        <tr><td><kbd>Power</kbd> (asleep)</td><td>Wake &amp; restore saved brightness</td></tr>
+        <tr><td><kbd>Power</kbd> (hold 0.4s)</td><td>Open <strong>slide to power off</strong> overlay</td></tr>
+        <tr><td><kbd>Right</kbd> / <kbd>Stick →</kbd></td><td>Slide red bar right to shut down</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>Y</kbd> / <kbd>B</kbd></td><td>On slider: Sleep / Restart / Cancel</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- Dock & Apps -->
+  <div class="panel">
+    <div class="section-title">HOME Dock &amp; Album Controls</div>
+    <div class="row-3">
+      <div>
+        <strong>Files · Album · Media</strong>
+        <ul>
+          <li><strong>Files:</strong> Browse <code>/sdcard</code>, launch ROMs</li>
+          <li><strong>Album:</strong> All Photos, Favorites, Screenshots</li>
+          <li><strong>Media:</strong> Videos (<code>mplayer</code>) &amp; Music</li>
+        </ul>
+      </div>
+      <div>
+        <strong>Theme · Settings · Power</strong>
+        <ul>
+          <li><strong>Theme:</strong> Basic White / Basic Black</li>
+          <li><strong>Settings:</strong> Full split-pane hardware panel</li>
+          <li><strong>Power:</strong> Tap = Sleep · Hold A = Power Off</li>
+        </ul>
+      </div>
+      <div>
+        <strong>Inside Album &amp; Media</strong>
+        <ul>
+          <li><kbd>Y</kbd> Favorite (Album) · <kbd>X</kbd> Delete item</li>
+          <li><strong>Hold <kbd>X</kbd>:</strong> Multi-select (<kbd>A</kbd> toggle, <kbd>X</kbd> delete, <kbd>B</kbd> cancel)</li>
+          <li><kbd>START</kbd> <code>...</code> Menu · <kbd>L1</kbd>/<kbd>R1</kbd> Filmstrip</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Basics -->
+  <div class="row-2">
+    <div class="panel dark-accent">
+      <div class="section-title">Setting Up Wallpaper &amp; Theme</div>
+      <ul>
+        <li><strong>Theme:</strong> Tap the Moon/Sun icon on the dock or open <strong>Settings → Theme</strong>.</li>
+        <li><strong>Wallpaper Dropdown:</strong> <strong>Settings → Display &amp; Sound → Wallpaper</strong>:
+          <ul>
+            <li><strong>None</strong> — Clean solid Switch background.</li>
+            <li><strong>Solid Color</strong> — Soft Blue, Mint, Lavender, Peach, Slate, Deep Teal.</li>
+            <li><strong>Pick Media</strong> — Choose any photo from Album; it blurs automatically behind frosted empty game slots.</li>
+          </ul>
+        </li>
+        <li><strong>From Album:</strong> Open a photo → <kbd>START</kbd> → <strong>Set as Wallpaper</strong> or <strong>Clear Wallpaper</strong>.</li>
+      </ul>
+    </div>
+
+    <div class="panel clean">
+      <div class="section-title">Display, Sleep &amp; Clock</div>
+      <ul>
+        <li><strong>Screen Off Timer:</strong> <strong>Settings → Display &amp; Sound</strong> (<code>Off</code> / <code>30s</code> / <code>1m</code> / <code>2m</code> / <code>5m</code>) puts the console into real sleep when idle.</li>
+        <li><strong>Sleep Auto-Off:</strong> Fully powers off after X minutes asleep (default <code>5m</code>).</li>
+        <li><strong>Charging Ring:</strong> Animated One UI-style ring with <code>%</code> inside when plugged in.</li>
+        <li><strong>Clock:</strong> Hidden by default — the R36S E3100 chip has <strong>no hardware RTC/CMOS</strong>. Toggle <strong>Show Clock</strong> in <strong>Settings → Date &amp; Time</strong>.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PAGE 2 ==================== -->
+<div class="page">
+  <div class="hero">
+    <div class="hero-left">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>Games, Covers &amp; Files</h1>
+        <p>Loading ROMs, USB Transfer, Folder Map &amp; Portability</p>
+      </div>
+    </div>
+    <div class="pill">Arcadia OS v1.67</div>
+  </div>
+
+  <!-- Workflow Diagram -->
+  <div class="panel">
+    <div class="section-title">Two Ways to Load Games &amp; Cover Art</div>
+    <div class="diagram-box">
+      <svg viewBox="0 0 660 112" width="100%" height="100" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+        <!-- Option A -->
+        <text x="10" y="29" fill="#e60012" font-size="8" font-weight="800">OPTION A</text>
+        <text x="10" y="40" fill="#52525b" font-size="6.8">Card Reader</text>
+
+        <rect x="74" y="13" width="106" height="36" rx="6" fill="#18181b"/>
+        <text x="127" y="29" text-anchor="middle" fill="#fff" font-size="7.8" font-weight="700">OPEN-CARD.bat</text>
+        <text x="127" y="40" text-anchor="middle" fill="#a1a1aa" font-size="6.5">Mounts card as D:</text>
+
+        <path d="M182 31 L204 31" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="206" y="13" width="144" height="36" rx="6" fill="#f6f6f7" stroke="#a1a1aa" stroke-width="1.2"/>
+        <text x="278" y="29" text-anchor="middle" fill="#18181b" font-size="7.8" font-weight="700">Copy ROMs to D:\</text>
+        <text x="278" y="40" text-anchor="middle" fill="#52525b" font-size="6.5" font-family="Consolas,monospace">nzeus\games\roms\&lt;sys&gt;\</text>
+
+        <path d="M352 31 L374 31" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="376" y="13" width="148" height="36" rx="6" fill="#18181b"/>
+        <text x="450" y="29" text-anchor="middle" fill="#fff" font-size="7.8" font-weight="700">CLOSE-CARD.bat</text>
+        <text x="450" y="40" text-anchor="middle" fill="#a1a1aa" font-size="6.5">Fetches covers + locks card</text>
+
+        <path d="M526 31 L548 31" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="550" y="13" width="100" height="36" rx="6" fill="#f6f6f7" stroke="#18181b" stroke-width="1.4"/>
+        <text x="600" y="29" text-anchor="middle" fill="#18181b" font-size="7.8" font-weight="700">Boot Console</text>
+        <text x="600" y="40" text-anchor="middle" fill="#52525b" font-size="6.5">Auto-rescans ROMs</text>
+
+        <!-- Option B -->
+        <text x="10" y="81" fill="#e60012" font-size="8" font-weight="800">OPTION B</text>
+        <text x="10" y="92" fill="#52525b" font-size="6.8">USB Cable</text>
+
+        <rect x="74" y="65" width="106" height="36" rx="6" fill="#18181b"/>
+        <text x="127" y="81" text-anchor="middle" fill="#fff" font-size="7.8" font-weight="700">Plug OTG → PC</text>
+        <text x="127" y="92" text-anchor="middle" fill="#a1a1aa" font-size="6.5">Appears as "Arcadia OS"</text>
+
+        <path d="M182 83 L204 83" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="206" y="65" width="144" height="36" rx="6" fill="#f6f6f7" stroke="#a1a1aa" stroke-width="1.2"/>
+        <text x="278" y="81" text-anchor="middle" fill="#18181b" font-size="7.8" font-weight="700">Drag ROMs via MTP</text>
+        <text x="278" y="92" text-anchor="middle" fill="#52525b" font-size="6.5" font-family="Consolas,monospace">Games\roms\&lt;sys&gt;\</text>
+
+        <path d="M352 83 L374 83" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="376" y="65" width="148" height="36" rx="6" fill="#18181b"/>
+        <text x="450" y="81" text-anchor="middle" fill="#fff" font-size="7.8" font-weight="700">sync-covers.bat</text>
+        <text x="450" y="92" text-anchor="middle" fill="#a1a1aa" font-size="6.5">Downloads &amp; pushes PNGs</text>
+
+        <path d="M526 83 L548 83" stroke="#e60012" stroke-width="1.8" marker-end="url(#arw)"/>
+        <rect x="550" y="65" width="100" height="36" rx="6" fill="#f6f6f7" stroke="#18181b" stroke-width="1.4"/>
+        <text x="600" y="81" text-anchor="middle" fill="#18181b" font-size="7.8" font-weight="700">Restart UI</text>
+        <text x="600" y="92" text-anchor="middle" fill="#52525b" font-size="6.5">Settings → Power</text>
+
+        <defs>
+          <marker id="arw" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="#e60012"/>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Supported Systems -->
+  <div class="panel clean">
+    <div class="section-title">Supported Systems &amp; Accepted ROM Extensions</div>
+    <table>
+      <tr><th>System</th><th>Folder (inside <code>&lt;SD&gt;\nzeus\games\roms\</code>)</th><th>Extensions</th><th>Core / Emulator</th></tr>
+      <tr><td><strong>Game Boy Advance</strong></td><td><code>gba\</code></td><td><code>.gba</code></td><td>gpSP (libretro)</td></tr>
+      <tr><td><strong>Game Boy Color</strong></td><td><code>gbc\</code></td><td><code>.gbc</code>, <code>.gb</code></td><td>Gambatte (libretro)</td></tr>
+      <tr><td><strong>Game Boy</strong></td><td><code>gb\</code></td><td><code>.gb</code></td><td>Gambatte (libretro)</td></tr>
+      <tr><td><strong>Nintendo NES</strong></td><td><code>nes\</code></td><td><code>.nes</code></td><td>FCEUmm (libretro)</td></tr>
+      <tr><td><strong>Super Nintendo</strong></td><td><code>snes\</code></td><td><code>.sfc</code>, <code>.smc</code></td><td>Snes9x 2005</td></tr>
+      <tr><td><strong>Sega Mega Drive</strong></td><td><code>megadrive\</code></td><td><code>.md</code>, <code>.bin</code>, <code>.gen</code></td><td>Genesis Plus GX</td></tr>
+      <tr><td><strong>PlayStation 1</strong></td><td><code>psx\</code></td><td><code>.cue</code> (+ <code>.bin</code>), <code>.chd</code>, <code>.pbp</code>, <code>.iso</code></td><td>nzeus-pcsx</td></tr>
+    </table>
+    <p class="muted" style="margin-top:4px;"><strong>PS1 note:</strong> A bare <code>.bin</code> file will not show up — always copy its matching <code>.cue</code> file too, and make sure the filename case inside the <code>.cue</code> matches the <code>.bin</code> on disk.</p>
+  </div>
+
+  <!-- Paths & Scripts -->
+  <div class="row-2">
+    <div class="panel">
+      <div class="section-title">Directory Map</div>
+      <table style="font-size:7.4pt;">
+        <tr><td><code>&lt;SD&gt;\nzeus\games\roms\&lt;sys&gt;\</code></td><td>ROMs (<code>D:\nzeus\games\roms\</code>)</td></tr>
+        <tr><td><code>&lt;SD&gt;\nzeus\games\covers\&lt;sys&gt;\</code></td><td>200×200 PNG box art</td></tr>
+        <tr><td><code>&lt;SD&gt;\nzeus\videos\</code></td><td>Videos for Media app</td></tr>
+        <tr><td><code>&lt;SD&gt;\pictures\Screenshots\</code></td><td>PNG screenshots (<kbd>SEL</kbd>+<kbd>L1</kbd>)</td></tr>
+        <tr><td><code>&lt;SD&gt;\nzeus\nzroot.img</code></td><td>OS root filesystem</td></tr>
+        <tr><td><code>&lt;SD&gt;\nzeus\nzdata.img</code></td><td>Emulators, cores &amp; saves</td></tr>
+        <tr><td><code>/data/arcadia/favorites.txt</code></td><td>Favorite games list</td></tr>
+        <tr><td><code>/data/arcadia/album_favs.txt</code></td><td>Favorite photos list</td></tr>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">PC Helper Scripts (<code>NDECK\</code>)</div>
+      <table style="font-size:7.4pt;">
+        <tr><td><code>install.bat</code></td><td>Update OS (live progress bar). Press <strong>Enter</strong> at <code>nzdata.img</code> prompt to keep saves.</td></tr>
+        <tr><td><code>install-new-card.bat</code></td><td>Set up a brand-new blank microSD card.</td></tr>
+        <tr><td><code>OPEN-CARD.bat</code></td><td>Mounts R36S card in Windows (<code>D:</code>).</td></tr>
+        <tr><td><code>CLOSE-CARD.bat</code></td><td>Fetches missing covers &amp; locks card.</td></tr>
+        <tr><td><code>sync-covers.bat</code></td><td>Syncs covers via USB MTP or SD reader.</td></tr>
+        <tr><td><code>add-games.bat</code></td><td>Copies ROMs from PC <code>games\</code> folder.</td></tr>
+        <tr><td><code>FIX-CARD.bat</code></td><td>Repairs scrambled boot sector.</td></tr>
+        <tr><td><code>uninstall.bat</code></td><td>Restores original stock OS.</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- Portability -->
+  <div class="panel dark-accent">
+    <div class="section-title">Portability &amp; Sharing</div>
+    <div class="row-2">
+      <ul>
+        <li><strong>Fully portable:</strong> Copy the entire <code>NDECK\</code> folder together (<code>card\</code>, <code>more\</code>, and all <code>.bat</code> scripts).</li>
+        <li><strong>Do NOT rename:</strong> <code>nzroot.img</code>, <code>nzdata.img</code>, or <code>\nzeus\</code> (required by the bootloader).</li>
+        <li><strong>Keep untouched:</strong> <code>more\installer\your-console\CUBEGM-backup</code> and <code>Bubbles.scr</code>.</li>
+      </ul>
+      <ul>
+        <li><strong>New blank card:</strong> Use <code>install-new-card.bat</code> with the target console's own <code>cubegm\Bubbles.scr</code> board file.</li>
+        <li><strong>Existing card:</strong> Run <code>install.bat</code> and press <strong>Enter</strong> on the <code>nzdata.img</code> prompt to preserve saves.</li>
+        <li><strong>USB transfer:</strong> Use the bottom <strong>OTG</strong> port with a data cable; wait ~20s after boot for <code>This PC\Arcadia OS</code>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Troubleshooting -->
+  <div class="panel clean">
+    <div class="section-title">Quick Troubleshooting</div>
+    <div class="row-3">
+      <div><strong>PS1 game missing?</strong><br>Copy the <code>.cue</code> file alongside its <code>.bin</code> in <code>roms\psx\</code> with matching filename case.</div>
+      <div><strong>Cover art missing?</strong><br>Run <code>CLOSE-CARD.bat</code> (card reader) or <code>sync-covers.bat</code> (USB MTP). Uses Libretro Thumbnails.</div>
+      <div><strong>USB not appearing?</strong><br>Plug into bottom <strong>OTG</strong> port with a data cable while powered on, wait ~20s, and replug once.</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

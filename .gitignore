@@ -1,0 +1,30 @@
+# Large disk images (upload to GitHub Releases instead; >100 MB limit)
+*.img
+*.img.part
+*.qcow2
+
+# User ROMs, saves, personal backups, logs
+*.gba
+*.gbc
+*.gb
+*.nes
+*.sfc
+*.smc
+*.md
+*.bin
+*.cue
+*.iso
+*.chd
+*.pbp
+*.nds
+*.sav
+*.srm
+your-console/
+CUBEGM-backup/
+*-log*.txt
+nzeus-logs-*/
+
+# Build outputs / OS clutter
+arcadia-home-mips
+Thumbs.db
+.DS_Store
