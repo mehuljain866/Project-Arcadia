@@ -11,6 +11,8 @@
 *.sfc
 *.smc
 *.md
+!README.md
+!*.MD
 *.bin
 *.cue
 *.iso
