@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Arcadia - R36S OS Frontend</title>
+  <meta name="description" content="A pure-C Nintendo Switch-style frontend, power manager, and portable SD/USB toolchain for the R36S V2.7 clone.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Project Arcadia home">
+        <svg class="brand-icon" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="7" fill="currentColor" opacity="0.1"/>
+          <rect x="6" y="4" width="16" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
+          <rect x="9" y="7" width="10" height="7" rx="1.5" fill="#0ab9e6"/>
+          <circle cx="14" cy="18.5" r="1.4" fill="#e60012"/>
+        </svg>
+        <span>Project Arcadia</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#workflow">Workflow</a>
+        <a href="#simulator">Controls</a>
+        <a href="#gallery">Gallery</a>
+        <a href="#systems">Systems</a>
+        <a href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Manual</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <span class="theme-label" id="themeLabel">Dark</span>
+        </button>
+        <a class="btn btn-sm btn-primary" href="https://github.com/mehuljain866/Project-Arcadia">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">Arcadia OS v1.67 for R36S V2.7</div>
+          <h1>A clean handheld frontend built in pure C.</h1>
+          <p class="lead">
+            Project Arcadia replaces the stock launcher on the HiChip E3100 R36S clone with a fast Switch-style interface running straight on <code>/dev/fb0</code>. It adds real sleep, USB MTP file transfer, integer-scaled emulators, and automatic box art scripts.
+          </p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Read two-page manual</a>
+            <a class="btn btn-secondary" href="https://github.com/mehuljain866/Project-Arcadia/tree/main/Arcadia%20OS%20Essential%20Files">Download helper tools</a>
+          </div>
+          <div class="hero-meta">
+            <span>Single-core MIPS 74Kc at 900 MHz</span>
+            <span>128 MB RAM</span>
+            <span>GPLv3</span>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <svg viewBox="0 0 420 340" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="pktCyan" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#0ab9e6"/>
+                <stop offset="100%" stop-color="#10b981"/>
+              </linearGradient>
+            </defs>
+            <!-- Signal paths connecting chips to R36S -->
+            <path id="pathL" d="M78 118 C118 118, 122 140, 152 148" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 6"/>
+            <path id="pathR" d="M342 222 C304 222, 298 190, 268 182" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 6"/>
+            <circle cx="0" cy="0" r="4.5" fill="#0ab9e6" opacity="0">
+              <animateMotion dur="2.6s" begin="0s" repeatCount="indefinite" path="M78 118 C118 118, 122 140, 152 148"/>
+              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
+            </circle>
+            <circle cx="0" cy="0" r="4.5" fill="#10b981" opacity="0">
+              <animateMotion dur="2.8s" begin="0.8s" repeatCount="indefinite" path="M342 222 C304 222, 298 190, 268 182"/>
+              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="2.8s" begin="0.8s" repeatCount="indefinite"/>
+            </circle>
+
+            <!-- Floating callout pills -->
+            <rect x="10" y="96" width="96" height="44" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+            <text x="58" y="114" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="600">FRAMEBUFFER</text>
+            <text x="58" y="129" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">640 x 480</text>
+
+            <rect x="314" y="200" width="96" height="44" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+            <text x="362" y="218" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="600">TRANSFER</text>
+            <text x="362" y="233" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">USB MTP</text>
+
+            <!-- Orbit ring -->
+            <circle cx="210" cy="170" r="136" fill="none" stroke="#0ab9e6" stroke-width="1" opacity="0.2" stroke-dasharray="6 9">
+              <animateTransform attributeName="transform" type="rotate" from="0 210 170" to="360 210 170" dur="40s" repeatCount="indefinite"/>
+            </circle>
+
+            <!-- Vertical R36S -->
+            <rect x="148" y="34" width="30" height="12" rx="4" fill="#18181b"/>
+            <rect x="182" y="36" width="22" height="10" rx="3" fill="#52525b"/>
+            <rect x="216" y="36" width="22" height="10" rx="3" fill="#52525b"/>
+            <rect x="242" y="34" width="30" height="12" rx="4" fill="#18181b"/>
+            <rect x="130" y="96" width="6" height="24" rx="2.5" fill="#e60012"/>
+            <rect x="284" y="90" width="6" height="38" rx="2.5" fill="#18181b"/>
+            <rect x="284" y="150" width="5" height="22" rx="1.5" fill="#71717a"/>
+            <rect x="134" y="44" width="152" height="248" rx="20" fill="#27272a" stroke="#18181b" stroke-width="2.4"/>
+            <rect x="148" y="60" width="124" height="102" rx="8" fill="#0d0f12"/>
+            <rect x="153" y="65" width="114" height="92" rx="4" fill="var(--screen-bg)"/>
+            <rect x="160" y="88" width="26" height="26" rx="3" fill="#6254d4"/>
+            <rect x="190" y="88" width="26" height="26" rx="3" fill="#0ab9e6"/>
+            <rect x="188" y="86" width="30" height="30" rx="4" fill="none" stroke="#0ab9e6" stroke-width="2.2">
+              <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.9s" repeatCount="indefinite"/>
+            </rect>
+            <rect x="220" y="88" width="26" height="26" rx="3" fill="#e60012"/>
+            <rect x="250" y="88" width="12" height="26" rx="3" fill="#10b981"/>
+            <circle cx="178" cy="136" r="4" fill="#d4d4d8"/>
+            <circle cx="192" cy="136" r="4" fill="#d4d4d8"/>
+            <circle cx="206" cy="136" r="4" fill="#d4d4d8"/>
+            <circle cx="220" cy="136" r="4" fill="#d4d4d8"/>
+            <circle cx="234" cy="136" r="4" fill="#d4d4d8"/>
+            <circle cx="248" cy="136" r="4" fill="#d4d4d8"/>
+            <rect x="166" y="180" width="13" height="36" rx="3" fill="#111113"/>
+            <rect x="155" y="191" width="36" height="13" rx="3" fill="#111113"/>
+            <circle cx="210" cy="208" r="6.5" fill="#111113" stroke="#3f3f46" stroke-width="1"/>
+            <circle cx="248" cy="182" r="7.5" fill="#2563eb"/>
+            <circle cx="263" cy="197" r="7.5" fill="#e60012"/>
+            <circle cx="233" cy="197" r="7.5" fill="#16a34a"/>
+            <circle cx="248" cy="212" r="7.5" fill="#eab308"/>
+            <circle cx="175" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+            <circle cx="175" cy="248" r="8" fill="#232830"/>
+            <circle cx="245" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+            <circle cx="245" cy="248" r="8" fill="#232830"/>
+            <rect x="193" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
+            <rect x="214" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status cards -->
+    <section class="section" id="status">
+      <div class="container">
+        <div class="sec-head">
+          <h2>What ships in v1.67</h2>
+          <p>Every feature is tuned for a single-core MIPS handheld with no 3D GPU and 128 MB of RAM.</p>
+        </div>
+        <div class="card-grid">
+          <article class="card">
+            <span class="badge cyan">UI</span>
+            <h3>Switch-style frontend</h3>
+            <p>Basic White and Basic Black themes, rounded font rendering, custom blurred or solid wallpapers, and L1/R1 console tabs that skip empty systems.</p>
+          </article>
+          <article class="card">
+            <span class="badge green">Power</span>
+            <h3>Real Linux s2idle sleep</h3>
+            <p>Short-tapping Power turns off every backlight device and saves brightness across wakes. Holding for 0.4s opens the red-fill slide to power off bar.</p>
+          </article>
+          <article class="card">
+            <span class="badge cyan">Transfer</span>
+            <h3>Automatic USB MTP</h3>
+            <p>Plug the bottom OTG port into a Windows PC while powered on. It mounts as <code>Arcadia OS</code> with Games, Videos, and SD card views.</p>
+          </article>
+          <article class="card">
+            <span class="badge red">Performance</span>
+            <h3>Fast integer scaling</h3>
+            <p>Libretro emulators launch with <code>-m int</code> for crisp pixel scaling and reduced CPU load, paired with a 25 Hz background input poll.</p>
+          </article>
+          <article class="card">
+            <span class="badge green">Media</span>
+            <h3>Album and batch delete</h3>
+            <p>Capture lossless PNG screenshots with SELECT + L1, browse them with a bottom filmstrip, and hold X to multi-select and delete across Album and Media.</p>
+          </article>
+          <article class="card">
+            <span class="badge cyan">Tools</span>
+            <h3>Portable 0.42 MB pack</h3>
+            <p><code>Arcadia OS Essential Files/</code> bundles Windows <code>.bat</code> helpers, PowerShell scripts, automatic Libretro box art fetching, and the printable PDF manual.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Workflow Explorer -->
+    <section class="section alt" id="workflow">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Interactive game and cover workflow</h2>
+          <p>Switch between SD card reader and USB-C OTG modes, or step through each stage to inspect paths and tools.</p>
+        </div>
+        <div class="explorer">
+          <div class="explorer-bar">
+            <div class="seg-group" role="tablist" aria-label="Transfer method">
+              <button class="seg active" type="button" data-mode="sd" aria-selected="true">Card reader (SD)</button>
+              <button class="seg" type="button" data-mode="usb" aria-selected="false">USB-C OTG (MTP)</button>
+            </div>
+            <button class="btn btn-sm btn-secondary" id="playWorkflow" type="button">Play cycle</button>
+          </div>
+          <div class="stages" id="workflowStages"></div>
+          <div class="stage-detail" id="workflowDetail"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Controls & Power Simulator -->
+    <section class="section" id="simulator">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Try the global shortcuts</h2>
+          <p>Test how volume, double-press mute, FN brightness, sleep, and the slide to power off bar behave before flashing.</p>
+        </div>
+        <div class="sim-grid">
+          <div class="sim-screen" id="simScreen">
+            <div class="sim-topbar">
+              <span id="simTab">All Games</span>
+              <span id="simBattery">86%</span>
+            </div>
+            <div class="sim-hud-row">
+              <div class="sim-hud">
+                <span>Volume</span>
+                <div class="bar"><div class="fill cyan" id="simVolFill" style="width:70%"></div></div>
+                <strong id="simVolVal">70%</strong>
+              </div>
+              <div class="sim-hud">
+                <span>Brightness</span>
+                <div class="bar"><div class="fill amber" id="simBriFill" style="width:80%"></div></div>
+                <strong id="simBriVal">80%</strong>
+              </div>
+            </div>
+            <div class="sim-state" id="simState">Awake on HOME</div>
+            <div class="sim-slider-wrap" id="simSliderWrap" hidden>
+              <div class="sim-slider-track">
+                <div class="sim-slider-red" id="simSliderRed"></div>
+                <span class="sim-slider-text" id="simSliderText">slide to power off</span>
+                <input id="simSlider" type="range" min="0" max="100" value="0" aria-label="Slide to power off simulator">
+              </div>
+              <p class="sim-caption">Drag right to shut down, or tap B to cancel.</p>
+            </div>
+          </div>
+
+          <div class="sim-controls">
+            <div class="sim-row">
+              <button class="btn btn-secondary" type="button" id="btnVolDown">Vol -</button>
+              <button class="btn btn-secondary" type="button" id="btnVolUp">Vol +</button>
+              <button class="btn btn-secondary" type="button" id="btnFnToggle" aria-pressed="false">FN: Off</button>
+            </div>
+            <div class="sim-row">
+              <button class="btn btn-secondary" type="button" id="btnFavJump">L1 + R1 (Favorites)</button>
+              <button class="btn btn-secondary" type="button" id="btnSleep">Power tap (Sleep)</button>
+              <button class="btn btn-danger" type="button" id="btnPowerHold">Hold Power (0.4s)</button>
+            </div>
+            <p class="sim-hint">Tip: click <strong>Vol -</strong> twice quickly to mute to 0%. Toggle <strong>FN</strong> on to switch Vol - and Vol + to screen brightness.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gallery -->
+    <section class="section alt" id="gallery">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Interface screenshots</h2>
+          <p>Captured directly from <code>arcadia-home --preview-*</code>. Click any card to inspect full size.</p>
+        </div>
+        <div class="gallery-grid">
+          <figure class="shot contain" data-src="assets/light.jpg" data-caption="HOME screen in Basic White theme">
+            <img src="assets/light.jpg" alt="Arcadia OS HOME screen in Basic White theme" loading="lazy">
+            <figcaption>Basic White HOME</figcaption>
+          </figure>
+          <figure class="shot contain dark-frame" data-src="assets/dark.jpg" data-caption="HOME screen in Basic Black theme">
+            <img src="assets/dark.jpg" alt="Arcadia OS HOME screen in Basic Black theme" loading="lazy">
+            <figcaption>Basic Black HOME</figcaption>
+          </figure>
+          <figure class="shot contain" data-src="assets/wallpaper.jpg" data-caption="Blurred wallpaper with frosted empty game slots">
+            <img src="assets/wallpaper.jpg" alt="Custom wallpaper behind frosted empty game slots" loading="lazy">
+            <figcaption>Blurred wallpaper and frosted slots</figcaption>
+          </figure>
+          <figure class="shot contain" data-src="assets/sysinfo.jpg" data-caption="System Info card showing Arcadia R36S hardware details">
+            <img src="assets/sysinfo.jpg" alt="System Info panel with R36S illustration" loading="lazy">
+            <figcaption>System Info (Arcadia R36S)</figcaption>
+          </figure>
+          <figure class="shot contain dark-frame" data-src="assets/albumfull.jpg" data-caption="Album viewer with Samsung Gallery-style bottom filmstrip">
+            <img src="assets/albumfull.jpg" alt="Album viewer with bottom filmstrip thumbnails" loading="lazy">
+            <figcaption>Album filmstrip viewer</figcaption>
+          </figure>
+          <figure class="shot contain dark-frame" data-src="assets/slidepower.jpg" data-caption="iOS-style slide to power off overlay">
+            <img src="assets/slidepower.jpg" alt="Slide to power off overlay" loading="lazy">
+            <figcaption>Slide to power off</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Systems -->
+    <section class="section" id="systems">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Supported systems and ROM paths</h2>
+          <p>Place ROMs inside <code>&lt;SD&gt;\nzeus\games\roms\</code>. PlayStation 1 requires a <code>.cue</code> file alongside its <code>.bin</code>.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>System</th>
+                <th>Folder</th>
+                <th>Accepted extensions</th>
+                <th>Emulator core</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Game Boy Advance</td><td><code>gba\</code></td><td><code>.gba</code></td><td>gpSP (libretro)</td></tr>
+              <tr><td>Game Boy Color</td><td><code>gbc\</code></td><td><code>.gbc</code>, <code>.gb</code></td><td>Gambatte (libretro)</td></tr>
+              <tr><td>Game Boy</td><td><code>gb\</code></td><td><code>.gb</code></td><td>Gambatte (libretro)</td></tr>
+              <tr><td>Nintendo NES</td><td><code>nes\</code></td><td><code>.nes</code></td><td>FCEUmm (libretro)</td></tr>
+              <tr><td>Super Nintendo</td><td><code>snes\</code></td><td><code>.sfc</code>, <code>.smc</code></td><td>Snes9x 2005</td></tr>
+              <tr><td>Sega Mega Drive</td><td><code>megadrive\</code></td><td><code>.md</code>, <code>.bin</code>, <code>.gen</code></td><td>Genesis Plus GX</td></tr>
+              <tr><td>PlayStation 1</td><td><code>psx\</code></td><td><code>.cue</code> (+ <code>.bin</code>), <code>.chd</code>, <code>.pbp</code>, <code>.iso</code></td><td>nzeus-pcsx</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Build CTA -->
+    <section class="section cta-band">
+      <div class="container cta-inner">
+        <div>
+          <h2>Build the frontend from source</h2>
+          <p>Cross-compile <code>arcadia_home.c</code> for MIPS 74Kc on Debian or Ubuntu with <code>gcc-mipsel-linux-gnu</code>.</p>
+        </div>
+        <div class="code-box">
+          <pre id="buildCmd">cd src/arcadia-home
+mipsel-linux-gnu-gcc -O2 -march=74kc -o arcadia-home-mips arcadia_home.c -lm
+mipsel-linux-gnu-strip arcadia-home-mips</pre>
+          <button class="btn btn-sm btn-primary" id="copyBtn" type="button">Copy</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>Licensed under GNU GPLv3. Based on <a href="https://github.com/nzeuslab/nzeus-deck">nzeuslab/nzeus-deck</a> and <a href="https://github.com/SiarheiVolkau/linux-hichip">SiarheiVolkau/linux-hichip</a>.</p>
+      <p>No copyrighted ROMs or disk images are hosted in this repository.</p>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close viewer">Close</button>
+    <img id="lightboxImg" src="" alt="">
+    <p id="lightboxCap"></p>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
