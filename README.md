@@ -1,59 +1,122 @@
-# Project Arcadia (Arcadia OS v1.67)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
+    <img src="assets/readme/hero-light.svg" width="100%" alt="Project Arcadia hero banner showing a vertical R36S handheld running the Switch-style UI">
+  </picture>
+</p>
 
-A custom Nintendo Switch-style frontend and portable SD/USB toolchain for the **R36S V2.7 clone** (HiChip E3100 / MIPS 74Kc, 128 MB RAM, 640×480 IPS).
+<p align="center">
+  <a href="Arcadia-OS-Guide.pdf"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg"><img src="assets/readme/btn-guide-light.svg" width="32%" alt="Two-Page Manual"></picture></a>&nbsp;
+  <a href="Arcadia%20OS%20Essential%20Files"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-tools-dark.svg"><img src="assets/readme/btn-tools-light.svg" width="32%" alt="Essential Files"></picture></a>&nbsp;
+  <a href="src/arcadia-home"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-source-dark.svg"><img src="assets/readme/btn-source-light.svg" width="32%" alt="Frontend Source"></picture></a>
+</p>
 
-Built in pure C (`arcadia-home`) directly on `/dev/fb0` with no desktop overhead, running on top of Debian 12 (`mipsel`).
+<p align="center">
+  A pure-C Nintendo Switch-style frontend, power manager, and portable SD/USB toolchain for the <b>R36S V2.7 clone</b>.
+</p>
 
-## Features
+## The details
 
-- **Switch-style HOME Menu:** Basic White & Basic Black themes, rounded UI font (`MPLUSRounded1c-Bold`), pulsing cyan focus border, custom blurred/solid wallpapers with frosted empty slots, and `L1`/`R1` console cycling (skips empty systems).
-- **Favorites Tab & Shortcuts:** Press `L1` from **All Games** or press `L1 + R1` together anytime on HOME to jump straight to Favorites.
-- **Software Auto-Repeat & Analog Support:** Smooth long-press scrolling on both D-pad and analog sticks across every screen, plus repeating `Vol+`/`Vol-` and `FN + Vol±` brightness controls. Double-press `Vol-` to mute immediately (UI and in-game).
-- **Real Sleep & Power Slider:** Short-tap `Power` enters Linux `s2idle` sleep with all backlights off and restores brightness on wake. Hold `Power` (`0.4s`) for the iOS-style red-fill `slide to power off` overlay.
-- **Album & Media Multi-Select:** Samsung Gallery-style filmstrip viewer, lossless PNG screenshots (`SELECT + L1` → `/sdcard/pictures/Screenshots/`), and multi-select batch delete (`Hold X` → `A` toggle → `X` Delete / `B` Cancel) in both Album and Media.
-- **USB MTP File Transfer:** Plug the console into a Windows PC via the bottom **OTG** port while powered on — it mounts automatically as `Arcadia OS` (*Games*, *Videos*, *SD card*).
-- **Automated Box Art:** Fetches 200×200 PNG covers from Libretro Thumbnails via `CLOSE-CARD.bat` (SD card reader) or `sync-covers.bat` (USB MTP or SD card reader).
-- **Fast Integer Scaling:** Launches libretro emulators with `-m int` and a low-overhead 25 Hz in-game input poll so single-core MIPS CPU time goes to the game.
+| Item | Value |
+| :--- | :--- |
+| **Target hardware** | R36S V2.7 clone (`HiChip E3100`, single-core `MIPS 74Kc` @ 900 MHz, `128 MB` RAM) |
+| **Display & frontend** | `640×480` IPS via `/dev/fb0`, pure C (`arcadia_home.c`), no desktop overhead |
+| **Themes & UI** | Basic White & Basic Black, `MPLUSRounded1c-Bold`, blurred or solid wallpapers |
+| **Sleep & power** | Real Linux `s2idle` sleep (backlight off), red-fill `slide to power off` (`0.4s` hold) |
+| **File transfer** | Automatic USB-C OTG MTP (`This PC\Arcadia OS`) + SD card unlock/lock scripts |
+| **Cover art** | Automated 200×200 PNG box art from Libretro Thumbnails (`CLOSE-CARD.bat` / `sync-covers.bat`) |
+| **Portable tools** | `Arcadia OS Essential Files/` (`0.42 MB`, works on Windows 10/11) |
+| **License** | GNU GPLv3 |
 
-## Repository Layout
+> [!NOTE]
+> Large disk images (`nzroot.img` ~3.5 GB and `nzdata.img` ~1.0 GB) are not stored in Git due to GitHub's 100 MB file limit. Upload built images under **Releases** when sharing full OS updates. No copyrighted ROMs or console backups are included.
 
-```text
-Project-Arcadia/
-├── Arcadia OS Essential Files/   # Portable user package (0.42 MB): .bat tools + PowerShell helpers + PDF guide
-├── src/arcadia-home/             # Pure-C frontend source, stb headers, font, R36S sprite & console icons
-├── Arcadia-OS-Guide.pdf          # Two-page printable manual (vertical R36S diagram + all shortcuts)
-├── Arcadia-OS-Guide.html         # Editable HTML source for the PDF manual
-├── LICENSE                       # GNU GPL v3
-└── SOURCE.txt                    # Upstream source references
-```
+## Screenshots
 
-> **Disk images (`nzroot.img`, `nzdata.img`):** Not committed to Git because they exceed GitHub's 100 MB file limit (~3.5 GB and ~1.0 GB). Upload built images under **GitHub Releases** when distributing updates. No copyrighted ROMs or personal backups are included.
+<p align="center">
+  <img src="docs/screenshots/light.png" width="49%" alt="Arcadia OS HOME screen in Basic White theme">
+  <img src="docs/screenshots/dark.png" width="49%" alt="Arcadia OS HOME screen in Basic Black theme">
+</p>
+<p align="center">
+  <img src="docs/screenshots/wallpaper.png" width="49%" alt="Custom blurred wallpaper with frosted empty game slots">
+  <img src="docs/screenshots/sysinfo.png" width="49%" alt="System Info card showing Arcadia R36S hardware details">
+</p>
+<p align="center">
+  <img src="docs/screenshots/options.png" width="32%" alt="Software Options modal with cover art and Favorite toggle">
+  <img src="docs/screenshots/albumfull.png" width="32%" alt="Album viewer with Samsung Gallery-style bottom filmstrip">
+  <img src="docs/screenshots/slidepower.png" width="32%" alt="iOS-style slide to power off overlay">
+</p>
 
-## Controls Quick Reference
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pipeline-dark.gif">
+    <img src="assets/readme/pipeline-light.gif" width="100%" alt="Animated workflow showing SD card reader and USB MTP ROM and cover art sync">
+  </picture>
+</p>
+
+1. **Mount or plug in:** Either unlock the SD card with `OPEN-CARD.bat` (Option A) or plug the powered-on console's bottom **USB-C OTG** port into a PC to mount `This PC\Arcadia OS` (Option B).
+2. **Copy ROMs:** Place files under `nzeus\games\roms\<system>\` (for PlayStation 1, always include the `.cue` alongside `.bin` with matching filename case).
+3. **Fetch box art:** `CLOSE-CARD.bat` (card reader) and `sync-covers.bat` (USB MTP or card reader) automatically download missing 200×200 PNG covers into `covers\<system>\`.
+4. **Play:** Reboot (or restart UI from `Settings → Power Options`). Arcadia OS rescans ROMs and covers fresh on every start.
+
+## Runtime & controls
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/lifecycle-dark.gif">
+    <img src="assets/readme/lifecycle-light.gif" width="100%" alt="Animated Arcadia OS runtime lifecycle from HOME launch to in-game controls and slide to power off">
+  </picture>
+</p>
 
 | Context | Input | Action |
-|---|---|---|
-| HOME | `D-Pad` / `Stick` | Navigate games & dock (hold to repeat) |
-| HOME | `A` / `Hold A` / `START` | Launch game / Software Options |
-| HOME | `L1` / `R1` (`L1 + R1`) | Cycle consoles + Favorites (jump to Favorites) |
-| Global | `SELECT + L1` | Save PNG screenshot |
-| Global | `Vol+` / `Vol-` (`Vol- × 2`) | Volume ±10% (quick double-press mutes) |
-| Global | `FN + Vol+` / `Vol-` | Brightness ±10% (hold to repeat) |
-| In-Game | `SELECT + START` | Save & exit back to HOME |
-| Power | `Power` tap / `Hold 0.4s` | Real `s2idle` sleep / `slide to power off` |
-| Album / Media | `Hold X` → `A` → `X` | Multi-select batch delete (`B` cancels) |
+| :--- | :--- | :--- |
+| **HOME** | `D-Pad` / `Stick` | Navigate games & dock (hold for auto-repeat) |
+| **HOME** | `A` / `Hold A` / `START` | Launch game / Software Options (`Play`, `Favorite`, `Info`) |
+| **HOME** | `L1` / `R1` | Cycle active consoles + **Favorites** (skips empty systems) |
+| **HOME** | `L1 + R1` | Jump directly to **Favorites** from any tab |
+| **Global** | `SELECT + L1` | Save lossless PNG screenshot to `/sdcard/pictures/Screenshots/` |
+| **Global** | `Vol+` / `Vol-` | Volume ±10% (hold to repeat) |
+| **Global** | `Vol-` × 2 (quick) | Mute audio immediately (0%) |
+| **Global** | `FN + Vol+` / `Vol-` | Screen brightness ±10% (hold to repeat) |
+| **In-Game** | `SELECT + START` | Save and exit back to HOME with fade |
+| **Power** | `Power` tap / `Hold 0.4s` | Real `s2idle` sleep / red-fill `slide to power off` |
+| **Album / Media** | `Hold X` → `A` → `X` | Multi-select batch delete (`B` cancels) |
 
-## Adding Games & Cover Art
+<p align="center">
+  <img src="docs/screenshots/charging.png" width="32%" alt="One UI-style animated charging ring overlay">
+  <img src="docs/screenshots/usb.png" width="32%" alt="USB and Transfer settings showing active MTP mode">
+  <img src="docs/screenshots/volhud.png" width="32%" alt="On-screen volume pill HUD">
+</p>
 
-- **Via SD Card Reader (`Arcadia OS Essential Files\`):** Run `OPEN-CARD.bat` → copy ROMs to `<SD>\nzeus\games\roms\<system>\` → run `CLOSE-CARD.bat` (auto-fetches missing covers and restores the boot sector).
-- **Via USB Cable (OTG):** Plug in while powered on → copy ROMs to `This PC\Arcadia OS\Games\roms\<system>\` → run `sync-covers.bat`.
-- **Supported systems:** `gba` (`.gba`), `gbc` (`.gbc`, `.gb`), `gb` (`.gb`), `nes` (`.nes`), `snes` (`.sfc`, `.smc`), `megadrive` (`.md`, `.bin`, `.gen`), `psx` (`.cue` alongside `.bin`, `.chd`, `.pbp`, `.iso`).
+## Get started
 
-See [Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf) for the full visual two-page manual.
+1. Download or copy **`Arcadia OS Essential Files/`** (`0.42 MB`) onto any Windows 10/11 PC.
+2. Open **[Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf)** for the vertical R36S layout diagram and full shortcut sheet.
+3. Add games via `OPEN-CARD.bat` + `CLOSE-CARD.bat` (card reader) or USB-C OTG + `sync-covers.bat`.
 
-## Building `arcadia-home`
+<details>
+<summary><b>Supported systems &amp; ROM extensions</b></summary>
 
-On a Debian/Ubuntu host with `gcc-mipsel-linux-gnu`:
+| System | Folder (`<SD>\nzeus\games\roms\`) | Extensions | Core / Emulator |
+| :--- | :--- | :--- | :--- |
+| Game Boy Advance | `gba\` | `.gba` | gpSP (`libretro`) |
+| Game Boy Color | `gbc\` | `.gbc`, `.gb` | Gambatte (`libretro`) |
+| Game Boy | `gb\` | `.gb` | Gambatte (`libretro`) |
+| Nintendo NES | `nes\` | `.nes` | FCEUmm (`libretro`) |
+| Super Nintendo | `snes\` | `.sfc`, `.smc` | Snes9x 2005 |
+| Sega Mega Drive | `megadrive\` | `.md`, `.bin`, `.gen` | Genesis Plus GX |
+| PlayStation 1 | `psx\` | `.cue` (+ `.bin`), `.chd`, `.pbp`, `.iso` | `nzeus-pcsx` |
+
+Emulators launch with `-m int` (exact integer scaling on `640×480`) and a 25 Hz background input poll in `arcadia-home` to preserve single-core MIPS CPU time.
+
+</details>
+
+<details>
+<summary><b>Building <code>arcadia-home</code> from source</b></summary>
+
+On a Debian/Ubuntu machine with `gcc-mipsel-linux-gnu`:
 
 ```bash
 cd src/arcadia-home
@@ -61,8 +124,27 @@ mipsel-linux-gnu-gcc -O2 -march=74kc -o arcadia-home-mips arcadia_home.c -lm
 mipsel-linux-gnu-strip arcadia-home-mips
 ```
 
-Install the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
+Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
+
+</details>
+
+## Documentation & files
+
+| Path | Purpose |
+| :--- | :--- |
+| [Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf) | Two-page printable manual with R36S diagram and controls |
+| [Arcadia-OS-Guide.html](Arcadia-OS-Guide.html) | Editable HTML source for the PDF guide |
+| [Arcadia OS Essential Files/](Arcadia%20OS%20Essential%20Files) | Standalone user tools (`OPEN-CARD`, `CLOSE-CARD`, `sync-covers`, `add-games`, `FIX-CARD`, `collect-logs`) |
+| [src/arcadia-home/](src/arcadia-home) | Pure-C frontend source, `stb_*.h`, rounded font, R36S sprite, console icons |
+| [docs/screenshots/](docs/screenshots) | Rendered UI screenshots captured from `arcadia-home --preview-*` |
+| [SOURCE.txt](SOURCE.txt) | Upstream source links and GPL correspondence |
+
+## Known limitations
+
+- The R36S HiChip E3100 has **no hardware RTC/CMOS battery**, so the clock is hidden by default (toggleable in `Settings → Date & Time`).
+- Nintendo DS games are not currently playable at usable frame rates on this single-core MIPS chip.
+- Bare PS1 `.bin` files do not appear without their matching `.cue` sheet.
 
 ---
 
-*Licensed under GPLv3; based on [nzeuslab/nzeus-deck](https://github.com/nzeuslab/nzeus-deck) (installer/boot scripts, emulator packaging, and Debian 12 / [SiarheiVolkau/linux-hichip](https://github.com/SiarheiVolkau/linux-hichip) kernel base).*
+*Licensed under [GPLv3](LICENSE); based on [nzeuslab/nzeus-deck](https://github.com/nzeuslab/nzeus-deck) (installer/boot scripts, emulator packaging, and Debian 12 / [SiarheiVolkau/linux-hichip](https://github.com/SiarheiVolkau/linux-hichip) kernel base).*
