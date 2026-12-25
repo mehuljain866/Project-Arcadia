@@ -28,6 +28,12 @@ function Pick($list, [string]$what) {
 }
 try {
 
+# Pre-flight check: make sure OS images from GitHub Releases are placed in card\nzeus\
+$missingImgs = @("nzroot.img", "nzdata.img") | Where-Object { -not (Test-Path (Join-Path $release "card\nzeus\$_")) }
+if ($missingImgs.Count -gt 0) {
+    Finish ("Missing OS image file(s) in card\nzeus\: " + ($missingImgs -join ", ") + "`nDownload them from https://github.com/mehuljain866/Project-Arcadia/releases/latest and place them in:`n  " + (Join-Path $release "card\nzeus\") + "`nThen run install-new-card.bat again.")
+}
+
 $version = (Get-Content (Join-Path $release "card/nzeus/VERSION") -Raw).Trim()
 Write-Host "Project Arcadia $version on a NEW SD card. Your console's original card is only read, never changed."
 Write-Host ""

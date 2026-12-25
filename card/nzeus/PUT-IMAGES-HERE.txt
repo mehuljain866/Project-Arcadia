@@ -1,0 +1,9 @@
+Place these two files from the latest GitHub Release into this folder (card\nzeus\):
+  - nzroot.img
+  - nzdata.img
+
+Download: https://github.com/mehuljain866/Project-Arcadia/releases/latest
+
+Then go back to the main folder and double-click:
+  - install.bat           (existing R36S / Arcadia card)
+  - install-new-card.bat  (brand-new blank microSD card)

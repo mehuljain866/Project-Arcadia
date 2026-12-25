@@ -16,6 +16,12 @@ if (-not (Test-Path (Join-Path $release "card"))) { $release = Split-Path -Paren
 function Finish([string]$text) { Write-Host ""; Write-Host $text; Write-Host ""; Read-Host "Press Enter to close" | Out-Null; exit }
 try {
 
+# Pre-flight check: make sure OS images from GitHub Releases are placed in card\nzeus\
+$missingImgs = @("nzroot.img", "nzdata.img") | Where-Object { -not (Test-Path (Join-Path $release "card\nzeus\$_")) }
+if ($missingImgs.Count -gt 0) {
+    Finish ("Missing OS image file(s) in card\nzeus\: " + ($missingImgs -join ", ") + "`nDownload them from https://github.com/mehuljain866/Project-Arcadia/releases/latest and place them in:`n  " + (Join-Path $release "card\nzeus\") + "`nThen run install.bat again.")
+}
+
 # Which card? Only removable disks that really are R36S cards are offered.
 $cards = @(Get-R36sCards)
 if ($cards.Count -eq 0) {

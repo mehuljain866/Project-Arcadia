@@ -90,6 +90,18 @@
   <img src="docs/screenshots/volhud.png" width="32%" alt="On-screen volume pill HUD">
 </p>
 
+## Install (3 steps)
+
+1. **Download this repository** (click **Code → Download ZIP** and extract it, or `git clone https://github.com/mehuljain866/Project-Arcadia.git`).
+2. **Download `nzroot.img` and `nzdata.img`** from the [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) and drop both files into `card\nzeus\` inside the extracted folder.
+3. **Double-click the installer** in the main folder (Windows will ask for Administrator permission once):
+   - **Existing R36S / Arcadia card:** run **`install.bat`** *(press **Enter** at the `nzdata.img` prompt to keep your existing saves and settings).*
+   - **Brand-new blank microSD card:** run **`install-new-card.bat`** *(shows a live progress bar while copying and verifies every file with SHA-256).*
+
+If you forget step 2, the installer will tell you the exact folder to drop the two files into.
+
+> **Already installed and just adding games?** You only need the tiny **`Arcadia OS Essential Files/`** folder (`0.42 MB`) — no need to download the OS images again.
+
 ## Get started
 
 1. Download or copy **`Arcadia OS Essential Files/`** (`0.42 MB`) onto any Windows 10/11 PC.
