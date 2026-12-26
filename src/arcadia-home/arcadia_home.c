@@ -4783,16 +4783,30 @@ static void write_ppm(const char *path) {
     fclose(f);
 }
 
+static uint32_t g_fb32_buf[SCR_W * SCR_H];
+static int g_fb_vsync_ok = 1;
+
 static void present_fb(void) {
     if (!g_fb_ready || !g_fb_map) return;
     int cw = g_fb_w < SCR_W ? g_fb_w : SCR_W;
     int ch = g_fb_h < SCR_H ? g_fb_h : SCR_H;
+    if (g_fb_vsync_ok) {
+        int zero = 0;
+        if (ioctl(g_fbfd, FBIO_WAITFORVSYNC, &zero) != 0) g_fb_vsync_ok = 0;
+    }
     if (g_fb_bpp == 32) {
+        /* Convert into RAM backbuffer first, then memcpy to /dev/fb0 in one tight burst (prevents tearing!) */
         for (int y = 0; y < ch; y++) {
-            uint32_t *dst = (uint32_t *)(g_fb_map + y * g_fb_stride);
+            uint32_t *dst = g_fb32_buf + y * SCR_W;
             const uint8_t *src = g_fb + y * SCR_W * 4;
             for (int x = 0; x < cw; x++)
                 dst[x] = 0xFF000000u | ((uint32_t)src[x*4] << 16) | ((uint32_t)src[x*4+1] << 8) | src[x*4+2];
+        }
+        if (g_fb_stride == SCR_W * 4 && cw == SCR_W && ch == SCR_H) {
+            memcpy(g_fb_map, g_fb32_buf, (size_t)SCR_W * (size_t)SCR_H * 4);
+        } else {
+            for (int y = 0; y < ch; y++)
+                memcpy(g_fb_map + y * g_fb_stride, g_fb32_buf + y * SCR_W, (size_t)cw * 4);
         }
     } else if (g_fb_bpp == 16) {
         /* Fast packed RGB565 convert + single row memcpy */
