@@ -1,0 +1,78 @@
+#!/bin/sh
+# nzeus-video FILE - Media app video player (MPlayer on /dev/fb0).
+# Optimized for single-core MIPS 74Kc (900 MHz, 128 MB RAM, no GPU):
+#   - Skips software scaling & full-frame expand when video is <= 640x480
+#   - Clears /dev/fb0 once before start so centered low-res videos sit on clean black
+#   - Uses cache + autosync + nonref skipframe + hardframedrop so video never freezes
+#     permanently behind audio after a slow SD read or complex H.264 frame.
+NZ_BIN="${NZ_BIN:-$(cd "$(dirname "$0")" && pwd)}"
+NZ_ROOT="${NZ_ROOT:-${NZ_DECK_DIR:-/tmp/nzeus-data/nzeus}}"
+MP="${NZ_MPLAYER:-/usr/bin/mplayer}"
+FB="${NZ_FB:-/dev/fb0}"
+TMPD="${NZ_VIDEO_TMP:-/tmp}"
+LOG="$TMPD/nzeus-video.log"
+file="$1"
+test -x "$MP" || { echo "error MPlayer is not installed"; exit 3; }
+test -f "$file" || { echo "error no such video: $file"; exit 5; }
+
+PROFILE="$NZ_ROOT/video"
+mkdir -p "$PROFILE" || exit 4
+
+fifo="$TMPD/nzeus-video-ctl.$$"
+rm -f "$fifo"
+mkfifo -m 600 "$fifo" || exit 4
+python3 "$NZ_BIN/nzeus-video-input.py" "$fifo" > "$TMPD/nzeus-video-input.log" 2>&1 &
+bridge=$!
+
+# Probe native resolution once to avoid unnecessary CPU scaling on low-res videos
+VW=0
+VH=0
+if idout=$(HOME="$PROFILE" "$MP" -identify -frames 0 -ao null -vo null -nolirc -noconsolecontrols "$file" 2>/dev/null); then
+    VW=$(printf '%s\n' "$idout" | awk -F= '/^ID_VIDEO_WIDTH=/{print $2; exit}')
+    VH=$(printf '%s\n' "$idout" | awk -F= '/^ID_VIDEO_HEIGHT=/{print $2; exit}')
+fi
+case "$VW" in ''|*[!0-9]*) VW=0 ;; esac
+case "$VH" in ''|*[!0-9]*) VH=0 ;; esac
+
+VF_ARGS=""
+if [ "$VW" -gt 640 ] || [ "$VH" -gt 480 ]; then
+    # Scale down cleanly to fit 640x480 with no slow full-canvas expand copy
+    if [ "$VW" -gt 0 ] && [ "$VH" -gt 0 ] && [ $((VW * 3)) -ge $((VH * 4)) ]; then
+        VF_ARGS="-vf scale=640:-2 -sws 0"
+    else
+        VF_ARGS="-vf scale=-2:480 -sws 0"
+    fi
+elif [ "$VW" -eq 0 ] || [ "$VH" -eq 0 ]; then
+    VF_ARGS="-vf scale=640:-2 -sws 0"
+fi
+
+# Clear framebuffer once so any borders around centered video are clean black
+if [ -w "$FB" ]; then
+    dd if=/dev/zero of="$FB" bs=64k count=20 >/dev/null 2>&1 || true
+fi
+
+# shellcheck disable=SC2086
+HOME="$PROFILE" "$MP" -quiet -noconsolecontrols -nolirc -input file="$fifo" \
+    -vo fbdev2:"$FB" -ao alsa \
+    $VF_ARGS \
+    -cache 4096 -cache-min 5 \
+    -autosync 30 -mc 2.0 \
+    -framedrop -hardframedrop \
+    -lavdopts skiploopfilter=all:fast:skipframe=nonref:idct=auto \
+    -mixer-channel Master -volstep 10 -osdlevel 1 \
+    "$file" > "$LOG" 2>&1 < /dev/null &
+player=$!
+
+while kill -0 "$bridge" 2>/dev/null && kill -0 "$player" 2>/dev/null; do sleep 0.3; done
+if kill -0 "$player" 2>/dev/null; then
+    n=0
+    while kill -0 "$player" 2>/dev/null && [ $n -lt 10 ]; do sleep 0.3; n=$((n + 1)); done
+    kill "$player" 2>/dev/null
+fi
+wait "$player" 2>/dev/null
+kill "$bridge" 2>/dev/null
+wait "$bridge" 2>/dev/null
+stopped=$?
+rm -f "$fifo"
+[ $stopped = 0 ] || grep -q "Starting playback" "$LOG" || { echo "error could not play $file"; exit 4; }
+exit 0

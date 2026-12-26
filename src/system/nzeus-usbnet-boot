@@ -1,0 +1,24 @@
+#!/bin/sh
+UP=/usr/local/bin/usbnet-up
+MTP=/usr/local/lib/nzeus/usbmtp/usb-mtp.sh
+MTP_FLAG=/etc/nzeus/mtp-at-boot
+CFG=/sys/kernel/config/usb_gadget
+test -f /etc/nzeus/usbnet-at-boot || exit 0
+mode=$(head -n 1 /etc/nzeus/usbnet-at-boot)
+case "$mode" in auto|ncm|rndis) ;; *) mode=rndis ;; esac
+"$UP" "$mode" 180 || exit 0
+# Wait cleanly for the USB network gadget to bind before confirming
+n=0
+while [ "$n" -lt 10 ]; do
+    if [ -n "$(cat "$CFG/nzeus_rndis/UDC" 2>/dev/null)" ] || [ -n "$(cat "$CFG/nzeus_ncm/UDC" 2>/dev/null)" ]; then
+        break
+    fi
+    sleep 1
+    n=$((n + 1))
+done
+"$UP" --confirm || true
+sleep 1
+if test -f "$MTP_FLAG" && test -f "$MTP"; then
+    sh "$MTP" on 2>&1 | tail -n 1
+fi
+exit 0
