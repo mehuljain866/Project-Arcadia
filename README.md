@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="Arcadia-OS-Guide.pdf"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg"><img src="assets/readme/btn-guide-light.svg" width="32%" alt="Two-Page Manual"></picture></a>&nbsp;
-  <a href="Arcadia%20OS%20Essential%20Files"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-tools-dark.svg"><img src="assets/readme/btn-tools-light.svg" width="32%" alt="Essential Files"></picture></a>&nbsp;
+  <a href="Project%20Arcadia%20Manager.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg"><img src="assets/readme/btn-guide-light.svg" width="32%" alt="Project Arcadia Manager EXE"></picture></a>&nbsp;
+  <a href="Arcadia-OS-Guide.pdf"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-tools-dark.svg"><img src="assets/readme/btn-tools-light.svg" width="32%" alt="Two-Page Manual PDF"></picture></a>&nbsp;
   <a href="src/arcadia-home"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-source-dark.svg"><img src="assets/readme/btn-source-light.svg" width="32%" alt="Frontend Source"></picture></a>
 </p>
 
@@ -92,8 +92,8 @@
 
 ## Install &amp; Update
 
-### Easiest: Portable GUI App (`ArcadiaManager.exe`)
-Download **[ArcadiaManager.exe](ArcadiaManager.exe)** (`21 KB`, zero dependencies, Windows 10/11). It puts **Update OS**, **Install / Reinstall**, **New Blank SD Card**, **Open / Close Card**, **Sync Covers**, **Add Games**, **Fix Card**, **Collect Logs**, and **Restore Stock OS** into one window — and works completely standalone by downloading helper scripts from GitHub if they aren't beside it.
+### Easiest: Portable GUI App (`Project Arcadia Manager.exe`)
+Download **[Project Arcadia Manager.exe](Project%20Arcadia%20Manager.exe)** (`34 KB`, zero dependencies, Windows 10/11). Built in a dual-mode **Neo-Brutalist UI (Light Cream + Dark Charcoal)**, it includes **all actions, built-in instructions, R36S button map, supported systems table, and live activity log** in one standalone file.
 
 ### Manual / `.bat` Scripts (3 steps)
 
@@ -106,7 +106,7 @@ Download **[ArcadiaManager.exe](ArcadiaManager.exe)** (`21 KB`, zero dependencie
 
 If you forget step 2, the installer will tell you the exact folder to drop the two files into.
 
-> **Already installed and just adding games?** You only need `ArcadiaManager.exe` or the tiny **`Arcadia OS Essential Files/`** folder (`0.44 MB`) — no need to download the OS images again.
+> **Already installed and just adding games?** You only need **`Project Arcadia Manager.exe`** or the tiny **`Arcadia OS Essential Files/`** folder — no need to download the OS images again.
 
 ## Get started
 
@@ -150,12 +150,12 @@ Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
 
 | Path | Purpose |
 | :--- | :--- |
-| [ArcadiaManager.exe](ArcadiaManager.exe) | Portable Windows GUI (`21 KB`) for update, install, card mounting, covers, fix, and logs |
+| [Project Arcadia Manager.exe](Project%20Arcadia%20Manager.exe) | Portable Neo-Brutalist Windows GUI (`34 KB`) with all tools, built-in manual, shortcuts & dark mode |
 | [update.bat](update.bat) | Standalone safe OS-only updater (keeps ROMs, covers, saves, save states, videos, photos) |
 | [Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf) | Two-page printable manual with R36S diagram and controls |
 | [Arcadia-OS-Guide.html](Arcadia-OS-Guide.html) | Editable HTML source for the PDF guide |
-| [Arcadia OS Essential Files/](Arcadia%20OS%20Essential%20Files) | Standalone user pack (`ArcadiaManager.exe`, `.bat` tools, `more/installer/`, PDF guide) |
-| [src/arcadia-manager/](src/arcadia-manager) | C# WinForms source for `ArcadiaManager.exe` |
+| [Arcadia OS Essential Files/](Arcadia%20OS%20Essential%20Files) | Standalone user pack (`Project Arcadia Manager.exe`, `.bat` tools, `more/installer/`, PDF guide) |
+| [src/arcadia-manager/](src/arcadia-manager) | C# WinForms source for `Project Arcadia Manager.exe` |
 | [src/arcadia-home/](src/arcadia-home) | Pure-C frontend source, `stb_*.h`, rounded font, R36S sprite, console icons |
 | [src/system/](src/system) | Patched `nzeus-video`, `usb-mtp.sh`, and `nzeus-usbnet-boot` scripts |
 | [docs/screenshots/](docs/screenshots) | Rendered UI screenshots captured from `arcadia-home --preview-*` |
