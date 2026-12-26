@@ -102,37 +102,70 @@ try {
     $downloadedTemp = $false
     $targetVersion = ""
     $expectedSha = ""
+    $assetIsGz = $false
+    $downloadUrl = $null
+
+    function Fetch-UrlText([string]$url, [int]$timeoutSec = 20) {
+        if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+            for ($try = 1; $try -le 3; $try++) {
+                $out = & curl.exe -4 -fsSL --connect-timeout $timeoutSec --max-time ($timeoutSec + 25) -H "User-Agent: Arcadia-Updater" "$url" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $out) { return ($out -join "`n") }
+                Start-Sleep -Seconds (2 * $try)
+            }
+        }
+        $resp = Invoke-WebRequest -Uri $url -Headers @{ "User-Agent" = "Arcadia-Updater" } -UseBasicParsing -TimeoutSec $timeoutSec
+        if ($resp.Content -is [byte[]]) { return [System.Text.Encoding]::UTF8.GetString($resp.Content) }
+        return [string]$resp.Content
+    }
 
     try {
-        $rel = Invoke-RestMethod -Uri $ApiUrl -Headers @{ "User-Agent" = "Arcadia-Updater" } -TimeoutSec 15
+        $relJson = Fetch-UrlText $ApiUrl 20
+        $rel = $relJson | ConvertFrom-Json
         $targetVersion = "$($rel.tag_name)".Trim()
         $asset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.gz" -or $_.name -eq "nzroot.img" } | Select-Object -First 1
         $sumAsset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.sha256" -or $_.name -eq "SHA256SUMS" } | Select-Object -First 1
         if ($asset) {
             $assetIsGz = ($asset.name -like "*.gz")
+            $downloadUrl = $asset.browser_download_url
             Write-Host ("Latest GitHub release: {0}  ({1}: {2:N0} MB)" -f $targetVersion, $asset.name, ($asset.size / 1MB))
             if ($sumAsset) {
-                $sumRaw = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -UseBasicParsing -TimeoutSec 15).Content
-                $sumText = if ($sumRaw -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($sumRaw) } else { [string]$sumRaw }
-                if ($sumText -match '([0-9a-fA-F]{64}).*nzroot\.img') {
-                    $expectedSha = $Matches[1].ToLower()
-                } elseif ($sumText -match '^([0-9a-fA-F]{64})\s*$') {
-                    $expectedSha = $Matches[1].ToLower()
+                try {
+                    $sumText = Fetch-UrlText $sumAsset.browser_download_url 20
+                    if ($sumText -match '([0-9a-fA-F]{64}).*nzroot\.img') {
+                        $expectedSha = $Matches[1].ToLower()
+                    } elseif ($sumText -match '^([0-9a-fA-F]{64})\s*$') {
+                        $expectedSha = $Matches[1].ToLower()
+                    }
+                } catch {
+                    Write-Host "Note: Could not fetch checksum file right now; will still download from GitHub Release."
                 }
             }
-            $downloadUrl = $asset.browser_download_url
         } else {
             $assetIsGz = $false
             Write-Host "Note: Release $targetVersion does not have an nzroot.img / nzroot.img.gz asset attached."
-            $downloadUrl = $null
         }
     } catch {
-        Write-Host "Could not reach GitHub Releases ($($_.Exception.Message))."
-        $downloadUrl = $null
+        Write-Host "GitHub API timed out ($($_.Exception.Message)). Trying direct latest-release link..."
+        $directGz  = "https://github.com/$RepoOwner/$RepoName/releases/latest/download/nzroot.img.gz"
+        $directSha = "https://github.com/$RepoOwner/$RepoName/releases/latest/download/nzroot.img.sha256"
+        try {
+            $sumText = Fetch-UrlText $directSha 20
+            if ($sumText -match '([0-9a-fA-F]{64})') { $expectedSha = $Matches[1].ToLower() }
+            $downloadUrl = $directGz
+            $assetIsGz = $true
+            if (-not $targetVersion) { $targetVersion = "latest" }
+        } catch {
+            Write-Host "Could not reach GitHub Releases ($($_.Exception.Message))."
+        }
     }
 
     if (-not $downloadUrl -and -not (Test-Path -LiteralPath $localImg)) {
-        Finish ("No downloadable nzroot.img found on GitHub Releases and no local copy at:`n  $localImg`nUpload nzroot.img to https://github.com/$RepoOwner/$RepoName/releases/latest or place it in card\nzeus\ and run update.bat again.")
+        $hint = if ($releaseRoot -notmatch '\\AppData\\Local$') {
+            "Or place nzroot.img in:`n  $localImg`nand run update.bat again."
+        } else {
+            "Check your internet connection and try again, or download nzroot.img.gz manually from:`n  https://github.com/$RepoOwner/$RepoName/releases/latest"
+        }
+        Finish ("Could not download nzroot.img from GitHub Releases.`n$hint")
     }
 
     # 3. Open the card to check installed version and confirm it is an existing Arcadia OS card
@@ -199,7 +232,7 @@ try {
         if ($assetIsGz) {
             $gzPath = Join-Path $tmpDir "nzroot.img.gz"
             Write-Host "Downloading latest nzroot.img.gz from GitHub..."
-            & curl.exe -fL --progress-bar -o "$gzPath" "$downloadUrl"
+            & curl.exe -4 -fL --retry 5 --retry-delay 3 --connect-timeout 20 -C - --progress-bar -o "$gzPath" "$downloadUrl"
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $gzPath)) {
                 throw "Download failed (curl exit $LASTEXITCODE)."
             }
@@ -216,7 +249,7 @@ try {
             Remove-Item -LiteralPath $gzPath -Force -ErrorAction SilentlyContinue
         } else {
             Write-Host "Downloading latest nzroot.img from GitHub..."
-            & curl.exe -fL --progress-bar -o "$sourceImg" "$downloadUrl"
+            & curl.exe -4 -fL --retry 5 --retry-delay 3 --connect-timeout 20 -C - --progress-bar -o "$sourceImg" "$downloadUrl"
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourceImg)) {
                 throw "Download failed (curl exit $LASTEXITCODE)."
             }
