@@ -106,10 +106,11 @@ try {
     try {
         $rel = Invoke-RestMethod -Uri $ApiUrl -Headers @{ "User-Agent" = "Arcadia-Updater" } -TimeoutSec 15
         $targetVersion = "$($rel.tag_name)".Trim()
-        $asset = $rel.assets | Where-Object { $_.name -eq "nzroot.img" } | Select-Object -First 1
-        $sumAsset = $rel.assets | Where-Object { $_.name -eq "SHA256SUMS" -or $_.name -eq "nzroot.img.sha256" } | Select-Object -First 1
+        $asset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.gz" -or $_.name -eq "nzroot.img" } | Select-Object -First 1
+        $sumAsset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.sha256" -or $_.name -eq "SHA256SUMS" } | Select-Object -First 1
         if ($asset) {
-            Write-Host ("Latest GitHub release: {0}  (nzroot.img: {1:N1} GB)" -f $targetVersion, ($asset.size / 1GB))
+            $assetIsGz = ($asset.name -like "*.gz")
+            Write-Host ("Latest GitHub release: {0}  ({1}: {2:N0} MB)" -f $targetVersion, $asset.name, ($asset.size / 1MB))
             if ($sumAsset) {
                 $sumText = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -UseBasicParsing -TimeoutSec 15).Content
                 if ($sumText -match '([0-9a-fA-F]{64}).*nzroot\.img') {
@@ -120,7 +121,8 @@ try {
             }
             $downloadUrl = $asset.browser_download_url
         } else {
-            Write-Host "Note: Release $targetVersion does not have an nzroot.img asset attached."
+            $assetIsGz = $false
+            Write-Host "Note: Release $targetVersion does not have an nzroot.img / nzroot.img.gz asset attached."
             $downloadUrl = $null
         }
     } catch {
@@ -165,16 +167,36 @@ try {
         Finish "Cancelled. Nothing on your SD card was changed."
     }
 
-    # 4. Download nzroot.img into temp folder (if using GitHub Release)
+    # 4. Download nzroot.img (or nzroot.img.gz) into temp folder
     if ($downloadUrl) {
         New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
         $sourceImg = Join-Path $tmpDir "nzroot.img"
         $downloadedTemp = $true
         Write-Host ""
-        Write-Host "Downloading latest nzroot.img from GitHub..."
-        & curl.exe -fL --progress-bar -o "$sourceImg" "$downloadUrl"
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourceImg)) {
-            throw "Download failed (curl exit $LASTEXITCODE)."
+        if ($assetIsGz) {
+            $gzPath = Join-Path $tmpDir "nzroot.img.gz"
+            Write-Host "Downloading latest nzroot.img.gz from GitHub..."
+            & curl.exe -fL --progress-bar -o "$gzPath" "$downloadUrl"
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $gzPath)) {
+                throw "Download failed (curl exit $LASTEXITCODE)."
+            }
+            Write-Host "Decompressing nzroot.img.gz..."
+            $gin = [IO.File]::OpenRead($gzPath)
+            $gzs = New-Object IO.Compression.GZipStream($gin, [IO.Compression.CompressionMode]::Decompress)
+            $gout = [IO.File]::Create($sourceImg)
+            try {
+                $gbuf = New-Object byte[] (4 * 1024 * 1024)
+                while (($gn = $gzs.Read($gbuf, 0, $gbuf.Length)) -gt 0) { $gout.Write($gbuf, 0, $gn) }
+            } finally {
+                $gout.Dispose(); $gzs.Dispose(); $gin.Dispose()
+            }
+            Remove-Item -LiteralPath $gzPath -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Host "Downloading latest nzroot.img from GitHub..."
+            & curl.exe -fL --progress-bar -o "$sourceImg" "$downloadUrl"
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourceImg)) {
+                throw "Download failed (curl exit $LASTEXITCODE)."
+            }
         }
         $srcSize = (Get-Item -LiteralPath $sourceImg).Length
         if ($srcSize -lt 100MB) {
