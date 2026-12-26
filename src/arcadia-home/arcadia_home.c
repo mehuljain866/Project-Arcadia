@@ -377,7 +377,6 @@ typedef struct {
 } SlotInfo;
 static SlotInfo g_slots[3];
 static int g_slot_game_idx = -1;
-static char g_last_shot_game_path[256] = "";
 
 /* Slide-to-Power-Off & Power button state */
 static float g_slide_pos = 0.0f;
@@ -1537,9 +1536,7 @@ static void write_stats_mirror(void) {
         const char *cid = CONSOLES[g->console_idx].id;
         char stem[160];
         get_rom_stem(g->path, stem, sizeof stem);
-        if (g->playtime_sec > 0 || (g_last_game_path[0] && !strcmp(g->path, g_last_game_path))) {
-            fprintf(f, "TIME|%s|%s|%u|%s\n", cid, stem, (unsigned)g->playtime_sec, g->path);
-        }
+        fprintf(f, "TIME|%s|%s|%u|%s\n", cid, stem, (unsigned)g->playtime_sec, g->path);
         for (int s = 1; s <= 3; s++) {
             int ex = 0, ht = 0, imp = 0; uint32_t by = 0;
             slot_stat_dir(cid, g->path, s, &ex, &by, &ht, &imp);
@@ -1622,6 +1619,8 @@ static void save_playtime(void) {
     if (g_last_game_path[0]) {
         f = fopen(LASTGAME_PATH, "w");
         if (f) { fprintf(f, "%s\n", g_last_game_path); fclose(f); }
+    } else {
+        unlink(LASTGAME_PATH);
     }
     write_stats_mirror();
 }
@@ -3333,14 +3332,18 @@ static void deck_load_defaults_and_ini(void) {
         char *c1 = strchr(p, '|'); if (!c1) continue; *c1++ = '\0';
         char *c2 = strchr(c1, '|'); if (!c2) continue; *c2++ = '\0';
         char *c3 = strchr(c2, '|'); if (!c3) continue; *c3++ = '\0';
-        char *c4 = strchr(c3, '|'); if (!c4) continue; *c4++ = '\0';
-        snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
-        snprintf(g_deck_keys[idx].sub, sizeof g_deck_keys[idx].sub, "%s", c1);
         if (!strcasecmp(c2, "MEDIA")) {
+            char *extra = strchr(c3, '|');
+            if (extra) *extra = '\0';
+            snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
+            snprintf(g_deck_keys[idx].sub, sizeof g_deck_keys[idx].sub, "%s", c1);
             g_deck_keys[idx].is_media = 1;
             g_deck_keys[idx].mod = 0;
             g_deck_keys[idx].code = (unsigned int)strtoul(c3, NULL, 16);
         } else {
+            char *c4 = strchr(c3, '|'); if (!c4) continue; *c4++ = '\0';
+            snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
+            snprintf(g_deck_keys[idx].sub, sizeof g_deck_keys[idx].sub, "%s", c1);
             g_deck_keys[idx].is_media = 0;
             g_deck_keys[idx].mod = (unsigned int)strtoul(c3, NULL, 16);
             g_deck_keys[idx].code = (unsigned int)strtoul(c4, NULL, 16);
@@ -3399,6 +3402,9 @@ static void pad_exit(const Theme *th) {
     if (system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh off >/dev/null 2>&1") != 0) {}
     g_pad_state = 0;
     g_pad_exit_ms = 0;
+    g_pad_deck_mode = 0;
+    g_sel_held_ui = 0;
+    memset(g_pad_btns, 0, sizeof g_pad_btns);
     set_screen(SCR_HOME);
 }
 
@@ -4628,8 +4634,25 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         if (code == KEY_LEFT && g_slot_sel > 0) g_slot_sel--;
         else if (code == KEY_RIGHT && g_slot_sel < 2) g_slot_sel++;
         else if (code == KEY_LEFTSHIFT) {
-            g_active_slot = g_slot_sel + 1;
-            int n = slot_save_from_savedir(cid, g->path, g_active_slot, 0);
+            int target_slot = g_slot_sel + 1;
+            g_active_slot = target_slot;
+            int n = slot_save_from_savedir(cid, g->path, target_slot, 0);
+            /* Preserve an existing game slot thumbnail if target slot doesn't have one yet */
+            {
+                char stem[160], dst_dir[320], dst_tp[384], src_dir[320], src_tp[384];
+                struct stat st;
+                get_rom_stem(g->path, stem, sizeof stem);
+                slot_dir_path(cid, stem, target_slot, dst_dir, sizeof dst_dir);
+                snprintf(dst_tp, sizeof dst_tp, "%s/thumb.png", dst_dir);
+                if (stat(dst_tp, &st) != 0) {
+                    for (int s = 1; s <= 3; s++) {
+                        if (s == target_slot) continue;
+                        slot_dir_path(cid, stem, s, src_dir, sizeof src_dir);
+                        snprintf(src_tp, sizeof src_tp, "%s/thumb.png", src_dir);
+                        if (stat(src_tp, &st) == 0) { copy_file_raw(src_tp, dst_tp); break; }
+                    }
+                }
+            }
             write_stats_mirror();
             open_slots_modal(g_slot_game_idx);
             show_toast(n > 0 ? "Saved current state to slot" : "No save files yet for game");
@@ -4966,7 +4989,7 @@ int main(int argc, char **argv) {
                 if (g_deck_flash_t <= 0.0f) { g_deck_flash_t = 0.0f; g_need_full_redraw = 1; }
             }
             pad_poll_status(frame_start);
-            if (g_pad_btns[8] && g_pad_btns[9]) {
+            if (g_pad_btns[8] && g_pad_btns[9] && !g_fn_held) {
                 if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;
                 else if (frame_start - g_pad_exit_ms >= 600) pad_exit(g_dark ? &THEME_DARK : &THEME_LIGHT);
             } else g_pad_exit_ms = 0;

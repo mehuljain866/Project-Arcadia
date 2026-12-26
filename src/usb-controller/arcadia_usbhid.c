@@ -137,7 +137,7 @@ struct __attribute__((packed)) ffs_hid_descs {
 static const struct {
     struct usb_functionfs_strings_head header;
     uint16_t code;
-    const char str1[20];
+    const char str1[19];
 } __attribute__((packed)) FFS_STRINGS = {
     .header = {
         .magic = FUNCTIONFS_STRINGS_MAGIC,
@@ -224,30 +224,47 @@ static int8_t norm_axis(int val, int mn, int mx) {
     double mid = (mn + mx) * 0.5, half = (mx - mn) * 0.5;
     double n = (val - mid) / half;
     if (n > -0.10 && n < 0.10) return 0;
-    if (n > 1.0) n = 1.0; if (n < -1.0) n = -1.0;
+    if (n > 1.0) n = 1.0;
+    if (n < -1.0) n = -1.0;
     return (int8_t)(n * 127.0);
 }
 
 static uint8_t dpad_to_hat(int up, int dn, int lt, int rt) {
-    if (up && rt) return 1; if (up && lt) return 7; if (dn && rt) return 3; if (dn && lt) return 5;
-    if (up) return 0; if (rt) return 2; if (dn) return 4; if (lt) return 6;
+    if (up && rt) return 1;
+    if (up && lt) return 7;
+    if (dn && rt) return 3;
+    if (dn && lt) return 5;
+    if (up) return 0;
+    if (rt) return 2;
+    if (dn) return 4;
+    if (lt) return 6;
     return 8;
+}
+
+static int write_ep1_retry(int ep1, const uint8_t *buf, size_t len) {
+    for (int i = 0; i < 40; i++) {
+        ssize_t w = write(ep1, buf, len);
+        if (w == (ssize_t)len) return 0;
+        if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return -1;
+        usleep(2500);
+    }
+    return -1;
 }
 
 static void send_key_tap(int ep1, uint8_t mod, uint8_t code) {
     uint8_t down[9] = { 0x02, mod, 0x00, code, 0, 0, 0, 0, 0 };
     uint8_t up[9]   = { 0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0 };
-    if (write(ep1, down, sizeof down) < 0) {}
+    write_ep1_retry(ep1, down, sizeof down);
     usleep(35000);
-    if (write(ep1, up, sizeof up) < 0) {}
+    write_ep1_retry(ep1, up, sizeof up);
 }
 
 static void send_media_tap(int ep1, uint16_t usage) {
     uint8_t down[3] = { 0x03, (uint8_t)(usage & 0xFF), (uint8_t)((usage >> 8) & 0xFF) };
     uint8_t up[3]   = { 0x03, 0x00, 0x00 };
-    if (write(ep1, down, sizeof down) < 0) {}
+    write_ep1_retry(ep1, down, sizeof down);
     usleep(35000);
-    if (write(ep1, up, sizeof up) < 0) {}
+    write_ep1_retry(ep1, up, sizeof up);
 }
 
 static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8_t *cur_pad) {
@@ -265,7 +282,22 @@ static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8
         return;
     }
     if ((rt & USB_TYPE_MASK) == USB_TYPE_CLASS) {
-        if ((rt & USB_DIR_IN) && r == 0x01) { size_t n = 8; if (wlen < n) n = wlen; if (write(ep0, cur_pad, n) < 0) {} return; }
+        if ((rt & USB_DIR_IN) && r == 0x01) {
+            uint8_t rid = (uint8_t)(wval & 0xFF);
+            if (rid == 2) {
+                uint8_t k0[9] = { 0x02, 0 };
+                size_t n = sizeof k0; if (wlen < n) n = wlen;
+                if (write(ep0, k0, n) < 0) {}
+            } else if (rid == 3) {
+                uint8_t m0[3] = { 0x03, 0 };
+                size_t n = sizeof m0; if (wlen < n) n = wlen;
+                if (write(ep0, m0, n) < 0) {}
+            } else {
+                size_t n = 8; if (wlen < n) n = wlen;
+                if (write(ep0, cur_pad, n) < 0) {}
+            }
+            return;
+        }
         if ((rt & USB_DIR_IN) && r == 0x02) { uint8_t z = 0; if (write(ep0, &z, 1) < 0) {} return; }
         if ((rt & USB_DIR_IN) && r == 0x03) { uint8_t p = 1; if (write(ep0, &p, 1) < 0) {} return; }
         if (!(rt & USB_DIR_IN) && (r == 0x0A || r == 0x0B)) { if (read(ep0, NULL, 0) < 0) {} return; }
@@ -334,11 +366,13 @@ int main(int argc, char **argv) {
                 char *line = cbuf, *nl;
                 while ((nl = strchr(line, '\n')) != NULL) {
                     *nl = '\0';
+                    size_t ll = strlen(line);
+                    while (ll > 0 && line[ll - 1] == '\r') line[--ll] = '\0';
                     if (!strcmp(line, "MODE DECK")) {
                         deck_mode = 1;
                         if (enabled) {
                             uint8_t neut[8] = { 0x01, 0, 0, 8, 0, 0, 0, 0 };
-                            if (write(ep1, neut, sizeof neut) < 0) {}
+                            write_ep1_retry(ep1, neut, sizeof neut);
                         }
                     } else if (!strcmp(line, "MODE PAD")) {
                         deck_mode = 0;

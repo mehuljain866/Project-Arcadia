@@ -467,7 +467,8 @@ namespace ProjectArcadiaManager
                 Text = "Portable R36S V2.7 installer, safe updater, game & core store, card manager & manual",
                 Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 Location = new Point(24, 50),
-                AutoSize = true
+                AutoSize = true,
+                UseMnemonic = false
             };
 
             _btnTheme = new NeoButton { Text = "DARK MODE", Size = new Size(124, 42), Dock = DockStyle.Fill };
@@ -898,36 +899,7 @@ namespace ProjectArcadiaManager
 
         private void CopyFileToMtp(string localFile, string gamesRelDir)
         {
-            string rel = (gamesRelDir ?? "").Replace('/', '\\').Trim('\\');
-            string ps =
-                "$sh = New-Object -ComObject Shell.Application; " +
-                "$pc = $sh.NameSpace(17); " +
-                "$dev = $pc.Items() | Where-Object { $_.Name -like '*Arcadia*' } | Select-Object -First 1; " +
-                "if (-not $dev) { throw 'Arcadia OS USB device disconnected.' }; " +
-                "$games = $dev.GetFolder.Items() | Where-Object { $_.Name -eq 'Games' } | Select-Object -First 1; " +
-                "if (-not $games) { throw 'Games storage not found on Arcadia OS.' }; " +
-                "$cur = $games.GetFolder; " +
-                "foreach ($part in ('" + rel.Replace("'", "''") + "' -split '\\\\')) { " +
-                "  if (-not $part) { continue }; " +
-                "  $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1; " +
-                "  if (-not $nxt) { $cur.NewFolder($part); Start-Sleep -Milliseconds 350; $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1 }; " +
-                "  if (-not $nxt) { throw ('Could not open MTP folder: ' + $part) }; " +
-                "  $cur = $nxt.GetFolder; " +
-                "}; " +
-                "$cur.CopyHere('" + localFile.Replace("'", "''") + "', 16); Start-Sleep -Seconds 2;";
-
-            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true
-            };
-            using (Process pr = Process.Start(psi))
-            {
-                string err = pr.StandardError.ReadToEnd();
-                pr.WaitForExit();
-                if (pr.ExitCode != 0) throw new Exception(string.IsNullOrWhiteSpace(err) ? "MTP copy failed." : err.Trim());
-            }
+            CopyFileToMtpStorage(localFile, "Games", gamesRelDir);
         }
 
         private Panel BuildToolsPage()
@@ -1145,20 +1117,23 @@ namespace ProjectArcadiaManager
                 "$pc = $sh.NameSpace(17); " +
                 "$dev = $pc.Items() | Where-Object { $_.Name -like '*Arcadia*' } | Select-Object -First 1; " +
                 "if (-not $dev) { throw 'Arcadia OS USB device disconnected.' }; " +
-                "$st = $dev.GetFolder.Items() | Where-Object { $_.Name -eq '" + storageName + "' } | Select-Object -First 1; " +
-                "if (-not $st) { throw '" + storageName + " storage not found.' }; " +
+                "$st = $dev.GetFolder.Items() | Where-Object { $_.Name -eq $env:ARC_STOR } | Select-Object -First 1; " +
+                "if (-not $st) { throw ($env:ARC_STOR + ' storage not found.') }; " +
                 "$cur = $st.GetFolder; " +
-                "foreach ($part in ('" + rel.Replace("'", "''") + "' -split '\\\\')) { " +
+                "foreach ($part in ($env:ARC_REL -split '\\\\')) { " +
                 "  if (-not $part) { continue }; " +
                 "  $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1; " +
                 "  if (-not $nxt) { $cur.NewFolder($part); Start-Sleep -Milliseconds 350; $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1 }; " +
                 "  if (-not $nxt) { throw ('Could not open MTP folder: ' + $part) }; " +
                 "  $cur = $nxt.GetFolder; " +
                 "}; " +
-                "$cur.CopyHere('" + localFile.Replace("'", "''") + "', 16); Start-Sleep -Seconds 2;";
+                "$cur.CopyHere($env:ARC_SRC, 1040); Start-Sleep -Seconds 2;";
 
             ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+            psi.EnvironmentVariables["ARC_SRC"] = localFile;
+            psi.EnvironmentVariables["ARC_STOR"] = storageName;
+            psi.EnvironmentVariables["ARC_REL"] = rel;
             using (Process pr = Process.Start(psi))
             {
                 string err = pr.StandardError.ReadToEnd();
@@ -1300,12 +1275,14 @@ namespace ProjectArcadiaManager
             {
                 Location = new Point(4, 6), Size = new Size(495, 22),
                 Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                UseMnemonic = false,
                 Text = "Last Played: -   |   Total Playtime: 0m   |   Save Slots: 0"
             };
             _savesTargetLbl = new Label
             {
                 Location = new Point(4, 28), Size = new Size(495, 20),
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+                UseMnemonic = false,
                 Text = "Source: Click REFRESH to scan SD card or USB MTP (Arcadia OS)"
             };
             _savesRefreshBtn = new NeoButton { Text = "REFRESH (SD/USB)", Size = new Size(146, 38), Location = new Point(506, 6), ShadowOffset = 3 };
@@ -1463,6 +1440,24 @@ namespace ProjectArcadiaManager
                             string td = Path.Combine(cacheDir, "states", sr.Sys, sr.Stem, "slot" + sr.Slot);
                             if (Directory.Exists(td)) { sr.LocalDir = td; if (File.Exists(Path.Combine(td, "thumb.png"))) sr.HasThumb = true; }
                         }
+                        string mf = Path.Combine(cacheDir, "mtp_slots.txt");
+                        if (File.Exists(mf))
+                        {
+                            foreach (string ln in File.ReadAllLines(mf, System.Text.Encoding.UTF8))
+                            {
+                                string[] p = ln.Trim().Split('|');
+                                if (p.Length < 5) continue;
+                                int sl; uint by;
+                                if (!int.TryParse(p[2], out sl) || sl < 1 || sl > 3) continue;
+                                uint.TryParse(p[3], out by);
+                                bool ht = (p[4] == "1");
+                                if (by == 0 && !ht) continue;
+                                string td = Path.Combine(cacheDir, "states", p[0], p[1], "slot" + sl);
+                                var ex = sRows.Find(r => r.Sys.Equals(p[0], StringComparison.OrdinalIgnoreCase) && r.Stem.Equals(p[1], StringComparison.OrdinalIgnoreCase) && r.Slot == sl);
+                                if (ex != null) { if (by > 0) ex.Bytes = by; ex.HasThumb = ex.HasThumb || ht; if (Directory.Exists(td)) ex.LocalDir = td; }
+                                else sRows.Add(new StatSlotRow { Sys = p[0], Stem = p[1], Slot = sl, Bytes = by, HasThumb = ht, LocalDir = Directory.Exists(td) ? td : "" });
+                            }
+                        }
                     }
                     catch (Exception ex) { sourceLbl = "USB MTP read error: " + ex.Message; }
                 }
@@ -1492,20 +1487,27 @@ namespace ProjectArcadiaManager
                 "if (-not $dev) { exit 1 }; " +
                 "$games = $dev.GetFolder.Items() | Where-Object { $_.Name -eq 'Games' } | Select-Object -First 1; " +
                 "if (-not $games) { exit 2 }; " +
-                "$dest = $sh.NameSpace('" + cacheDir.Replace("'", "''") + "'); " +
+                "$dest = $sh.NameSpace($env:ARC_CACHE); " +
                 "$sf = $games.GetFolder.Items() | Where-Object { $_.Name -ieq 'arcadia_stats.txt' } | Select-Object -First 1; " +
-                "if ($sf) { $dest.CopyHere($sf, 20); Start-Sleep -Milliseconds 350 }; " +
+                "if ($sf) { $dest.CopyHere($sf, 1044); Start-Sleep -Milliseconds 350 }; " +
                 "$st = $games.GetFolder.Items() | Where-Object { $_.Name -ieq 'states' } | Select-Object -First 1; " +
                 "if (-not $st) { exit 0 }; " +
+                "$lines = New-Object System.Collections.Generic.List[string]; " +
                 "foreach ($sys in $st.GetFolder.Items()) { if (-not $sys.IsFolder) { continue }; " +
                 "  foreach ($gm in $sys.GetFolder.Items()) { if (-not $gm.IsFolder) { continue }; " +
                 "    foreach ($sl in $gm.GetFolder.Items()) { if (-not $sl.IsFolder) { continue }; " +
-                "      $tp = $sl.GetFolder.Items() | Where-Object { $_.Name -ieq 'thumb.png' } | Select-Object -First 1; " +
-                "      if ($tp) { $out = Join-Path '" + cacheDir.Replace("'", "''") + "' ('states\\' + $sys.Name + '\\' + $gm.Name + '\\' + $sl.Name); " +
-                "        New-Item -ItemType Directory -Force -Path $out | Out-Null; $d2 = $sh.NameSpace($out); $d2.CopyHere($tp, 20); Start-Sleep -Milliseconds 120 } " +
-                "    } } };";
+                "      if ($sl.Name -notmatch '^slot([1-3])$') { continue }; $sn = $matches[1]; $bytes = 0; $ht = 0; " +
+                "      foreach ($it in $sl.GetFolder.Items()) { " +
+                "        if ($it.Name -ieq 'thumb.png') { $ht = 1; $out = Join-Path $env:ARC_CACHE ('states\\' + $sys.Name + '\\' + $gm.Name + '\\' + $sl.Name); " +
+                "          New-Item -ItemType Directory -Force -Path $out | Out-Null; $d2 = $sh.NameSpace($out); $d2.CopyHere($it, 1044); Start-Sleep -Milliseconds 120 } " +
+                "        elseif ($it.Name -ine 'IMPORTED') { $sz = 0; try { $sz = [int64]$it.Size } catch {}; $bytes += $sz } " +
+                "      }; " +
+                "      $lines.Add($sys.Name + '|' + $gm.Name + '|' + $sn + '|' + $bytes + '|' + $ht) " +
+                "    } } }; " +
+                "if ($lines.Count -gt 0) { [System.IO.File]::WriteAllLines((Join-Path $env:ARC_CACHE 'mtp_slots.txt'), $lines, [System.Text.Encoding]::UTF8) };";
             ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
             { UseShellExecute = false, CreateNoWindow = true };
+            psi.EnvironmentVariables["ARC_CACHE"] = cacheDir;
             using (Process pr = Process.Start(psi)) { pr.WaitForExit(25000); }
         }
 
@@ -1710,7 +1712,16 @@ namespace ProjectArcadiaManager
             }
             else if (_savesTimeList.SelectedIndices.Count > 0)
             {
-                var tr = _statRows[_savesTimeList.SelectedIndices[0]]; sys = tr.Sys; stem = tr.Stem; slot = 1;
+                var tr = _statRows[_savesTimeList.SelectedIndices[0]]; sys = tr.Sys; stem = tr.Stem;
+                using (Form sd = new Form { Text = "Choose Save Slot (1-3)", Size = new Size(280, 138), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
+                {
+                    NumericUpDown sn = new NumericUpDown { Location = new Point(16, 18), Size = new Size(230, 26), Minimum = 1, Maximum = 3, Value = 1 };
+                    Button ok = new Button { Text = "Choose", DialogResult = DialogResult.OK, Location = new Point(92, 56), Size = new Size(74, 30) };
+                    Button cn = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(172, 56), Size = new Size(74, 30) };
+                    sd.Controls.AddRange(new Control[] { sn, ok, cn }); sd.AcceptButton = ok; sd.CancelButton = cn;
+                    if (sd.ShowDialog(this) != DialogResult.OK) return;
+                    slot = (int)sn.Value;
+                }
             }
             else { MessageBox.Show("Select a game or save slot first.", "Select Target", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
 
