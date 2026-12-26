@@ -49,7 +49,7 @@ WAIT=${NZ_MTP_WAIT:-10}
 GAMES=$SD/nzeus/games
 VIDEOS=$SD/nzeus/videos       # Media > Videos plays what is copied here (apps/nzeus-gui/app_media.c)
 # the systems of Retro Games (installer/add-games.ps1, apps/nzeus-gui/nzapps.c)
-SYSTEMS="psx nes gb gbc gba snes megadrive mastersystem gamegear sg1000"
+SYSTEMS="psx nes gb gbc gba snes megadrive mastersystem gamegear sg1000 pce atari2600 atari7800 wonderswan arcade pico8 native java"
 
 say() {
     echo "usb-mtp: $*"

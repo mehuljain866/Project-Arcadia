@@ -12,7 +12,7 @@
 
 ## Summary
 - Target hardware: R36S V2.7 clone (`HC16E3100V20`, HiChip E3100, MIPS 74Kc, 128 MB RAM). Standard RK3326 ArkOS will not boot on this board.
-- Supported systems: GBA (`.gba`), GBC (`.gbc`, `.gb`), GB (`.gb`), NES (`.nes`), SNES (`.sfc`, `.smc`), Sega Mega Drive (`.md`, `.bin`, `.gen`), PlayStation 1 (`.cue` + `.bin`, `.chd`, `.pbp`, `.iso`).
-- Core highlights: Switch-style Basic White and Basic Black themes with custom wallpapers, safe OS-only updates (`update.bat` or `Project Arcadia Manager.exe`) preserving ROMs/saves/media, USB-C OTG MTP (`Arcadia OS`) and SD card tools with automatic Libretro box art, real sleep and slide to power off, PNG screenshots, and working video playback.
+- Supported systems: GBA (`.gba`), GBC (`.gbc`, `.gb`), GB (`.gb`), NES (`.nes`, `.unf`), SNES (`.sfc`, `.smc`), Sega Mega Drive (`.md`, `.bin`, `.gen`), Sega Master System (`.sms`, `.sg`), Sega Game Gear (`.gg`), PlayStation 1 (`.cue` + `.bin`, `.chd`, `.pbp`, `.iso`), plus Store cores for PC Engine (`pce`), Atari 2600/7800 (`atari2600`/`atari7800`), WonderSwan (`wonderswan`), PICO-8 (`pico8`), Arcade (`arcade`), Native C Ports (`native`), and a Java ME tab (`java`, 128 MB RAM limit).
+- Core highlights: Switch-style Basic White and Basic Black themes with custom wallpapers, safe OS-only updates (`update.bat` or `Project Arcadia Manager.exe`), built-in **STORE** tab (6 native pure-C MIPS 74Kc games + 5 extra Libretro cores installed straight over SD or USB without reflashing), USB-C OTG MTP (`Arcadia OS`) with automatic box art, real sleep and slide to power off, PNG screenshots, and working video playback.
 - Known limits: No RTC/CMOS battery (clock hidden by default), and Nintendo DS games are not playable at usable speeds on this chip.
 - License: GNU GPLv3. Based on `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip`.

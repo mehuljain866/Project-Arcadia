@@ -24,7 +24,7 @@
 | **Safe updates** | `Project Arcadia Manager.exe` and `update.bat` update the OS while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
 | **Daily use** | Real sleep on Power tap (brightness kept across wakes), slide to power off, PNG screenshots, and working video playback |
-| **Systems** | GBA, GBC, GB, NES, SNES, Sega Mega Drive, and PlayStation 1 |
+| **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
 > [!NOTE]
@@ -50,7 +50,7 @@
 
 ### Easiest: Project Arcadia Manager (Windows 10/11)
 
-Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** (`34 KB`, portable). It includes light and dark mode, a built-in guide, button diagrams, and every card tool in one file:
+Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** (portable Windows 10/11 GUI). It includes light and dark mode, a built-in **STORE** tab (native pure-C MIPS games and extra Libretro cores), a guide, button diagrams, and every card tool in one file:
 
 - **Already running Arcadia OS:** click **Update OS (Keep Data)**. It checks your installed version, downloads `nzroot.img.gz`, checks SHA-256, and updates without touching ROMs, saves, save states, videos, or photos.
 - **Fresh SD card:** download `nzroot.img.gz` and `nzdata.img` from [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) into `card\nzeus\` (extract `nzroot.img.gz` first for full installs), then click **New Blank SD Card** or **Install / Reinstall OS**.
@@ -115,13 +115,23 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 
 | System | Folder (`<SD>\nzeus\games\roms\`) | Extensions | Core / Emulator |
 | :--- | :--- | :--- | :--- |
-| Game Boy Advance | `gba\` | `.gba` | gpSP (`libretro`) |
-| Game Boy Color | `gbc\` | `.gbc`, `.gb` | Gambatte (`libretro`) |
-| Game Boy | `gb\` | `.gb` | Gambatte (`libretro`) |
-| Nintendo NES | `nes\` | `.nes` | FCEUmm (`libretro`) |
-| Super Nintendo | `snes\` | `.sfc`, `.smc` | Snes9x 2005 |
-| Sega Mega Drive | `megadrive\` | `.md`, `.bin`, `.gen` | Genesis Plus GX |
-| PlayStation 1 | `psx\` | `.cue` (+ `.bin`), `.chd`, `.pbp`, `.iso` | `nzeus-pcsx` |
+| Game Boy Advance | `gba\` | `.gba` | gpSP (`libretro`, built-in) |
+| Game Boy Color | `gbc\` | `.gbc`, `.gb` | Gambatte (`libretro`, built-in) |
+| Game Boy | `gb\` | `.gb` | Gambatte (`libretro`, built-in) |
+| Nintendo NES | `nes\` | `.nes`, `.unf`, `.unif` | FCEUmm (`libretro`, built-in) |
+| Super Nintendo | `snes\` | `.sfc`, `.smc` | Snes9x 2005 (built-in) |
+| Sega Mega Drive | `megadrive\` | `.md`, `.bin`, `.gen`, `.smd` | Genesis Plus GX (built-in) |
+| Sega Master System | `mastersystem\` | `.sms`, `.sg` | Genesis Plus GX (built-in) |
+| Sega Game Gear | `gamegear\` | `.gg` | Genesis Plus GX (built-in) |
+| PlayStation 1 | `psx\` | `.cue` (+ `.bin`), `.chd`, `.pbp`, `.iso` | `nzeus-pcsx` (built-in) |
+| PC Engine / TG-16 | `pce\` | `.pce`, `.cue`, `.chd` | `mednafen_pce_fast` (Store) |
+| Atari 2600 | `atari2600\` | `.a26`, `.bin` | `stella2014` (Store) |
+| Atari 7800 | `atari7800\` | `.a78`, `.bin` | `prosystem` (Store) |
+| WonderSwan / Color | `wonderswan\` | `.ws`, `.wsc` | `mednafen_wswan` (Store) |
+| Arcade / Neo Geo | `arcade\` | `.zip` | `mame2000` (Store) |
+| PICO-8 / TIC-80 | `pico8\` | `.p8`, `.png`, `.tic` | `fake08` / `tic80` (Store) |
+| Native C Ports | `native\` | `.arc`, `.sh`, `.elf` | Direct MIPS binary (Store) |
+| Java ME (J2ME) | `java\` | `.jar`, `.jad` | Dedicated tab (128 MB RAM limit) |
 
 Emulators launch with `-m int` (exact integer scaling on `640×480`) to keep CPU load low on the single-core MIPS chip.
 

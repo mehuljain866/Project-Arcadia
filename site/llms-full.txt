@@ -34,6 +34,13 @@ ROMs live under `<SD>\nzeus\games\roms\<system>\` (`D:\nzeus\games\roms\<system>
 - Super Nintendo (`snes\`): `.sfc`, `.smc` (Snes9x 2005)
 - Sega Mega Drive (`megadrive\`): `.md`, `.bin`, `.gen` (Genesis Plus GX)
 - PlayStation 1 (`psx\`): `.cue` alongside `.bin`, `.chd`, `.pbp`, `.iso` (`nzeus-pcsx`). Bare `.bin` files do not appear without a matching `.cue`.
+- Sega Master System (`mastersystem\`) and Game Gear (`gamegear\`): `.sms`, `.sg`, `.gg` (built-in Genesis Plus GX).
+- PC Engine / TG-16 (`pce\`): `.pce`, `.cue`, `.chd` (`mednafen_pce_fast`, install from Manager Store).
+- Atari 2600 (`atari2600\`) and Atari 7800 (`atari7800\`): `.a26`, `.a78`, `.bin` (`stella2014` / `prosystem`, install from Manager Store).
+- WonderSwan / Color (`wonderswan\`): `.ws`, `.wsc` (`mednafen_wswan`, install from Manager Store).
+- PICO-8 (`pico8\`): `.p8`, `.p8.png` (`fake08`, install from Manager Store).
+- Native C Ports (`native\`): `.arc`, `.sh`, `.elf` compiled straight for MIPS 74Kc Linux `/dev/fb0` (2048, Arcadia Blocks, Snake, Brick Breaker, Sky Hop, Minesweeper in Manager Store).
+- Java ME (`java\`): `.jar`, `.jad` tab ready (no JVM bundled because OpenJDK/FreeJ2ME exceeds 128 MB RAM on E3100).
 
 ## Controls Quick Reference
 - D-Pad / Analog Stick: Navigate (hold to auto-repeat)

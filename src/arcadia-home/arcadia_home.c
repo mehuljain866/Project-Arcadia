@@ -60,8 +60,8 @@
 #define DOCK_R 24
 #define DOCK_CY 368
 #define DOCK_GAP 16
-#define MAX_GAMES 256
-#define MAX_CONSOLES 8
+#define MAX_GAMES 512
+#define MAX_CONSOLES 18
 #define ICON_SZ 64
 #define MAX_MEDIA 160
 #define MAX_FILES 160
@@ -133,14 +133,24 @@ typedef struct {
 } ConsoleDef;
 
 static const ConsoleDef CONSOLES[MAX_CONSOLES] = {
-    { "all",       "All Games", "All Games",         NULL,                                                { 10, 185, 230} },
-    { "gba",       "GBA",       "Game Boy Advance",  "retro-gpsp/gpsp_libretro.so",                       { 98,  84, 212} },
-    { "gbc",       "GBC",       "Game Boy Color",    "retro-gambatte/gambatte_libretro.so",               {232, 158,  28} },
-    { "gb",        "GB",        "Game Boy",          "retro-gambatte/gambatte_libretro.so",               {106, 120, 136} },
-    { "nes",       "NES",       "Nintendo NES",      "retro-fceumm/fceumm_libretro.so",                   {220,  58,  64} },
-    { "snes",      "SNES",      "Super Nintendo",    "retro-snes9x2005/snes9x2005_libretro.so",           {128,  88, 198} },
-    { "megadrive", "MD",        "Sega Mega Drive",   "retro-genesis-plus-gx/genesis_plus_gx_libretro.so", { 42, 126, 220} },
-    { "psx",       "PS1",       "PlayStation",       NULL,                                                { 48, 162, 124} },
+    { "all",          "All Games", "All Games",           NULL,                                                    { 10, 185, 230} },
+    { "gba",          "GBA",       "Game Boy Advance",    "retro-gpsp/gpsp_libretro.so",                           { 98,  84, 212} },
+    { "gbc",          "GBC",       "Game Boy Color",      "retro-gambatte/gambatte_libretro.so",                   {232, 158,  28} },
+    { "gb",           "GB",        "Game Boy",            "retro-gambatte/gambatte_libretro.so",                   {106, 120, 136} },
+    { "nes",          "NES",       "Nintendo NES",        "retro-fceumm/fceumm_libretro.so",                       {220,  58,  64} },
+    { "snes",         "SNES",      "Super Nintendo",      "retro-snes9x2005/snes9x2005_libretro.so",               {128,  88, 198} },
+    { "megadrive",    "MD",        "Sega Mega Drive",     "retro-genesis-plus-gx/genesis_plus_gx_libretro.so",     { 42, 126, 220} },
+    { "psx",          "PS1",       "PlayStation",         NULL,                                                    { 48, 162, 124} },
+    { "mastersystem", "SMS",       "Sega Master System",  "retro-genesis-plus-gx/genesis_plus_gx_libretro.so",     { 28,  96, 196} },
+    { "gamegear",     "GG",        "Sega Game Gear",      "retro-genesis-plus-gx/genesis_plus_gx_libretro.so",     { 64, 152, 224} },
+    { "pce",          "PCE",       "PC Engine / TG-16",   "retro-mednafen-pce-fast/mednafen_pce_fast_libretro.so", {232, 112,  42} },
+    { "atari2600",    "2600",      "Atari 2600",          "retro-stella2014/stella2014_libretro.so",               {208,  68,  48} },
+    { "atari7800",    "7800",      "Atari 7800",          "retro-prosystem/prosystem_libretro.so",                 {190,  52,  68} },
+    { "wonderswan",   "WS",        "WonderSwan",          "retro-mednafen-wswan/mednafen_wswan_libretro.so",       { 52, 168, 188} },
+    { "arcade",       "ARC",       "Arcade / Neo Geo",    "retro-mame2000/mame2000_libretro.so",                   {228, 168,  28} },
+    { "pico8",        "PICO-8",    "PICO-8 / TIC-80",     "retro-fake08/fake08_libretro.so",                       {255,  72, 118} },
+    { "native",       "NATIVE",    "Native C Ports",      NULL,                                                    { 34, 184, 112} },
+    { "java",         "JAVA",      "Java ME (J2ME)",      NULL,                                                    {234, 128,  32} },
 };
 
 /* ---------- Cached Rounded Font (Switch-like M PLUS Rounded 1c / Inter / DejaVu) ---------- */
@@ -1178,17 +1188,26 @@ static int valid_rom_ext(const char *name, int cidx) {
     char ext[16];
     snprintf(ext, sizeof ext, "%s", dot + 1);
     for (int i = 0; ext[i]; i++) ext[i] = (char)tolower((unsigned char)ext[i]);
+    const char *cid = CONSOLES[cidx].id;
+    if (!strcmp(cid, "native")) return !strcmp(ext, "arc") || !strcmp(ext, "sh") || !strcmp(ext, "elf");
+    if (!strcmp(cid, "java"))   return !strcmp(ext, "jar") || !strcmp(ext, "jad");
+    if (!strcmp(cid, "pico8"))  return !strcmp(ext, "p8") || !strcmp(ext, "png") || !strcmp(ext, "tic");
     if (!strcmp(ext, "zip")) return 1;
-    switch (cidx) {
-        case 1: return !strcmp(ext, "gba");
-        case 2: return !strcmp(ext, "gbc") || !strcmp(ext, "gb");
-        case 3: return !strcmp(ext, "gb");
-        case 4: return !strcmp(ext, "nes");
-        case 5: return !strcmp(ext, "sfc") || !strcmp(ext, "smc");
-        case 6: return !strcmp(ext, "md") || !strcmp(ext, "bin") || !strcmp(ext, "gen");
-        case 7: return !strcmp(ext, "chd") || !strcmp(ext, "pbp") || !strcmp(ext, "cue") || !strcmp(ext, "iso");
-        default: return 0;
-    }
+    if (!strcmp(cid, "gba"))          return !strcmp(ext, "gba");
+    if (!strcmp(cid, "gbc"))          return !strcmp(ext, "gbc") || !strcmp(ext, "gb");
+    if (!strcmp(cid, "gb"))           return !strcmp(ext, "gb");
+    if (!strcmp(cid, "nes"))          return !strcmp(ext, "nes") || !strcmp(ext, "unf") || !strcmp(ext, "unif");
+    if (!strcmp(cid, "snes"))         return !strcmp(ext, "sfc") || !strcmp(ext, "smc");
+    if (!strcmp(cid, "megadrive"))    return !strcmp(ext, "md") || !strcmp(ext, "bin") || !strcmp(ext, "gen") || !strcmp(ext, "smd");
+    if (!strcmp(cid, "psx"))          return !strcmp(ext, "chd") || !strcmp(ext, "pbp") || !strcmp(ext, "cue") || !strcmp(ext, "iso");
+    if (!strcmp(cid, "mastersystem")) return !strcmp(ext, "sms") || !strcmp(ext, "sg");
+    if (!strcmp(cid, "gamegear"))     return !strcmp(ext, "gg");
+    if (!strcmp(cid, "pce"))          return !strcmp(ext, "pce") || !strcmp(ext, "cue") || !strcmp(ext, "chd");
+    if (!strcmp(cid, "atari2600"))    return !strcmp(ext, "a26") || !strcmp(ext, "bin");
+    if (!strcmp(cid, "atari7800"))    return !strcmp(ext, "a78") || !strcmp(ext, "bin");
+    if (!strcmp(cid, "wonderswan"))   return !strcmp(ext, "ws") || !strcmp(ext, "wsc");
+    if (!strcmp(cid, "arcade"))       return !strcmp(ext, "zip");
+    return 0;
 }
 
 static int is_image_ext(const char *name) {
@@ -2934,6 +2953,53 @@ static void fade_to_black(int steps) {
     present_fb();
 }
 
+static void show_notice_fb(const char *title, const char *detail, int ms) {
+    const Theme *t = g_dark ? &THEME_DARK : &THEME_LIGHT;
+    fill_screen(t->bg);
+    fill_rrect(70, 170, 500, 140, 14, t->modal_bg, 255);
+    stroke_rrect(70, 170, 500, 140, 14, 2, t->accent, 255);
+    draw_text_centered_sz(SCR_W / 2, 206, title, 2, t->text, 255, 460);
+    draw_text_centered_sz(SCR_W / 2, 246, detail, 0, t->muted, 255, 460);
+    present_fb();
+    usleep((useconds_t)ms * 1000);
+}
+
+static int find_core_path(const char *core_rel, char *out, size_t out_sz) {
+    if (!core_rel || !core_rel[0]) return 0;
+    const char *bases[] = {
+        "/sdcard/nzeus/games/cores",
+        "/data/nzeus/deck/nzeus/games/cores",
+        NULL
+    };
+    for (int i = 0; bases[i]; i++) {
+        snprintf(out, out_sz, "%s/%s", bases[i], core_rel);
+        if (access(out, R_OK) == 0) return 1;
+    }
+    /* Also allow flat .so directly in cores/ */
+    const char *slash = strrchr(core_rel, '/');
+    if (slash) {
+        for (int i = 0; bases[i]; i++) {
+            snprintf(out, out_sz, "%s/%s", bases[i], slash + 1);
+            if (access(out, R_OK) == 0) return 1;
+        }
+    }
+    return 0;
+}
+
+static int copy_to_exec_tmp(const char *src, const char *dst) {
+    FILE *fi = fopen(src, "rb");
+    if (!fi) return -1;
+    FILE *fo = fopen(dst, "wb");
+    if (!fo) { fclose(fi); return -1; }
+    char buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, fi)) > 0) fwrite(buf, 1, n, fo);
+    fclose(fi);
+    fclose(fo);
+    chmod(dst, 0755);
+    return 0;
+}
+
 static void launch_game_path(const char *path, int cidx) {
     if (!path || !path[0]) return;
     /* Record active game title so SELECT+L1 screenshots save into /sdcard/pictures/<Game>/ */
@@ -2946,11 +3012,36 @@ static void launch_game_path(const char *path, int cidx) {
         }
     }
     if (!matched) snprintf(g_active_game_title, sizeof g_active_game_title, "%s", CONSOLES[cidx].full_name);
+
+    const char *cid = CONSOLES[cidx].id;
+    const char *ext = strrchr(path, '.');
+    char core_path[256] = "";
+    int is_native = !strcmp(cid, "native");
+    int is_java   = !strcmp(cid, "java");
+    int is_psx    = !strcmp(cid, "psx");
+
+    if (is_java) {
+        if (access("/usr/local/bin/arcadia-j2me", X_OK) != 0) {
+            show_notice_fb("Java ME Runtime Missing", "Install J2ME runtime from Manager Store", 2200);
+            return;
+        }
+    } else if (!is_native && !is_psx) {
+        const char *rel = CONSOLES[cidx].core_rel;
+        if (!strcmp(cid, "pico8") && ext && !strcasecmp(ext, ".tic"))
+            rel = "retro-tic80/tic80_libretro.so";
+        if (!find_core_path(rel, core_path, sizeof core_path)) {
+            char msg[128];
+            snprintf(msg, sizeof msg, "Install %s core from Manager Store", CONSOLES[cidx].label);
+            show_notice_fb("Core Not Installed", msg, 2200);
+            return;
+        }
+    }
+
     fade_to_black(8);
     const char *emu_bin = "/data/nzeus/deck/nzeus/games/nzeus-emulators/nzeus-emulators";
     const char *pcsx_bin = "/data/nzeus/deck/nzeus/games/nzeus-pcsx/nzeus-pcsx";
-    char core_path[256], save_dir[256];
-    snprintf(save_dir, sizeof save_dir, "/data/nzeus/deck/nzeus/games/saves/%s", CONSOLES[cidx].id);
+    char save_dir[256];
+    snprintf(save_dir, sizeof save_dir, "/data/nzeus/deck/nzeus/games/saves/%s", cid);
     mkdir(save_dir, 0755);
 
     pid_t pid = fork();
@@ -2968,11 +3059,21 @@ static void launch_game_path(const char *path, int cidx) {
         setenv("NZ_UI", nz_ui, 1);
         setenv("NZ_GAMES_ROMS", "/sdcard/nzeus/games/roms", 1);
         setenv("NZ_GAMES_SAVES", "/data/nzeus/deck/nzeus/games/saves", 1);
-        setenv("NZ_GAMES_CORES", "/data/nzeus/deck/nzeus/games/cores", 1);
-        if (cidx == 7) {
+        setenv("NZ_GAMES_CORES", "/sdcard/nzeus/games/cores", 1);
+        setenv("ARCADIA_DARK", g_dark ? "1" : "0", 1);
+        if (is_psx) {
             execl(pcsx_bin, "nzeus-pcsx", "-iso", path, (char *)NULL);
-        } else if (CONSOLES[cidx].core_rel) {
-            snprintf(core_path, sizeof core_path, "/data/nzeus/deck/nzeus/games/cores/%s", CONSOLES[cidx].core_rel);
+        } else if (is_native) {
+            if (ext && !strcasecmp(ext, ".sh")) {
+                execl("/bin/sh", "sh", path, (char *)NULL);
+            } else {
+                const char *tmpb = "/tmp/arcadia_native_run";
+                if (copy_to_exec_tmp(path, tmpb) == 0)
+                    execl(tmpb, tmpb, (char *)NULL);
+            }
+        } else if (is_java) {
+            execl("/usr/local/bin/arcadia-j2me", "arcadia-j2me", path, (char *)NULL);
+        } else if (core_path[0]) {
             /* -m int uses fast exact integer scaling on 640x480 (no slow fractional CPU scaling!) */
             execl(emu_bin, "nzeus-emulators", "--play", "-m", "int", core_path, path, save_dir, (char *)NULL);
         }

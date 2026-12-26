@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -34,13 +35,13 @@ namespace ProjectArcadiaManager
             return new NeoTheme
             {
                 Dark = false,
-                Bg = Color.FromArgb(255, 251, 240),        // Warm cream
+                Bg = Color.FromArgb(255, 251, 240),
                 Card = Color.FromArgb(255, 255, 255),
                 Border = Color.FromArgb(17, 17, 17),
                 Shadow = Color.FromArgb(17, 17, 17),
                 Text = Color.FromArgb(17, 17, 17),
                 Muted = Color.FromArgb(72, 72, 78),
-                HeaderBg = Color.FromArgb(255, 224, 71),   // Bold sunshine yellow
+                HeaderBg = Color.FromArgb(255, 224, 71),
                 LogBg = Color.FromArgb(255, 255, 255),
                 Yellow = Color.FromArgb(255, 224, 71),
                 Coral = Color.FromArgb(255, 107, 107),
@@ -57,10 +58,10 @@ namespace ProjectArcadiaManager
             return new NeoTheme
             {
                 Dark = true,
-                Bg = Color.FromArgb(20, 20, 24),           // Rich brutal charcoal
+                Bg = Color.FromArgb(20, 20, 24),
                 Card = Color.FromArgb(32, 32, 40),
-                Border = Color.FromArgb(245, 242, 235),    // Crisp chalk outline
-                Shadow = Color.FromArgb(0, 0, 0),          // Hard black offset shadow
+                Border = Color.FromArgb(245, 242, 235),
+                Shadow = Color.FromArgb(0, 0, 0),
                 Text = Color.FromArgb(245, 242, 235),
                 Muted = Color.FromArgb(175, 173, 168),
                 HeaderBg = Color.FromArgb(36, 36, 46),
@@ -210,6 +211,21 @@ namespace ProjectArcadiaManager
         }
     }
 
+    public class StoreItem
+    {
+        public string Id;
+        public string Title;
+        public string Category; // native, core, fantasy, java
+        public string Badge;
+        public string Size;
+        public string Desc;
+        public string FileRel;   // repo-relative file path under store/
+        public string DestSub;   // destination subpath inside <SD>\nzeus\games\ (e.g., roms\native\2048.arc or cores\retro-stella2014\stella2014_libretro.so)
+        public string CoverRel;  // optional repo-relative cover PNG under store/
+        public string CoverDest; // optional cover dest under <SD>\nzeus\games\
+        public bool InfoOnly;
+    }
+
     public class MainForm : Form
     {
         private const string RepoOwner = "mehuljain866";
@@ -218,6 +234,7 @@ namespace ProjectArcadiaManager
         private const string ReleasesUrl = RepoUrl + "/releases/latest";
         private const string ApiReleaseUrl = "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases/latest";
         private const string RawInstallerBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/more/installer/";
+        private const string RawStoreBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/store/";
 
         private readonly string _exeDir;
         private NeoTheme _th = NeoTheme.Light();
@@ -234,6 +251,7 @@ namespace ProjectArcadiaManager
         private Label _statusRemote;
 
         private Panel _pageActions;
+        private Panel _pageStore;
         private Panel _pageGuide;
         private Panel _pageAbout;
 
@@ -243,22 +261,120 @@ namespace ProjectArcadiaManager
         private NeoButton[] _accentBtns;
         private RichTextBox _logBox, _guideKeysBox, _guideStepsBox, _guideSysBox, _aboutBox;
 
+        // Store state
+        private string _storeFilter = "all";
+        private string _detectedSdRoot = "";
+        private bool _detectedMtp = false;
+        private Label _storeTargetLbl;
+        private Label _storeStatusLbl;
+        private FlowLayoutPanel _storeList;
+        private NeoButton[] _filterBtns;
+        private List<StoreItem> _storeItems = new List<StoreItem>();
+        private List<NeoCard> _storeCards = new List<NeoCard>();
+        private List<NeoButton> _storeInstallBtns = new List<NeoButton>();
+        private List<Label> _storeDescLbls = new List<Label>();
+
         public MainForm()
         {
             _exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
             Text = "Project Arcadia Manager";
-            Size = new Size(920, 680);
-            MinimumSize = new Size(840, 620);
+            Size = new Size(940, 700);
+            MinimumSize = new Size(860, 620);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
             Icon = CreateAppIcon();
 
+            InitDefaultStoreCatalog();
             BuildUi();
             ApplyTheme();
             CheckEnvironment();
+            DetectTargetAsync();
             FetchLatestReleaseAsync();
+        }
+
+        private void InitDefaultStoreCatalog()
+        {
+            _storeItems = new List<StoreItem>
+            {
+                // Native pure-C MIPS 74Kc games (zero emulator overhead!)
+                new StoreItem {
+                    Id = "2048", Title = "2048", Category = "native", Badge = "NATIVE C", Size = "15 KB",
+                    Desc = "Runs natively on MIPS 74Kc (/dev/fb0). Light & Dark aware, saves best score.",
+                    FileRel = "native/2048.arc", DestSub = "roms\\native\\2048.arc",
+                    CoverRel = "covers/native/2048.png", CoverDest = "covers\\native\\2048.png"
+                },
+                new StoreItem {
+                    Id = "blocks", Title = "Arcadia Blocks", Category = "native", Badge = "NATIVE C", Size = "17 KB",
+                    Desc = "Native falling-blocks puzzle with ghost piece, next preview, levels & high score.",
+                    FileRel = "native/blocks.arc", DestSub = "roms\\native\\blocks.arc",
+                    CoverRel = "covers/native/blocks.png", CoverDest = "covers\\native\\blocks.png"
+                },
+                new StoreItem {
+                    Id = "snake", Title = "Snake", Category = "native", Badge = "NATIVE C", Size = "15 KB",
+                    Desc = "Classic arcade Snake compiled in pure C. Press X to toggle wrap or wall mode.",
+                    FileRel = "native/snake.arc", DestSub = "roms\\native\\snake.arc",
+                    CoverRel = "covers/native/snake.png", CoverDest = "covers\\native\\snake.png"
+                },
+                new StoreItem {
+                    Id = "breaker", Title = "Brick Breaker", Category = "native", Badge = "NATIVE C", Size = "12 KB",
+                    Desc = "Multi-stage brick-breaker with paddle angle physics and saved high score.",
+                    FileRel = "native/breaker.arc", DestSub = "roms\\native\\breaker.arc",
+                    CoverRel = "covers/native/breaker.png", CoverDest = "covers\\native\\breaker.png"
+                },
+                new StoreItem {
+                    Id = "skyhop", Title = "Sky Hop", Category = "native", Badge = "NATIVE C", Size = "12 KB",
+                    Desc = "One-button Flappy-style native arcade jumper. Zero lag on 128 MB RAM.",
+                    FileRel = "native/skyhop.arc", DestSub = "roms\\native\\skyhop.arc",
+                    CoverRel = "covers/native/skyhop.png", CoverDest = "covers\\native\\skyhop.png"
+                },
+                new StoreItem {
+                    Id = "mines", Title = "Minesweeper", Category = "native", Badge = "NATIVE C", Size = "12 KB",
+                    Desc = "Clean 10x8 Minesweeper sized for 640x480. A reveals, X flags mines.",
+                    FileRel = "native/mines.arc", DestSub = "roms\\native\\mines.arc",
+                    CoverRel = "covers/native/mines.png", CoverDest = "covers\\native\\mines.png"
+                },
+
+                // Fantasy Consoles & Extra Retro Cores (installed to /sdcard/nzeus/games/cores/ — no reflash!)
+                new StoreItem {
+                    Id = "sms-gg", Title = "Sega Master System & Game Gear", Category = "core", Badge = "BUILT-IN", Size = "0 KB",
+                    Desc = "Already works with Genesis Plus GX! Drop .sms/.sg in roms\\mastersystem\\ or .gg in roms\\gamegear\\.",
+                    InfoOnly = true
+                },
+                new StoreItem {
+                    Id = "core-pce", Title = "PC Engine / TurboGrafx-16 Core", Category = "core", Badge = "LIBRETRO", Size = "2.5 MB",
+                    Desc = "Installs mednafen_pce_fast_libretro.so for .pce/.chd games in roms\\pce\\.",
+                    FileRel = "cores/mednafen_pce_fast_libretro.so", DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so"
+                },
+                new StoreItem {
+                    Id = "core-a2600", Title = "Atari 2600 Core (Stella 2014)", Category = "core", Badge = "LIBRETRO", Size = "1.7 MB",
+                    Desc = "Installs stella2014_libretro.so for .a26/.bin games in roms\\atari2600\\.",
+                    FileRel = "cores/stella2014_libretro.so", DestSub = "cores\\retro-stella2014\\stella2014_libretro.so"
+                },
+                new StoreItem {
+                    Id = "core-a7800", Title = "Atari 7800 Core (ProSystem)", Category = "core", Badge = "LIBRETRO", Size = "186 KB",
+                    Desc = "Installs prosystem_libretro.so for .a78/.bin games in roms\\atari7800\\.",
+                    FileRel = "cores/prosystem_libretro.so", DestSub = "cores\\retro-prosystem\\prosystem_libretro.so"
+                },
+                new StoreItem {
+                    Id = "core-ws", Title = "WonderSwan / Color Core", Category = "core", Badge = "LIBRETRO", Size = "655 KB",
+                    Desc = "Installs mednafen_wswan_libretro.so for .ws/.wsc games in roms\\wonderswan\\.",
+                    FileRel = "cores/mednafen_wswan_libretro.so", DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so"
+                },
+                new StoreItem {
+                    Id = "core-fake08", Title = "PICO-8 Fantasy Console (FAKE-08)", Category = "fantasy", Badge = "FANTASY", Size = "966 KB",
+                    Desc = "Installs fake08_libretro.so for .p8/.p8.png carts in roms\\pico8\\.",
+                    FileRel = "cores/fake08_libretro.so", DestSub = "cores\\retro-fake08\\fake08_libretro.so"
+                },
+
+                // Honest Java (J2ME) runtime note
+                new StoreItem {
+                    Id = "java-info", Title = "Java ME (J2ME) Runtime Status", Category = "java", Badge = "INFO", Size = "N/A",
+                    Desc = "The JAVA tab is ready for .jar files in roms\\java\\. Full OpenJDK/FreeJ2ME exceeds 128 MB RAM on E3100, so it is not bundled yet.",
+                    InfoOnly = true
+                },
+            };
         }
 
         private Icon CreateAppIcon()
@@ -288,7 +404,6 @@ namespace ProjectArcadiaManager
 
         private void BuildUi()
         {
-            // Header banner
             _headerPanel = new Panel { Dock = DockStyle.Top, Height = 88 };
             _headerPanel.Paint += (s, e) =>
             {
@@ -305,7 +420,7 @@ namespace ProjectArcadiaManager
             };
             _subLabel = new Label
             {
-                Text = "All-in-one portable R36S V2.7 installer, safe updater, card manager, covers & full manual",
+                Text = "Portable R36S V2.7 installer, safe updater, game & core store, card manager & manual",
                 Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 Location = new Point(24, 50),
                 AutoSize = true
@@ -321,27 +436,29 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(_subLabel);
             _headerPanel.Controls.Add(themeWrap);
 
-            // Top tab navigation + status strip
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(124, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(140, 38), Location = new Point(150, 10) };
-            NeoButton t2 = new NeoButton { Text = "ABOUT", Size = new Size(110, 38), Location = new Point(298, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(110, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(102, 38), Location = new Point(136, 10) };
+            NeoButton t2 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(134, 38), Location = new Point(246, 10) };
+            NeoButton t3 = new NeoButton { Text = "ABOUT", Size = new Size(100, 38), Location = new Point(388, 10) };
             t0.Click += (s, e) => SwitchTab(0);
-            t1.Click += (s, e) => SwitchTab(1);
+            t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => SwitchTab(2);
-            _tabBtns = new[] { t0, t1, t2 };
+            t3.Click += (s, e) => SwitchTab(3);
+            _tabBtns = new[] { t0, t1, t2, t3 };
 
-            _statusLocal = new Label { Location = new Point(428, 12), AutoSize = true, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(428, 30), AutoSize = true, Font = new Font("Segoe UI", 8.3f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(504, 12), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(504, 30), AutoSize = true, Font = new Font("Segoe UI", 8.1f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, _statusLocal, _statusRemote });
 
-            // Pages container
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
+            _pageStore = BuildStorePage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
             host.Controls.Add(_pageActions);
+            host.Controls.Add(_pageStore);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
 
@@ -413,32 +530,373 @@ namespace ProjectArcadiaManager
             return p;
         }
 
+        private Panel BuildStorePage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+
+            Panel topBar = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(2, 6, 2, 6) };
+            string[] fLabels = { "ALL", "NATIVE C", "EXTRA CORES", "FANTASY", "JAVA" };
+            string[] fKeys   = { "all", "native", "core", "fantasy", "java" };
+            _filterBtns = new NeoButton[fLabels.Length];
+            int fx = 2;
+            for (int i = 0; i < fLabels.Length; i++)
+            {
+                string key = fKeys[i];
+                int bw = (i == 2) ? 116 : (i == 1 ? 94 : 78);
+                NeoButton fb = new NeoButton { Text = fLabels[i], Size = new Size(bw, 34), Location = new Point(fx, 8), ShadowOffset = 3 };
+                fb.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
+                fb.Click += (s, e) => { _storeFilter = key; RenderStoreList(); StyleStoreFilters(); };
+                _filterBtns[i] = fb;
+                topBar.Controls.Add(fb);
+                fx += bw + 8;
+            }
+
+            NeoButton btnRefresh = new NeoButton { Text = "REFRESH DEVICE", Size = new Size(134, 34), Dock = DockStyle.Right, ShadowOffset = 3 };
+            btnRefresh.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
+            btnRefresh.Click += (s, e) => DetectTargetAsync();
+            Panel refWrap = new Panel { Dock = DockStyle.Right, Width = 144, Padding = new Padding(4, 8, 4, 8) };
+            refWrap.Controls.Add(btnRefresh);
+            topBar.Controls.Add(refWrap);
+
+            _storeTargetLbl = new Label { Location = new Point(fx + 6, 8), AutoSize = true, Font = new Font("Segoe UI", 8.3f, FontStyle.Bold), Text = "Target: scanning..." };
+            _storeStatusLbl = new Label { Location = new Point(fx + 6, 26), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular), Text = "Installs straight to SD card or USB-C OTG." };
+            topBar.Controls.Add(_storeTargetLbl);
+            topBar.Controls.Add(_storeStatusLbl);
+
+            _storeList = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                Padding = new Padding(2, 6, 2, 10)
+            };
+
+            p.Controls.Add(_storeList);
+            p.Controls.Add(topBar);
+            RenderStoreList();
+            return p;
+        }
+
+        private void RenderStoreList()
+        {
+            _storeList.SuspendLayout();
+            _storeList.Controls.Clear();
+            _storeCards.Clear();
+            _storeInstallBtns.Clear();
+            _storeDescLbls.Clear();
+
+            int cardW = 420;
+            foreach (StoreItem item in _storeItems)
+            {
+                if (_storeFilter != "all" && item.Category != _storeFilter) continue;
+
+                Color tabCol = item.Category == "native" ? _th.Lime :
+                               item.Category == "core" ? _th.Sky :
+                               item.Category == "fantasy" ? _th.Coral : _th.Yellow;
+
+                NeoCard card = new NeoCard
+                {
+                    Size = new Size(cardW, 114),
+                    HeaderText = item.Badge + "   " + item.Title + "  (" + item.Size + ")",
+                    CardFill = _th.Card,
+                    BorderColor = _th.Border,
+                    ShadowColor = _th.Shadow,
+                    TabColor = tabCol,
+                    HeaderInk = Color.FromArgb(17, 17, 17),
+                    Margin = new Padding(4, 4, 10, 10)
+                };
+
+                Label desc = new Label
+                {
+                    Text = item.Desc,
+                    Location = new Point(12, 38),
+                    Size = new Size(274, 58),
+                    ForeColor = _th.Muted,
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Regular)
+                };
+
+                bool installed = IsItemInstalledLocal(item);
+                NeoButton btn = new NeoButton
+                {
+                    Text = item.InfoOnly ? "INFO" : (installed ? "REINSTALL" : "INSTALL"),
+                    Size = new Size(106, 40),
+                    Location = new Point(296, 48),
+                    ShadowOffset = 3,
+                    FillColor = item.InfoOnly ? _th.Yellow : (installed ? _th.Lime : _th.Mint),
+                    InkColor = Color.FromArgb(17, 17, 17),
+                    BorderColor = _th.Border,
+                    ShadowColor = _th.Shadow
+                };
+                btn.Font = new Font("Segoe UI", 8.6f, FontStyle.Bold);
+                StoreItem captured = item;
+                NeoButton capturedBtn = btn;
+                btn.Click += (s, e) => InstallStoreItemAsync(captured, capturedBtn);
+
+                card.Controls.Add(desc);
+                card.Controls.Add(btn);
+                _storeList.Controls.Add(card);
+                _storeCards.Add(card);
+                _storeInstallBtns.Add(btn);
+                _storeDescLbls.Add(desc);
+            }
+            _storeList.ResumeLayout();
+        }
+
+        private void StyleStoreFilters()
+        {
+            if (_filterBtns == null) return;
+            string[] fKeys = { "all", "native", "core", "fantasy", "java" };
+            Color[] cols   = { _th.Yellow, _th.Lime, _th.Sky, _th.Coral, _th.Violet };
+            for (int i = 0; i < _filterBtns.Length; i++)
+            {
+                bool active = (_storeFilter == fKeys[i]);
+                _filterBtns[i].FillColor = active ? cols[i] : _th.NeutralBtn;
+                _filterBtns[i].InkColor = active ? Color.FromArgb(17, 17, 17) : _th.Text;
+                _filterBtns[i].BorderColor = _th.Border;
+                _filterBtns[i].ShadowColor = _th.Shadow;
+                _filterBtns[i].Invalidate();
+            }
+        }
+
+        private bool IsItemInstalledLocal(StoreItem item)
+        {
+            if (item.InfoOnly || string.IsNullOrEmpty(_detectedSdRoot) || string.IsNullOrEmpty(item.DestSub)) return false;
+            return File.Exists(Path.Combine(_detectedSdRoot, item.DestSub));
+        }
+
+        private void DetectTargetAsync()
+        {
+            Task.Run(() =>
+            {
+                string sd = "";
+                try
+                {
+                    foreach (DriveInfo d in DriveInfo.GetDrives())
+                    {
+                        if (!d.IsReady) continue;
+                        string g = Path.Combine(d.RootDirectory.FullName, "nzeus", "games");
+                        if (Directory.Exists(g)) { sd = g; break; }
+                    }
+                }
+                catch { }
+
+                bool mtp = false;
+                if (string.IsNullOrEmpty(sd))
+                {
+                    try
+                    {
+                        Type shellType = Type.GetTypeFromProgID("Shell.Application");
+                        if (shellType != null)
+                        {
+                            dynamic shell = Activator.CreateInstance(shellType);
+                            dynamic pc = shell.NameSpace(17);
+                            foreach (dynamic it in pc.Items())
+                            {
+                                string nm = (string)it.Name;
+                                if (nm != null && nm.IndexOf("Arcadia", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    mtp = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                _detectedSdRoot = sd;
+                _detectedMtp = mtp;
+                try
+                {
+                    Invoke((Action)(() =>
+                    {
+                        if (_storeTargetLbl != null)
+                        {
+                            if (!string.IsNullOrEmpty(sd))
+                            {
+                                _storeTargetLbl.Text = "Target: SD " + sd;
+                                _storeTargetLbl.ForeColor = _th.Dark ? _th.Lime : Color.FromArgb(20, 110, 40);
+                            }
+                            else if (mtp)
+                            {
+                                _storeTargetLbl.Text = "Target: USB MTP (Arcadia OS)";
+                                _storeTargetLbl.ForeColor = _th.Dark ? _th.Sky : Color.FromArgb(14, 96, 160);
+                            }
+                            else
+                            {
+                                _storeTargetLbl.Text = "Target: none detected";
+                                _storeTargetLbl.ForeColor = _th.Coral;
+                            }
+                        }
+                        if (_activeTab == 1) RenderStoreList();
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        private void SetStoreStatus(string msg)
+        {
+            if (InvokeRequired) { Invoke((Action)(() => SetStoreStatus(msg))); return; }
+            _storeStatusLbl.Text = msg;
+            Log("[Store] " + msg);
+        }
+
+        private byte[] FetchStoreBytes(string relPath)
+        {
+            string local = Path.Combine(_exeDir, "store", relPath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(local)) return File.ReadAllBytes(local);
+            using (WebClient wc = new WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                return wc.DownloadData(RawStoreBase + relPath);
+            }
+        }
+
+        private void InstallStoreItemAsync(StoreItem item, NeoButton btn)
+        {
+            if (item.InfoOnly)
+            {
+                MessageBox.Show(item.Desc, item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
+            {
+                MessageBox.Show(
+                    "No Arcadia SD card or USB-C OTG device detected.\r\n\r\n" +
+                    "Either:\r\n" +
+                    "1. Click [Open Card (Mount)] on the ACTIONS tab with your SD card inserted, OR\r\n" +
+                    "2. Plug the powered-on console's bottom USB-C OTG port into Windows (mounts as Arcadia OS),\r\n" +
+                    "then click REFRESH DEVICE.",
+                    "Device Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            btn.Enabled = false;
+            btn.Text = "WORKING...";
+            btn.Invalidate();
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    SetStoreStatus("Downloading " + item.Title + "...");
+                    byte[] data = FetchStoreBytes(item.FileRel);
+                    byte[] coverData = null;
+                    if (!string.IsNullOrEmpty(item.CoverRel))
+                    {
+                        try { coverData = FetchStoreBytes(item.CoverRel); } catch { }
+                    }
+
+                    if (!string.IsNullOrEmpty(_detectedSdRoot))
+                    {
+                        string dst = Path.Combine(_detectedSdRoot, item.DestSub);
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                        File.WriteAllBytes(dst, data);
+                        if (coverData != null && !string.IsNullOrEmpty(item.CoverDest))
+                        {
+                            string cdst = Path.Combine(_detectedSdRoot, item.CoverDest);
+                            Directory.CreateDirectory(Path.GetDirectoryName(cdst));
+                            File.WriteAllBytes(cdst, coverData);
+                        }
+                    }
+                    else
+                    {
+                        // Install directly over USB-C OTG MTP via PowerShell helper
+                        string tmp = Path.Combine(Path.GetTempPath(), "arcadia-store-" + item.Id);
+                        Directory.CreateDirectory(tmp);
+                        string localFile = Path.Combine(tmp, Path.GetFileName(item.DestSub));
+                        File.WriteAllBytes(localFile, data);
+                        CopyFileToMtp(localFile, Path.GetDirectoryName(item.DestSub));
+                        if (coverData != null && !string.IsNullOrEmpty(item.CoverDest))
+                        {
+                            string localCov = Path.Combine(tmp, Path.GetFileName(item.CoverDest));
+                            File.WriteAllBytes(localCov, coverData);
+                            CopyFileToMtp(localCov, Path.GetDirectoryName(item.CoverDest));
+                        }
+                    }
+
+                    Invoke((Action)(() =>
+                    {
+                        btn.Enabled = true;
+                        btn.Text = "INSTALLED";
+                        btn.FillColor = _th.Lime;
+                        btn.Invalidate();
+                        SetStoreStatus("Installed " + item.Title + ". Restart UI on console to see it.");
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        btn.Enabled = true;
+                        btn.Text = "RETRY";
+                        btn.FillColor = _th.Coral;
+                        btn.Invalidate();
+                        SetStoreStatus("Failed: " + ex.Message);
+                    }));
+                }
+            });
+        }
+
+        private void CopyFileToMtp(string localFile, string gamesRelDir)
+        {
+            string rel = (gamesRelDir ?? "").Replace('/', '\\').Trim('\\');
+            string ps =
+                "$sh = New-Object -ComObject Shell.Application; " +
+                "$pc = $sh.NameSpace(17); " +
+                "$dev = $pc.Items() | Where-Object { $_.Name -like '*Arcadia*' } | Select-Object -First 1; " +
+                "if (-not $dev) { throw 'Arcadia OS USB device disconnected.' }; " +
+                "$games = $dev.GetFolder.Items() | Where-Object { $_.Name -eq 'Games' } | Select-Object -First 1; " +
+                "if (-not $games) { throw 'Games storage not found on Arcadia OS.' }; " +
+                "$cur = $games.GetFolder; " +
+                "foreach ($part in ('" + rel.Replace("'", "''") + "' -split '\\\\')) { " +
+                "  if (-not $part) { continue }; " +
+                "  $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1; " +
+                "  if (-not $nxt) { $cur.NewFolder($part); Start-Sleep -Milliseconds 350; $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1 }; " +
+                "  if (-not $nxt) { throw ('Could not open MTP folder: ' + $part) }; " +
+                "  $cur = $nxt.GetFolder; " +
+                "}; " +
+                "$cur.CopyHere('" + localFile.Replace("'", "''") + "', 16); Start-Sleep -Seconds 2;";
+
+            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+            using (Process pr = Process.Start(psi))
+            {
+                string err = pr.StandardError.ReadToEnd();
+                pr.WaitForExit();
+                if (pr.ExitCode != 0) throw new Exception(string.IsNullOrWhiteSpace(err) ? "MTP copy failed." : err.Trim());
+            }
+        }
+
         private Panel BuildGuidePage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
             TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 54f));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 46f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
 
-            _cardGuideSteps = new NeoCard { Dock = DockStyle.Fill, HeaderText = "INSTALL, UPDATE & ADD GAMES", Margin = new Padding(2, 0, 6, 8) };
+            _cardGuideSteps = new NeoCard { Dock = DockStyle.Fill, HeaderText = "INSTALL, UPDATE & STORE", Margin = new Padding(2, 0, 6, 8) };
             _guideStepsBox = MakeInfoBox(
                 "FIRST-TIME / REINSTALL:\r\n" +
-                "1. Download nzroot.img & nzdata.img from GitHub Releases\r\n" +
-                "   into card\\nzeus\\ beside this app.\r\n" +
-                "2. Existing R36S card: click [Install / Reinstall OS].\r\n" +
-                "   Blank microSD card: click [New Blank SD Card].\r\n\r\n" +
+                "1. Download nzroot.img.gz & nzdata.img from GitHub Releases\r\n" +
+                "   into card\\nzeus\\ (extract nzroot.img.gz for full install).\r\n" +
+                "2. Existing R36S card: [Install / Reinstall OS].\r\n" +
+                "   Blank microSD card: [New Blank SD Card].\r\n\r\n" +
                 "SAFE UPDATE (NO DATA LOST):\r\n" +
-                "- Click [Update OS (Keep Data)]. Downloads only nzroot.img\r\n" +
-                "  and verifies SHA-256 before replacing.\r\n" +
-                "- KEEPS: ROMs, covers, saves, save states, videos, photos!\r\n\r\n" +
-                "ADDING GAMES & BOX ART:\r\n" +
-                "- Option A (SD reader): [Open Card] -> copy ROMs to\r\n" +
-                "  D:\\nzeus\\games\\roms\\<sys>\\ -> [Close Card + Covers].\r\n" +
-                "- Option B (USB cable): Plug bottom OTG port while ON ->\r\n" +
-                "  drag to This PC\\Arcadia OS\\Games\\roms\\<sys>\\ ->\r\n" +
-                "  click [Sync Covers (USB/SD)]."
+                "- Click [Update OS (Keep Data)]. Downloads nzroot.img.gz,\r\n" +
+                "  verifies SHA-256, and keeps ROMs, saves, videos & photos.\r\n\r\n" +
+                "STORE TAB (NATIVE GAMES & CORES):\r\n" +
+                "- Open the STORE tab to install pure-C native MIPS games\r\n" +
+                "  and extra Libretro cores directly to SD or USB MTP.\r\n" +
+                "- New cores load from /sdcard/nzeus/games/cores/ without reflashing!"
             );
             _cardGuideSteps.Controls.Add(_guideStepsBox);
 
@@ -452,29 +910,30 @@ namespace ProjectArcadiaManager
                 "SHORTCUTS:\r\n" +
                 "- D-Pad / Stick      Browse (hold to auto-repeat)\r\n" +
                 "- A / Hold A / START Launch / Software Options\r\n" +
-                "- L1 / R1            Cycle consoles + Favorites\r\n" +
+                "- L1 / R1            Cycle active consoles + Native C + Java + Favs\r\n" +
                 "- L1 + R1            Jump directly to Favorites\r\n" +
                 "- SELECT + L1        PNG screenshot -> pictures\\Screenshots\\\r\n" +
-                "- SELECT + START     Save & exit game to HOME\r\n" +
+                "- SELECT + START     Save & exit game (also exits Native C ports)\r\n" +
                 "- Vol +/- (hold)     Volume +-10% | 2x Vol- = Mute\r\n" +
                 "- FN + Vol +/-       Brightness +-10% (hold to repeat)\r\n" +
-                "- Power tap / Hold   s2idle sleep / red slide to power off\r\n" +
-                "- Album/Media Hold X Multi-select (A toggle, X del, B cancel)"
+                "- Power tap / Hold   s2idle sleep / red slide to power off"
             );
             _cardGuideKeys.Controls.Add(_guideKeysBox);
 
-            _cardGuideSystems = new NeoCard { Dock = DockStyle.Fill, HeaderText = "SUPPORTED SYSTEMS & EXTENSIONS", Margin = new Padding(2, 4, 2, 0) };
+            _cardGuideSystems = new NeoCard { Dock = DockStyle.Fill, HeaderText = "SUPPORTED SYSTEMS & ROM FOLDERS", Margin = new Padding(2, 4, 2, 0) };
             _guideSysBox = MakeInfoBox(
-                "ROM folder root: <SD>\\nzeus\\games\\roms\\   |   Covers: <SD>\\nzeus\\games\\covers\\\r\n\r\n" +
-                "  GBA          gba\\          .gba                       gpSP (libretro, -m int)\r\n" +
-                "  GBC          gbc\\          .gbc, .gb                  Gambatte (libretro)\r\n" +
-                "  GB           gb\\           .gb                        Gambatte (libretro)\r\n" +
-                "  NES          nes\\          .nes                       FCEUmm (libretro)\r\n" +
-                "  SNES         snes\\         .sfc, .smc                 Snes9x 2005\r\n" +
-                "  Mega Drive   megadrive\\    .md, .bin, .gen            Genesis Plus GX\r\n" +
-                "  PlayStation  psx\\          .cue (+ .bin), .chd, .pbp  nzeus-pcsx\r\n\r\n" +
-                "NOTE: For PS1, a bare .bin will NOT appear. Copy the matching .cue file alongside\r\n" +
-                "its .bin and make sure filename case matches inside the .cue."
+                "ROM root: <SD>\\nzeus\\games\\roms\\   |   Cores: <SD>\\nzeus\\games\\cores\\   |   Covers: <SD>\\nzeus\\games\\covers\\\r\n\r\n" +
+                "  GBA / GBC / GB   gba\\  gbc\\  gb\\           .gba  .gbc  .gb                     gpSP / Gambatte (built-in)\r\n" +
+                "  NES / SNES       nes\\  snes\\                .nes  .sfc  .smc                    FCEUmm / Snes9x 2005 (built-in)\r\n" +
+                "  MD / SMS / GG    megadrive\\ mastersystem\\ gamegear\\  .md .bin .sms .gg .sg    Genesis Plus GX (built-in)\r\n" +
+                "  PlayStation 1    psx\\                       .cue (+ .bin), .chd, .pbp, .iso     nzeus-pcsx (built-in)\r\n" +
+                "  PC Engine/TG-16  pce\\                       .pce, .cue, .chd                    mednafen_pce_fast (Store)\r\n" +
+                "  Atari 2600/7800  atari2600\\  atari7800\\     .a26, .a78, .bin                    stella2014 / prosystem (Store)\r\n" +
+                "  WonderSwan       wonderswan\\                .ws, .wsc                           mednafen_wswan (Store)\r\n" +
+                "  Arcade           arcade\\                    .zip                                mame2000 (Store)\r\n" +
+                "  PICO-8 / TIC-80  pico8\\                     .p8, .png, .tic                     fake08 / tic80 (Store)\r\n" +
+                "  Native C Ports   native\\                    .arc, .sh, .elf                     Direct MIPS execution (Store)\r\n" +
+                "  Java ME (J2ME)   java\\                      .jar, .jad                          Tab ready (128 MB RAM limit)"
             );
             _cardGuideSystems.Controls.Add(_guideSysBox);
 
@@ -492,24 +951,20 @@ namespace ProjectArcadiaManager
             _cardAboutInfo = new NeoCard { Dock = DockStyle.Fill, HeaderText = "PROJECT ARCADIA MANAGER  |  ABOUT & PORTABILITY" };
             _aboutBox = MakeInfoBox(
                 "PROJECT ARCADIA  (Arcadia OS v1.67)\r\n" +
-                "Custom Nintendo Switch-style frontend in pure C for the R36S V2.7 clone\r\n" +
-                "(HiChip E3100 / single-core MIPS 74Kc @ 900 MHz / 128 MB RAM / 640x480 IPS).\r\n\r\n" +
+                "Open-source Switch-style OS for the R36S V2.7 clone (HiChip E3100, MIPS 74Kc, 128 MB RAM).\r\n\r\n" +
                 "PORTABILITY:\r\n" +
-                "- This single EXE is completely portable (zero external runtimes required).\r\n" +
-                "- If run outside the repository folder, it automatically downloads helper\r\n" +
-                "  PowerShell scripts from GitHub into %TEMP%\\arcadia-manager-scripts\\.\r\n" +
-                "- Works on Windows 10 and Windows 11 with USB card readers or built-in SD slots.\r\n\r\n" +
-                "KEY HARDWARE NOTES:\r\n" +
-                "- Only for the HiChip E3100 R36S V2.7 clone (NOT RK3326 units).\r\n" +
-                "- No hardware RTC/CMOS battery on this board (clock hidden by default).\r\n" +
-                "- Video player skips CPU scaling for <=640x480 clips and uses hardframedrop.\r\n" +
-                "- USB MTP runs with loop_on_disconnect=1 and sync_when_close=0 for stable transfers.\r\n\r\n" +
+                "- Single zero-dependency EXE for Windows 10 and Windows 11.\r\n" +
+                "- Automatically fetches scripts, updates, native C ports, and extra cores from GitHub.\r\n\r\n" +
+                "HOW GAMES RUN:\r\n" +
+                "- Native C Ports (.arc/.elf): compiled directly for MIPS 74Kc Linux /dev/fb0 (zero emulator).\r\n" +
+                "- Extra Retro Systems & PICO-8/TIC-80: lightweight C Libretro cores loaded from SD/USB.\r\n" +
+                "- Java ME (J2ME): dedicated tab ready for .jar files; OpenJDK exceeds 128 MB RAM so no JVM is bundled.\r\n\r\n" +
                 "LINKS:\r\n" +
+                "- Website:     https://mehuljain866.github.io/Project-Arcadia/\r\n" +
                 "- Repository:  https://github.com/mehuljain866/Project-Arcadia\r\n" +
                 "- Releases:    https://github.com/mehuljain866/Project-Arcadia/releases/latest\r\n\r\n" +
                 "LICENSE & CREDIT:\r\n" +
-                "Licensed under GNU GPLv3. Based on nzeuslab/nzeus-deck (installer/boot scripts,\r\n" +
-                "emulator packaging, and Debian 12 / SiarheiVolkau/linux-hichip kernel base)."
+                "Licensed under GNU GPLv3. Based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip."
             );
             _cardAboutInfo.Controls.Add(_aboutBox);
             p.Controls.Add(_cardAboutInfo);
@@ -523,7 +978,7 @@ namespace ProjectArcadiaManager
                 Dock = DockStyle.Fill,
                 ReadOnly = true,
                 BorderStyle = BorderStyle.None,
-                Font = new Font("Consolas", 8.8f, FontStyle.Regular),
+                Font = new Font("Consolas", 8.6f, FontStyle.Regular),
                 Text = content
             };
         }
@@ -548,14 +1003,15 @@ namespace ProjectArcadiaManager
         {
             _activeTab = idx;
             _pageActions.Visible = (idx == 0);
-            _pageGuide.Visible = (idx == 1);
-            _pageAbout.Visible = (idx == 2);
+            _pageStore.Visible = (idx == 1);
+            _pageGuide.Visible = (idx == 2);
+            _pageAbout.Visible = (idx == 3);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Mint, _th.Violet };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Violet };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -601,16 +1057,23 @@ namespace ProjectArcadiaManager
                 b.ShadowColor = _th.Shadow;
                 b.Invalidate();
             }
-            // Signature Neo-Brutalist color blocks on key primary actions
-            _accentBtns[0].FillColor = _th.Sky;    _accentBtns[0].InkColor = Color.FromArgb(17, 17, 17); // Update OS
-            _accentBtns[1].FillColor = _th.Mint;   _accentBtns[1].InkColor = Color.FromArgb(17, 17, 17); // Open Card
-            _accentBtns[2].FillColor = _th.Coral;  _accentBtns[2].InkColor = Color.FromArgb(17, 17, 17); // Restore Stock
-            _accentBtns[3].FillColor = _th.Yellow; _accentBtns[3].InkColor = Color.FromArgb(17, 17, 17); // PDF Manual
+            _accentBtns[0].FillColor = _th.Sky;    _accentBtns[0].InkColor = Color.FromArgb(17, 17, 17);
+            _accentBtns[1].FillColor = _th.Mint;   _accentBtns[1].InkColor = Color.FromArgb(17, 17, 17);
+            _accentBtns[2].FillColor = _th.Coral;  _accentBtns[2].InkColor = Color.FromArgb(17, 17, 17);
+            _accentBtns[3].FillColor = _th.Yellow; _accentBtns[3].InkColor = Color.FromArgb(17, 17, 17);
 
             foreach (RichTextBox r in new[] { _logBox, _guideKeysBox, _guideStepsBox, _guideSysBox, _aboutBox })
             {
                 r.BackColor = _th.LogBg;
                 r.ForeColor = _th.Text;
+            }
+
+            if (_storeList != null)
+            {
+                _storeList.BackColor = _th.Bg;
+                _storeStatusLbl.ForeColor = _th.Muted;
+                StyleStoreFilters();
+                RenderStoreList();
             }
 
             StyleTabs();
@@ -628,7 +1091,7 @@ namespace ProjectArcadiaManager
             }
             else
             {
-                _statusLocal.Text = "MODE: PORTABLE (fetches scripts & updates from GitHub)";
+                _statusLocal.Text = "MODE: PORTABLE (fetches from GitHub)";
                 _statusLocal.ForeColor = _th.Text;
             }
             if (string.IsNullOrEmpty(_statusRemote.Text))
@@ -651,17 +1114,17 @@ namespace ProjectArcadiaManager
                         string json = sr.ReadToEnd();
                         Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
                         string tag = m.Success ? m.Groups[1].Value : "available";
-                        bool hasImg = json.Contains("\"nzroot.img\"");
+                        bool hasImg = json.Contains("nzroot.img");
                         Invoke((Action)(() =>
                         {
-                            _statusRemote.Text = "GitHub release: " + tag + (hasImg ? "  [nzroot.img ready]" : "  [no nzroot.img asset yet]");
-                            Log("Latest release: " + tag + (hasImg ? " (auto-update ready)." : " (upload nzroot.img to enable auto-update)."));
+                            _statusRemote.Text = "Release: " + tag + (hasImg ? "  [update ready]" : "  [no image yet]");
+                            Log("Latest release: " + tag + (hasImg ? " (auto-update ready)." : " (upload nzroot.img.gz to enable auto-update)."));
                         }));
                     }
                 }
                 catch
                 {
-                    Invoke((Action)(() => _statusRemote.Text = "GitHub release: offline / not published yet"));
+                    Invoke((Action)(() => _statusRemote.Text = "Release: offline / not published yet"));
                 }
             });
         }
