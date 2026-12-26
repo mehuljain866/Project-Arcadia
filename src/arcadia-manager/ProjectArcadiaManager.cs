@@ -204,7 +204,7 @@ namespace ProjectArcadiaManager
                 using (Font hf = new Font("Segoe UI", 8.5f, FontStyle.Bold))
                 {
                     TextRenderer.DrawText(g, HeaderText, hf, new Rectangle(12, 2, Width - 28, 28),
-                        HeaderInk, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                        HeaderInk, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
             }
         }
@@ -311,12 +311,15 @@ namespace ProjectArcadiaManager
                 AutoSize = true
             };
 
-            _btnTheme = new NeoButton { Text = "DARK MODE", Size = new Size(116, 40), Location = new Point(Width - 150, 22), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _btnTheme = new NeoButton { Text = "DARK MODE", Size = new Size(124, 42), Dock = DockStyle.Fill };
             _btnTheme.Click += (s, e) => { _th = _th.Dark ? NeoTheme.Light() : NeoTheme.DarkMode(); ApplyTheme(); };
+
+            Panel themeWrap = new Panel { Dock = DockStyle.Right, Width = 152, Padding = new Padding(8, 22, 20, 22), BackColor = Color.Transparent };
+            themeWrap.Controls.Add(_btnTheme);
 
             _headerPanel.Controls.Add(_titleLabel);
             _headerPanel.Controls.Add(_subLabel);
-            _headerPanel.Controls.Add(_btnTheme);
+            _headerPanel.Controls.Add(themeWrap);
 
             // Top tab navigation + status strip
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
