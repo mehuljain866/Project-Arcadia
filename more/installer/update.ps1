@@ -275,8 +275,11 @@ try {
     try {
         foreach ($helper in @("OPEN-CARD.bat", "CLOSE-CARD.bat", "sync-covers.bat", "FIX-CARD.bat", "collect-logs.bat")) {
             $dstHelper = Join-Path $releaseRoot $helper
-            if (Test-Path -LiteralPath $dstHelper) {
-                & curl.exe -fsSL "$RawBase/$helper" -o $dstHelper 2>$null
+            $dstTool   = Join-Path $releaseRoot "tools\$helper"
+            if (Test-Path -LiteralPath $dstTool) {
+                & curl.exe -fsSL "$RawBase/tools/$helper" -o $dstTool 2>$null
+            } elseif (Test-Path -LiteralPath $dstHelper) {
+                & curl.exe -fsSL "$RawBase/tools/$helper" -o $dstHelper 2>$null
             }
         }
     } catch { }

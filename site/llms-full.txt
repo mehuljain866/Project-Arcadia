@@ -14,15 +14,15 @@ License: GNU GPLv3 (based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
 
 ## What Matters Most
 - Runs on the HiChip E3100 R36S V2.7 clone where ArkOS will not boot, using a lean pure-C frontend (`arcadia-home`) on Debian 12 (mipsel) with no desktop overhead.
-- Switch-style Light (Basic White) and Dark (Basic Black) themes with custom blurred or solid wallpapers, console tabs that hide empty folders, and a Favorites tab.
-- Safe OS-only updates via `Project Arcadia Manager.exe` or `update.bat`. Downloads and decompresses `nzroot.img.gz`, checks SHA-256, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
-- Drag-and-drop game transfers over USB-C OTG MTP (`This PC\Arcadia OS`) or card reader (`OPEN-CARD.bat` / `CLOSE-CARD.bat`), with automatic 200x200 PNG cover art from Libretro Thumbnails (`sync-covers.bat` / `CLOSE-CARD.bat`).
+- Switch-style Basic White, Basic Black, and **OLED Glow** themes with custom **Fit / Fill** blurred or solid wallpapers, console tabs that hide empty folders, and a Favorites tab.
+- Safe OS-only updates via `Project Arcadia Manager.exe` or `tools\update.bat`. Downloads and decompresses `nzroot.img.gz`, checks SHA-256, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
+- Drag-and-drop game transfers over USB-C OTG MTP (`This PC\Arcadia OS`) or card reader (`tools\OPEN-CARD.bat` / `tools\CLOSE-CARD.bat`), with automatic 200x200 PNG cover art from Libretro Thumbnails (`tools\sync-covers.bat` / `tools\CLOSE-CARD.bat`).
 - Real Linux `s2idle` sleep on short Power tap (brightness kept across wakes) and hold Power (0.4s) for a red-fill slide to power off bar.
-- Seven classic systems with crisp integer scaling (`-m int`), hardware-tuned video playback (`src/system/nzeus-video`), and PNG screenshots.
+- 15+ systems (GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores and native C ports), iPod Classic music player (L-Stick/L2/R2 seek, `.lrc` lyrics, cover art, `X` Speaker/Headphones toggle), 3 save-state slots, offline Browser, USB HID Controller / Stream Deck, 640x480 PC 2nd Screen mirroring, hardware-tuned video playback (`src/system/nzeus-video`), and PNG screenshots.
 
 ## Installation and Updating
-1. Easiest option: Download `Project Arcadia Manager.exe` (107 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe.
-2. Updating an existing Arcadia OS card: Click **Update OS (Keep Data)** in Project Arcadia Manager or run `update.bat`. It checks the installed version, downloads and verifies `nzroot.img.gz`, and keeps all games, saves, videos, and photos.
+1. Easiest option: Download `Project Arcadia Manager.exe` (116 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe.
+2. Updating an existing Arcadia OS card: Click **Update OS (Keep Data)** in Project Arcadia Manager or run `tools\update.bat`. It checks the installed version, downloads and verifies `nzroot.img.gz`, and keeps all games, saves, videos, and photos.
 3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click **Install / Reinstall OS** or **New Blank SD Card**.
 
 ## Supported Systems and ROM Paths

@@ -86,7 +86,7 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 ### Manual `.bat` scripts
 
 1. Download this repository (**Code → Download ZIP** and extract, or `git clone https://github.com/mehuljain866/Project-Arcadia.git`).
-2. Run **`update.bat`** to upgrade an existing card safely (it downloads `nzroot.img.gz` automatically). For a full install, place `nzroot.img` and `nzdata.img` into `card\nzeus\`, then run **`install.bat`** or **`install-new-card.bat`**.
+2. Run **`tools\update.bat`** to upgrade an existing card safely (it downloads `nzroot.img.gz` automatically). For a full install, place `nzroot.img` and `nzdata.img` into `card\nzeus\`, then run **`tools\install.bat`** or **`tools\install-new-card.bat`**.
 
 ## Adding games and cover art
 
@@ -97,9 +97,9 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
   </picture>
 </p>
 
-1. **Connect:** Either unlock the SD card with **Open Card** (`OPEN-CARD.bat`), or plug the powered-on console's bottom **USB-C OTG** port into Windows to mount `This PC\Arcadia OS`.
+1. **Connect:** Either unlock the SD card with **Open Card** (`tools\OPEN-CARD.bat`), or plug the powered-on console's bottom **USB-C OTG** port into Windows to mount `This PC\Arcadia OS`.
 2. **Copy ROMs:** Drop files into `nzeus\games\roms\<system>\`. For PlayStation 1, include the `.cue` sheet alongside its `.bin` file with matching filename case.
-3. **Sync box art:** `CLOSE-CARD.bat` (card reader) and `sync-covers.bat` (USB or card reader) download missing 200x200 PNG covers from Libretro Thumbnails.
+3. **Sync box art:** `tools\CLOSE-CARD.bat` (card reader) and `tools\sync-covers.bat` (USB or card reader) download missing 200x200 PNG covers from Libretro Thumbnails.
 4. **Play:** Reboot or restart the UI from `Settings → Power Options`.
 
 ## Controls and shortcuts
@@ -194,23 +194,30 @@ Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
 
 </details>
 
-<details>
-<summary><b>Repository files</b></summary>
+## Repository structure
 
-| Path | Purpose |
-| :--- | :--- |
-| [Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe) | Portable Windows GUI with all card tools, manual, shortcuts, and dark mode |
-| [update.bat](update.bat) | Standalone OS-only updater that keeps ROMs, saves, videos, and photos |
-| [Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf) | Two-page printable manual with R36S diagram and controls |
-| [Arcadia-OS-Guide.html](Arcadia-OS-Guide.html) | Editable HTML source for the PDF guide |
-| [Arcadia OS Essential Files/](Arcadia%20OS%20Essential%20Files) | Standalone user pack (Manager EXE, `.bat` tools, scripts, PDF guide) |
-| [src/arcadia-manager/](src/arcadia-manager) | C# WinForms source for `Project Arcadia Manager.exe` |
-| [src/arcadia-home/](src/arcadia-home) | Pure-C frontend source, `stb_*.h`, rounded font, R36S sprite, console icons |
-| [src/system/](src/system) | Patched `nzeus-video`, `usb-mtp.sh`, and `nzeus-usbnet-boot` scripts |
-| [docs/screenshots/](docs/screenshots) | Rendered UI screenshots captured from `arcadia-home --preview-*` |
-| [SOURCE.txt](SOURCE.txt) | Upstream source links and GPL correspondence |
+```text
+Project-Arcadia/
+├── src/                    # All source code
+│   ├── arcadia-home/       # Pure-C Switch-style OS frontend (MIPS 74Kc)
+│   ├── arcadia-manager/    # C# WinForms Windows manager app
+│   ├── native-games/       # Pure-C native .arc games + ALSA SFX synth
+│   ├── usb-controller/     # Composite USB HID Gamepad + Stream Deck
+│   ├── usb-display/        # USB TCP 640×480 PC 2nd Screen receiver
+│   └── system/             # Device scripts (MTP, USB pad, video, boot)
+├── tools/                  # Windows .bat card tools (install, update, mount, covers)
+├── store/                  # Downloadable Store packages (native games & extra cores)
+├── more/installer/         # PowerShell card scripts fetched by Manager & tools/*.bat
+├── card/                   # SD card bootloader template used during full installs
+├── docs/                   # Manual HTML source & console/Manager UI screenshots
+├── site/                   # GitHub Pages showcase website
+├── assets/readme/          # Animated README hero, buttons & workflow GIFs
+├── Arcadia-OS-Guide.pdf    # Printable two-page manual
+├── SOURCE.txt              # GPL upstream source links
+└── LICENSE                 # GNU GPLv3
+```
 
-</details>
+> Prebuilt binaries (`Project.Arcadia.Manager.exe`, `Arcadia-OS.zip`) and disk images (`nzroot.img.gz`, `nzdata.img`) are distributed on [**Releases**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) instead of Git.
 
 ---
 

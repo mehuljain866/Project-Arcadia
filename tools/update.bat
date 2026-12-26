@@ -2,7 +2,8 @@
 rem Updates an existing Arcadia OS SD card to the latest version WITHOUT touching games, ROMs, photos, screenshots, videos, saves, or save states.
 rem Works completely standalone: if local installer scripts are missing, it downloads them automatically from GitHub.
 setlocal
-set "S=%~dp0more\installer"
+set "S=%~dp0..\more\installer"
+if not exist "%S%" set "S=%~dp0more\installer"
 if not exist "%S%\update.ps1" set "S=%~dp0installer"
 if not exist "%S%\update.ps1" (
     echo Downloading Project Arcadia updater from GitHub...

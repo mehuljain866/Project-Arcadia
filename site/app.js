@@ -22,7 +22,7 @@ themeToggle.addEventListener("click", () => {
 // Interactive Workflow Explorer
 const WORKFLOWS = {
   sd: [
-    { num: "Step 1", title: "OPEN-CARD.bat", path: "Arcadia OS Essential Files\\", desc: "Unlocks the scrambled boot sector and mounts your R36S microSD card in Windows Explorer as a regular drive letter." },
+    { num: "Step 1", title: "OPEN-CARD.bat", path: "tools\\", desc: "Unlocks the scrambled boot sector and mounts your R36S microSD card in Windows Explorer as a regular drive letter." },
     { num: "Step 2", title: "Copy ROMs", path: "D:\\nzeus\\games\\roms\\<sys>\\", desc: "Drop ROMs into the matching console folder. For PlayStation 1, copy the .cue sheet alongside its .bin file with matching case." },
     { num: "Step 3", title: "CLOSE-CARD.bat", path: "D:\\nzeus\\games\\covers\\<sys>\\", desc: "Automatically runs fetch-covers.ps1 to download missing 200x200 PNG box art from Libretro Thumbnails, then restores the boot sector." },
     { num: "Step 4", title: "Boot console", path: "/usr/local/bin/arcadia-home", desc: "Insert the card and power on. Arcadia OS rescans every console folder and loads new games and covers automatically." }
