@@ -469,8 +469,20 @@ static int g_web_line_scroll = 0;
 static int g_web_hist_idx = 0;
 static char g_web_hist[8][256];
 
-/* ---------- Wired PC Controller App (FunctionFS USB HID) ---------- */
+/* ---------- Wired PC Controller & Stream Deck App (Composite FunctionFS USB HID) ---------- */
+#define DECK_COUNT 12
+typedef struct {
+    char label[20];
+    char sub[20];
+    int is_media; /* 0 = KEY mod code, 1 = MEDIA usage */
+    unsigned int mod;
+    unsigned int code;
+} DeckKey;
+static DeckKey g_deck_keys[DECK_COUNT];
 static int g_pad_state = 0; /* 0=off, 1=waiting, 2=connected, -1=error */
+static int g_pad_deck_mode = 0; /* 0=Gamepad, 1=Stream Deck */
+static int g_deck_sel = 0;
+static float g_deck_flash_t = 0.0f;
 static char g_pad_msg[96] = "Switching USB mode...";
 static int g_pad_btns[11]; /* 0:A 1:B 2:X 3:Y 4:L1 5:R1 6:L2 7:R2 8:SEL 9:ST 10:FN */
 static int g_pad_up = 0, g_pad_dn = 0, g_pad_lt = 0, g_pad_rt = 0;
@@ -2948,14 +2960,71 @@ static void render_browser(const Theme *th) {
     draw_footer(th, "Up/Down Scroll   L1/R1 Page   A Link   B Back");
 }
 
+static void deck_load_defaults_and_ini(void) {
+    static const DeckKey defs[DECK_COUNT] = {
+        { "PLAY / PAUSE", "Media",          1, 0x00, 0x00CD },
+        { "NEXT TRACK",   "Media",          1, 0x00, 0x00B5 },
+        { "PREV TRACK",   "Media",          1, 0x00, 0x00B6 },
+        { "MUTE AUDIO",   "Media",          1, 0x00, 0x00E2 },
+        { "SCREENSHOT",   "Win+Shift+S",    0, 0x0A, 0x16   },
+        { "TASK MGR",     "Ctrl+Shift+Esc", 0, 0x03, 0x29   },
+        { "LOCK PC",      "Win+L",          0, 0x08, 0x0F   },
+        { "DESKTOP",      "Win+D",          0, 0x08, 0x07   },
+        { "COPY",         "Ctrl+C",         0, 0x01, 0x06   },
+        { "PASTE",        "Ctrl+V",         0, 0x01, 0x19   },
+        { "UNDO",         "Ctrl+Z",         0, 0x01, 0x1D   },
+        { "ALT+TAB",      "Switch App",     0, 0x04, 0x2B   },
+    };
+    memcpy(g_deck_keys, defs, sizeof defs);
+    FILE *f = fopen("/sdcard/nzeus/games/deck.ini", "r");
+    if (!f) return;
+    char ln[160];
+    int idx = 0;
+    while (idx < DECK_COUNT && fgets(ln, sizeof ln, f)) {
+        char *p = ln;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == '\r' || *p == '\n' || *p == '\0') continue;
+        size_t len = strlen(p);
+        while (len > 0 && (p[len - 1] == '\r' || p[len - 1] == '\n')) p[--len] = '\0';
+        char *c1 = strchr(p, '|'); if (!c1) continue; *c1++ = '\0';
+        char *c2 = strchr(c1, '|'); if (!c2) continue; *c2++ = '\0';
+        char *c3 = strchr(c2, '|'); if (!c3) continue; *c3++ = '\0';
+        char *c4 = strchr(c3, '|'); if (!c4) continue; *c4++ = '\0';
+        snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
+        snprintf(g_deck_keys[idx].sub, sizeof g_deck_keys[idx].sub, "%s", c1);
+        if (!strcasecmp(c2, "MEDIA")) {
+            g_deck_keys[idx].is_media = 1;
+            g_deck_keys[idx].mod = 0;
+            g_deck_keys[idx].code = (unsigned int)strtoul(c3, NULL, 16);
+        } else {
+            g_deck_keys[idx].is_media = 0;
+            g_deck_keys[idx].mod = (unsigned int)strtoul(c3, NULL, 16);
+            g_deck_keys[idx].code = (unsigned int)strtoul(c4, NULL, 16);
+        }
+        idx++;
+    }
+    fclose(f);
+}
+
+static void pad_send_cmd(const char *cmd) {
+    int fd = open("/run/arcadia-pad/cmd", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return;
+    if (write(fd, cmd, strlen(cmd)) < 0) {}
+    close(fd);
+}
+
 static void present_fb(void);
 static void pad_enter(const Theme *th) {
     memset(g_pad_btns, 0, sizeof g_pad_btns);
     g_pad_up = g_pad_dn = g_pad_lt = g_pad_rt = 0;
     g_pad_lx = g_pad_ly = g_pad_rx = g_pad_ry = 0.0f;
     g_pad_exit_ms = 0;
+    g_pad_deck_mode = 0;
+    g_deck_sel = 0;
+    g_deck_flash_t = 0.0f;
+    deck_load_defaults_and_ini();
     g_pad_state = 1;
-    snprintf(g_pad_msg, sizeof g_pad_msg, "Switching USB port to Gamepad mode...");
+    snprintf(g_pad_msg, sizeof g_pad_msg, "Switching USB port to Gamepad / Stream Deck...");
     set_screen(SCR_CONTROLLER);
     fill_screen(th->bg);
     fill_rrect(80, 180, 480, 120, 14, th->modal_bg, 255);
@@ -3017,11 +3086,44 @@ static void render_controller(const Theme *th) {
     Color badge = g_pad_state == 2 ? (Color){34, 184, 112} : (g_pad_state == -1 ? (Color){230, 68, 72} : (Color){234, 168, 28});
     const char *btxt = g_pad_state == 2 ? "CONNECTED" : (g_pad_state == -1 ? "USB ERROR" : "WAITING");
 
-    draw_text_sz(28, 20, "Wired PC Controller", 3, th->text, 255);
+    draw_text_sz(28, 20, g_pad_deck_mode ? "PC Stream Deck" : "Wired PC Controller", 3, th->text, 255);
+    fill_rrect(SCR_W - 268, 20, 102, 28, 14, g_pad_deck_mode ? (Color){245, 198, 48} : (Color){10, 185, 230}, 255);
+    draw_text_centered_sz(SCR_W - 217, 25, g_pad_deck_mode ? "DECK MODE" : "PAD MODE", 0, (Color){17, 17, 17}, 255, 94);
     fill_rrect(SCR_W - 156, 20, 128, 28, 14, badge, 255);
     draw_text_centered_sz(SCR_W - 92, 25, btxt, 0, (Color){255, 255, 255}, 255, 116);
     fill_rect(18, 56, SCR_W - 36, 1, th->divider, 255);
     draw_text_centered_sz(SCR_W / 2, 68, g_pad_msg, 0, th->muted, 255, 560);
+
+    if (g_pad_deck_mode) {
+        static const Color tile_cols[DECK_COUNT] = {
+            { 10, 185, 230 }, { 10, 185, 230 }, { 10, 185, 230 }, { 230, 88, 92 },
+            { 168, 110, 240 }, { 245, 188, 44 }, { 72, 196, 132 }, { 92, 152, 245 },
+            { 255, 132, 84 }, { 255, 132, 84 }, { 160, 168, 184 }, { 72, 196, 132 },
+        };
+        int gx0 = 28, gy0 = 100, cw = 136, ch = 102, gap = 12;
+        Color ink = (Color){17, 17, 17};
+        Color pulse = get_pulse_color(th);
+        for (int i = 0; i < DECK_COUNT; i++) {
+            int col = i % 4, row = i / 4;
+            int tx = gx0 + col * (cw + gap);
+            int ty = gy0 + row * (ch + gap);
+            int sel = (i == g_deck_sel);
+            int flash = (sel && g_deck_flash_t > 0.0f);
+            Color bg = flash ? (Color){255, 255, 255} : (sel ? tile_cols[i] : th->chip_bg);
+            Color fg = (flash || sel) ? ink : th->text;
+            Color sub_fg = (flash || sel) ? (Color){32, 34, 40} : th->muted;
+            /* Offset Neo-Brutalist hard shadow */
+            fill_rrect(tx + 4, ty + 4, cw, ch, 10, ink, 255);
+            fill_rrect(tx, ty, cw, ch, 10, bg, 255);
+            /* Top color accent bar on unselected tiles */
+            if (!sel && !flash) fill_rrect(tx + 10, ty + 10, cw - 20, 6, 3, tile_cols[i], 255);
+            stroke_rrect(tx, ty, cw, ch, 10, sel ? 3 : 2, sel ? pulse : ink, 255);
+            draw_text_centered_sz(tx + cw / 2, ty + 36, g_deck_keys[i].label, 1, fg, 255, cw - 12);
+            draw_text_centered_sz(tx + cw / 2, ty + 66, g_deck_keys[i].sub, 0, sub_fg, 255, cw - 14);
+        }
+        draw_footer(th, "A Trigger   FN+START Gamepad   Hold SELECT+START Exit");
+        return;
+    }
 
     /* Interactive live R36S silhouette */
     int bx = 220, by = 104, bw = 200, bh = 310;
@@ -3069,7 +3171,7 @@ static void render_controller(const Theme *th) {
     fill_rrect(bx + 78, by + 236, 18, 8, 3, g_pad_btns[8] ? lit : dim, 255);
     fill_rrect(bx + 104, by + 236, 18, 8, 3, g_pad_btns[9] ? lit : dim, 255);
 
-    draw_footer(th, "Hold SELECT + START to exit & restore USB MTP");
+    draw_footer(th, "FN+START Stream Deck   Hold SELECT+START Exit & Restore MTP");
 }
 
 static void render_media(const Theme *th) {
@@ -3770,7 +3872,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     }
     /* Track middle FN button (KEY_MENU on R36S HiChip, BTN_MODE on gamepads) */
     if (code == KEY_MENU || code == BTN_MODE) { g_fn_held = down; if (g_screen == SCR_CONTROLLER) g_pad_btns[10] = down; return; }
-    /* When inside Wired PC Controller app, mirror every button to live screen & only exit on Hold SELECT+START */
+    /* When inside Wired PC Controller / Stream Deck app */
     if (g_screen == SCR_CONTROLLER && code != KEY_POWER && code != KEY_VOLUMEUP && code != KEY_VOLUMEDOWN) {
         switch (code) {
             case KEY_LEFTCTRL:  g_pad_btns[0] = down; break;
@@ -3787,6 +3889,30 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             case KEY_DOWN:      g_pad_dn = down; break;
             case KEY_LEFT:      g_pad_lt = down; break;
             case KEY_RIGHT:     g_pad_rt = down; break;
+        }
+        if (down && !is_repeat && code == KEY_ENTER && g_fn_held) {
+            g_pad_deck_mode = !g_pad_deck_mode;
+            g_deck_flash_t = 0.0f;
+            pad_send_cmd(g_pad_deck_mode ? "MODE DECK\n" : "MODE PAD\n");
+            snprintf(g_pad_msg, sizeof g_pad_msg, g_pad_deck_mode
+                ? "Stream Deck active (customize via Games\\deck.ini)"
+                : (g_pad_state == 2 ? "Connected as Arcadia R36S Controller" : "Plug USB-C OTG cable into PC"));
+            return;
+        }
+        if (g_pad_deck_mode && down) {
+            if (code == KEY_LEFT)  g_deck_sel = (g_deck_sel % 4 > 0) ? g_deck_sel - 1 : g_deck_sel + 3;
+            else if (code == KEY_RIGHT) g_deck_sel = (g_deck_sel % 4 < 3) ? g_deck_sel + 1 : g_deck_sel - 3;
+            else if (code == KEY_UP)    g_deck_sel = (g_deck_sel >= 4) ? g_deck_sel - 4 : g_deck_sel + 8;
+            else if (code == KEY_DOWN)  g_deck_sel = (g_deck_sel < 8)  ? g_deck_sel + 4 : g_deck_sel - 8;
+            else if (code == KEY_LEFTCTRL && !is_repeat) {
+                char cmd[48];
+                if (g_deck_keys[g_deck_sel].is_media)
+                    snprintf(cmd, sizeof cmd, "MEDIA 0x%04X\n", g_deck_keys[g_deck_sel].code);
+                else
+                    snprintf(cmd, sizeof cmd, "KEY 0x%02X 0x%02X\n", g_deck_keys[g_deck_sel].mod, g_deck_keys[g_deck_sel].code);
+                pad_send_cmd(cmd);
+                g_deck_flash_t = 0.25f;
+            }
         }
         return;
     }
@@ -4438,6 +4564,10 @@ int main(int argc, char **argv) {
         update_status(frame_start);
         music_poll_auto_next();
         if (g_screen == SCR_CONTROLLER) {
+            if (g_deck_flash_t > 0.0f) {
+                g_deck_flash_t -= dt;
+                if (g_deck_flash_t <= 0.0f) { g_deck_flash_t = 0.0f; g_need_full_redraw = 1; }
+            }
             pad_poll_status(frame_start);
             if (g_pad_btns[8] && g_pad_btns[9]) {
                 if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;

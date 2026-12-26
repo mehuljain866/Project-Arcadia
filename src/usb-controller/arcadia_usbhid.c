@@ -1,12 +1,16 @@
-/* arcadia_usbhid.c - Native plug-and-play USB HID Gamepad over Linux FunctionFS (ffs.hid)
- * Runs on HiChip E3100 (CONFIG_USB_CONFIGFS_F_FS=y) with zero kernel rebuild.
+/* arcadia_usbhid.c - Composite Native USB HID Gamepad + Stream Deck (Keyboard + Media)
+ * over Linux FunctionFS (ffs.hid). Zero kernel rebuild, zero PC drivers required!
  *
- * Exposes standard USB HID Game Controller (no Windows/Linux/Steam driver required):
- *   - 16 buttons (A, B, X, Y, L1, R1, L2, R2, SELECT, START, FN, L3, R3, ...)
- *   - 8-way D-Pad Hat Switch (0..7, 8 = neutral)
- *   - 4 signed 8-bit analog axes (LX, LY, RX, RY: -127..127)
+ * Single interrupt IN endpoint (ep1) using 3 HID Report IDs:
+ *   Report ID 1 (8 bytes): Standard Gamepad (16 buttons + 8-way hat + LX/LY/RX/RY)
+ *   Report ID 2 (9 bytes): Standard Keyboard (modifier byte + reserved + 6 keycodes)
+ *   Report ID 3 (3 bytes): Consumer Control (16-bit media usage: Play/Pause, Next, Prev, Mute, Vol)
  *
- * Usage: arcadia-usbhid [/dev/ffs-hid]
+ * Reads live command FIFO /run/arcadia-pad/cmd:
+ *   MODE PAD            -> resume gamepad reports
+ *   MODE DECK           -> pause gamepad reports (sends neutral pad) for Stream Deck mode
+ *   KEY <mod> <hidcode> -> tap keyboard shortcut (e.g. KEY 0x0A 0x16 = Win+Shift+S)
+ *   MEDIA <usage16>     -> tap media/consumer key (e.g. MEDIA 0x00CD = Play/Pause)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -22,22 +26,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <time.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t g_stop = 0;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 
-/* Standard USB HID Gamepad Report Descriptor (7-byte IN report):
- *   Byte 0..1: 16 buttons
- *   Byte 2:    Hat switch (0..7, 8 = null/center)
- *   Byte 3..6: X, Y, Z (RX), Rz (RY) signed -127..127
- */
 static const uint8_t HID_REPORT_DESC[] = {
+    /* ===== Report ID 1: Game Pad ===== */
     0x05, 0x01,       /* Usage Page (Generic Desktop) */
     0x09, 0x05,       /* Usage (Game Pad) */
     0xA1, 0x01,       /* Collection (Application) */
-      /* 16 Buttons */
+      0x85, 0x01,     /*   Report ID (1) */
       0x05, 0x09,     /*   Usage Page (Button) */
       0x19, 0x01,     /*   Usage Minimum (Button 1) */
       0x29, 0x10,     /*   Usage Maximum (Button 16) */
@@ -45,8 +45,7 @@ static const uint8_t HID_REPORT_DESC[] = {
       0x25, 0x01,     /*   Logical Maximum (1) */
       0x75, 0x01,     /*   Report Size (1) */
       0x95, 0x10,     /*   Report Count (16) */
-      0x81, 0x02,     /*   Input (Data, Variable, Absolute) */
-      /* 8-way Hat Switch (4 bits + 4 bits padding) */
+      0x81, 0x02,     /*   Input (Data, Var, Abs) */
       0x05, 0x01,     /*   Usage Page (Generic Desktop) */
       0x09, 0x39,     /*   Usage (Hat switch) */
       0x15, 0x00,     /*   Logical Minimum (0) */
@@ -60,39 +59,76 @@ static const uint8_t HID_REPORT_DESC[] = {
       0x65, 0x00,     /*   Unit (None) */
       0x75, 0x04,     /*   Report Size (4) */
       0x95, 0x01,     /*   Report Count (1) */
-      0x81, 0x03,     /*   Input (Constant, Var, Abs) */
-      /* 4 Analog Axes: X, Y, Z (RX), Rz (RY) */
+      0x81, 0x03,     /*   Input (Const, Var, Abs) */
       0x09, 0x30,     /*   Usage (X) */
       0x09, 0x31,     /*   Usage (Y) */
-      0x09, 0x32,     /*   Usage (Z) */
-      0x09, 0x35,     /*   Usage (Rz) */
+      0x09, 0x32,     /*   Usage (Z / RX) */
+      0x09, 0x35,     /*   Usage (Rz / RY) */
       0x15, 0x81,     /*   Logical Minimum (-127) */
       0x25, 0x7F,     /*   Logical Maximum (127) */
       0x75, 0x08,     /*   Report Size (8) */
       0x95, 0x04,     /*   Report Count (4) */
       0x81, 0x02,     /*   Input (Data, Var, Abs) */
+    0xC0,             /* End Collection */
+
+    /* ===== Report ID 2: Keyboard (for Stream Deck shortcuts) ===== */
+    0x05, 0x01,       /* Usage Page (Generic Desktop) */
+    0x09, 0x06,       /* Usage (Keyboard) */
+    0xA1, 0x01,       /* Collection (Application) */
+      0x85, 0x02,     /*   Report ID (2) */
+      0x05, 0x07,     /*   Usage Page (Keyboard/Keypad) */
+      0x19, 0xE0,     /*   Usage Minimum (Left Ctrl) */
+      0x29, 0xE7,     /*   Usage Maximum (Right GUI) */
+      0x15, 0x00,     /*   Logical Minimum (0) */
+      0x25, 0x01,     /*   Logical Maximum (1) */
+      0x75, 0x01,     /*   Report Size (1) */
+      0x95, 0x08,     /*   Report Count (8) */
+      0x81, 0x02,     /*   Input (Data, Var, Abs) */
+      0x95, 0x01,     /*   Report Count (1) */
+      0x75, 0x08,     /*   Report Size (8) */
+      0x81, 0x03,     /*   Input (Const) */
+      0x95, 0x06,     /*   Report Count (6) */
+      0x75, 0x08,     /*   Report Size (8) */
+      0x15, 0x00,     /*   Logical Minimum (0) */
+      0x25, 0x73,     /*   Logical Maximum (115) */
+      0x05, 0x07,     /*   Usage Page (Keyboard/Keypad) */
+      0x19, 0x00,     /*   Usage Minimum (0) */
+      0x29, 0x73,     /*   Usage Maximum (115) */
+      0x81, 0x00,     /*   Input (Data, Array) */
+    0xC0,             /* End Collection */
+
+    /* ===== Report ID 3: Consumer Control (Media & Volume keys) ===== */
+    0x05, 0x0C,       /* Usage Page (Consumer) */
+    0x09, 0x01,       /* Usage (Consumer Control) */
+    0xA1, 0x01,       /* Collection (Application) */
+      0x85, 0x03,     /*   Report ID (3) */
+      0x15, 0x00,     /*   Logical Minimum (0) */
+      0x26, 0xFF, 0x03, /* Logical Maximum (0x03FF) */
+      0x19, 0x00,     /*   Usage Minimum (0) */
+      0x2A, 0xFF, 0x03, /* Usage Maximum (0x03FF) */
+      0x75, 0x10,     /*   Report Size (16) */
+      0x95, 0x01,     /*   Report Count (1) */
+      0x81, 0x00,     /*   Input (Data, Array) */
     0xC0              /* End Collection */
 };
 
 struct __attribute__((packed)) hid_class_desc {
     uint8_t  bLength;
-    uint8_t  bDescriptorType;    /* 0x21 = HID */
-    uint16_t bcdHID;             /* 0x0111 */
-    uint8_t  bCountryCode;       /* 0 */
-    uint8_t  bNumDescriptors;    /* 1 */
-    uint8_t  bReportDescType;    /* 0x22 = Report */
-    uint16_t wDescriptorLength;  /* sizeof(HID_REPORT_DESC) */
+    uint8_t  bDescriptorType;
+    uint16_t bcdHID;
+    uint8_t  bCountryCode;
+    uint8_t  bNumDescriptors;
+    uint8_t  bReportDescType;
+    uint16_t wDescriptorLength;
 };
 
 struct __attribute__((packed)) ffs_hid_descs {
     struct usb_functionfs_descs_head_v2 header;
     uint32_t fs_count;
     uint32_t hs_count;
-    /* Full-speed */
     struct usb_interface_descriptor fs_intf;
     struct hid_class_desc           fs_hid;
     struct usb_endpoint_descriptor_no_audio fs_ep_in;
-    /* High-speed */
     struct usb_interface_descriptor hs_intf;
     struct hid_class_desc           hs_hid;
     struct usb_endpoint_descriptor_no_audio hs_ep_in;
@@ -101,7 +137,7 @@ struct __attribute__((packed)) ffs_hid_descs {
 static const struct {
     struct usb_functionfs_strings_head header;
     uint16_t code;
-    const char str1[12];
+    const char str1[20];
 } __attribute__((packed)) FFS_STRINGS = {
     .header = {
         .magic = FUNCTIONFS_STRINGS_MAGIC,
@@ -110,7 +146,7 @@ static const struct {
         .lang_count = 1,
     },
     .code = 0x0409,
-    .str1 = "Arcadia Pad",
+    .str1 = "Arcadia Pad & Deck",
 };
 
 static int write_descriptors(int ep0) {
@@ -128,18 +164,18 @@ static int write_descriptors(int ep0) {
         .bInterfaceNumber = 0,
         .bAlternateSetting = 0,
         .bNumEndpoints = 1,
-        .bInterfaceClass = 0x03, /* HID */
+        .bInterfaceClass = 0x03,
         .bInterfaceSubClass = 0x00,
         .bInterfaceProtocol = 0x00,
         .iInterface = 1,
     };
     struct hid_class_desc hid = {
         .bLength = sizeof hid,
-        .bDescriptorType = 0x21, /* HID descriptor */
+        .bDescriptorType = 0x21,
         .bcdHID = 0x0111,
         .bCountryCode = 0,
         .bNumDescriptors = 1,
-        .bReportDescType = 0x22, /* Report descriptor */
+        .bReportDescType = 0x22,
         .wDescriptorLength = (uint16_t)sizeof(HID_REPORT_DESC),
     };
     struct usb_endpoint_descriptor_no_audio ep = {
@@ -147,33 +183,22 @@ static int write_descriptors(int ep0) {
         .bDescriptorType = USB_DT_ENDPOINT,
         .bEndpointAddress = 1 | USB_DIR_IN,
         .bmAttributes = USB_ENDPOINT_XFER_INT,
-        .wMaxPacketSize = 8,
+        .wMaxPacketSize = 16,
         .bInterval = 4,
     };
     d.fs_intf = intf; d.fs_hid = hid; d.fs_ep_in = ep;
     d.hs_intf = intf; d.hs_hid = hid; d.hs_ep_in = ep;
-    d.hs_ep_in.bInterval = 6; /* 4ms on HS (2^(6-1) * 125us) */
+    d.hs_ep_in.bInterval = 6;
 
-    if (write(ep0, &d, sizeof d) < 0) {
-        fprintf(stderr, "arcadia-usbhid: write descriptors failed: %s\n", strerror(errno));
-        return -1;
-    }
-    if (write(ep0, &FFS_STRINGS, sizeof FFS_STRINGS) < 0) {
-        fprintf(stderr, "arcadia-usbhid: write strings failed: %s\n", strerror(errno));
-        return -1;
-    }
+    if (write(ep0, &d, sizeof d) < 0) return -1;
+    if (write(ep0, &FFS_STRINGS, sizeof FFS_STRINGS) < 0) return -1;
     return 0;
 }
 
-typedef struct {
-    int fd;
-    int ax_min, ax_max, ay_min, ay_max;
-    int rx_min, rx_max, ry_min, ry_max;
-} EvDev;
+typedef struct { int fd, ax_min, ax_max, ay_min, ay_max, rx_min, rx_max, ry_min, ry_max; } EvDev;
 
 static int open_inputs(EvDev *evs, int max_n) {
-    int n = 0;
-    glob_t gl;
+    int n = 0; glob_t gl;
     if (glob("/dev/input/event*", 0, NULL, &gl) != 0) return 0;
     for (size_t i = 0; i < gl.gl_pathc && n < max_n; i++) {
         int fd = open(gl.gl_pathv[i], O_RDONLY | O_NONBLOCK);
@@ -196,94 +221,85 @@ static int open_inputs(EvDev *evs, int max_n) {
 
 static int8_t norm_axis(int val, int mn, int mx) {
     if (mx <= mn) return 0;
-    double mid = (mn + mx) * 0.5;
-    double half = (mx - mn) * 0.5;
+    double mid = (mn + mx) * 0.5, half = (mx - mn) * 0.5;
     double n = (val - mid) / half;
-    if (n > -0.10 && n < 0.10) return 0; /* tiny deadzone */
-    if (n > 1.0) n = 1.0;
-    if (n < -1.0) n = -1.0;
+    if (n > -0.10 && n < 0.10) return 0;
+    if (n > 1.0) n = 1.0; if (n < -1.0) n = -1.0;
     return (int8_t)(n * 127.0);
 }
 
 static uint8_t dpad_to_hat(int up, int dn, int lt, int rt) {
-    if (up && rt) return 1;
-    if (up && lt) return 7;
-    if (dn && rt) return 3;
-    if (dn && lt) return 5;
-    if (up) return 0;
-    if (rt) return 2;
-    if (dn) return 4;
-    if (lt) return 6;
-    return 8; /* neutral */
+    if (up && rt) return 1; if (up && lt) return 7; if (dn && rt) return 3; if (dn && lt) return 5;
+    if (up) return 0; if (rt) return 2; if (dn) return 4; if (lt) return 6;
+    return 8;
 }
 
-static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8_t *cur_report) {
-    uint8_t rt = req->bRequestType;
-    uint8_t r = req->bRequest;
-    uint16_t wval = req->wValue;
-    uint16_t wlen = req->wLength;
+static void send_key_tap(int ep1, uint8_t mod, uint8_t code) {
+    uint8_t down[9] = { 0x02, mod, 0x00, code, 0, 0, 0, 0, 0 };
+    uint8_t up[9]   = { 0x02, 0x00, 0x00, 0, 0, 0, 0, 0, 0 };
+    if (write(ep1, down, sizeof down) < 0) {}
+    usleep(35000);
+    if (write(ep1, up, sizeof up) < 0) {}
+}
 
-    /* GET_DESCRIPTOR (HID Report Descriptor 0x22) */
+static void send_media_tap(int ep1, uint16_t usage) {
+    uint8_t down[3] = { 0x03, (uint8_t)(usage & 0xFF), (uint8_t)((usage >> 8) & 0xFF) };
+    uint8_t up[3]   = { 0x03, 0x00, 0x00 };
+    if (write(ep1, down, sizeof down) < 0) {}
+    usleep(35000);
+    if (write(ep1, up, sizeof up) < 0) {}
+}
+
+static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8_t *cur_pad) {
+    uint8_t rt = req->bRequestType, r = req->bRequest;
+    uint16_t wval = req->wValue, wlen = req->wLength;
     if ((rt & USB_DIR_IN) && r == USB_REQ_GET_DESCRIPTOR && (wval >> 8) == 0x22) {
-        size_t n = sizeof(HID_REPORT_DESC);
-        if (wlen < n) n = wlen;
+        size_t n = sizeof(HID_REPORT_DESC); if (wlen < n) n = wlen;
         if (write(ep0, HID_REPORT_DESC, n) < 0) {}
         return;
     }
-    /* GET_DESCRIPTOR (HID Class Descriptor 0x21) */
     if ((rt & USB_DIR_IN) && r == USB_REQ_GET_DESCRIPTOR && (wval >> 8) == 0x21) {
         struct hid_class_desc h = { sizeof h, 0x21, 0x0111, 0, 1, 0x22, (uint16_t)sizeof(HID_REPORT_DESC) };
         size_t n = sizeof h; if (wlen < n) n = wlen;
         if (write(ep0, &h, n) < 0) {}
         return;
     }
-    /* HID Class requests */
     if ((rt & USB_TYPE_MASK) == USB_TYPE_CLASS) {
-        if ((rt & USB_DIR_IN) && r == 0x01) { /* GET_REPORT */
-            size_t n = 7; if (wlen < n) n = wlen;
-            if (write(ep0, cur_report, n) < 0) {}
-            return;
-        }
-        if ((rt & USB_DIR_IN) && r == 0x02) { /* GET_IDLE */
-            uint8_t z = 0; if (write(ep0, &z, 1) < 0) {} return;
-        }
-        if ((rt & USB_DIR_IN) && r == 0x03) { /* GET_PROTOCOL */
-            uint8_t p = 1; if (write(ep0, &p, 1) < 0) {} return;
-        }
-        if (!(rt & USB_DIR_IN) && (r == 0x0A || r == 0x0B)) { /* SET_IDLE / SET_PROTOCOL */
-            if (read(ep0, NULL, 0) < 0) {}
-            return;
-        }
+        if ((rt & USB_DIR_IN) && r == 0x01) { size_t n = 8; if (wlen < n) n = wlen; if (write(ep0, cur_pad, n) < 0) {} return; }
+        if ((rt & USB_DIR_IN) && r == 0x02) { uint8_t z = 0; if (write(ep0, &z, 1) < 0) {} return; }
+        if ((rt & USB_DIR_IN) && r == 0x03) { uint8_t p = 1; if (write(ep0, &p, 1) < 0) {} return; }
+        if (!(rt & USB_DIR_IN) && (r == 0x0A || r == 0x0B)) { if (read(ep0, NULL, 0) < 0) {} return; }
     }
-    /* Unknown request: stall */
     if (rt & USB_DIR_IN) { if (read(ep0, NULL, 0) < 0) {} }
     else { if (write(ep0, NULL, 0) < 0) {} }
 }
 
 int main(int argc, char **argv) {
     const char *ffs_dir = argc > 1 ? argv[1] : "/dev/ffs-hid";
-    signal(SIGTERM, on_sig);
-    signal(SIGINT, on_sig);
-    signal(SIGPIPE, SIG_IGN);
+    const char *cmd_fifo = "/run/arcadia-pad/cmd";
+    signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGPIPE, SIG_IGN);
+
+    mkdir("/run/arcadia-pad", 0700);
+    unlink(cmd_fifo);
+    mkfifo(cmd_fifo, 0600);
+    int cmd_fd = open(cmd_fifo, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 
     char ep0_path[128], ep1_path[128];
     snprintf(ep0_path, sizeof ep0_path, "%s/ep0", ffs_dir);
     snprintf(ep1_path, sizeof ep1_path, "%s/ep1", ffs_dir);
 
     int ep0 = open(ep0_path, O_RDWR | O_CLOEXEC);
-    if (ep0 < 0) { fprintf(stderr, "arcadia-usbhid: open %s failed: %s\n", ep0_path, strerror(errno)); return 1; }
-    if (write_descriptors(ep0) < 0) { close(ep0); return 1; }
+    if (ep0 < 0 || write_descriptors(ep0) < 0) { if (ep0 >= 0) close(ep0); return 1; }
 
-    /* Wait briefly for kernel to create ep1 */
     int ep1 = -1;
     for (int i = 0; i < 40 && !g_stop; i++) {
         ep1 = open(ep1_path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
         if (ep1 >= 0) break;
         usleep(50000);
     }
-    if (ep1 < 0) { fprintf(stderr, "arcadia-usbhid: open %s failed: %s\n", ep1_path, strerror(errno)); close(ep0); return 1; }
+    if (ep1 < 0) { close(ep0); return 1; }
 
-    fprintf(stderr, "arcadia-usbhid: ready on %s\n", ffs_dir);
+    fprintf(stderr, "arcadia-usbhid: ready (composite gamepad + keyboard + media)\n");
     fflush(stderr);
 
     EvDev evs[16];
@@ -292,62 +308,78 @@ int main(int argc, char **argv) {
     uint16_t btns = 0;
     int up = 0, dn = 0, lt = 0, rt = 0;
     int8_t lx = 0, ly = 0, rx = 0, ry = 0;
-    uint8_t report[7] = {0, 0, 8, 0, 0, 0, 0};
-    uint8_t last_sent[7] = {0xFF, 0, 0, 0, 0, 0, 0};
-    int enabled = 0;
+    uint8_t pad_rep[8] = { 0x01, 0, 0, 8, 0, 0, 0, 0 };
+    uint8_t last_pad[8] = { 0xFF, 0, 0, 0, 0, 0, 0, 0 };
+    int enabled = 0, deck_mode = 0;
+    char cbuf[256];
+    int clen = 0;
 
     while (!g_stop) {
-        /* Poll ep0 for USB setup/lifecycle events */
         struct pollfd pfd = { .fd = ep0, .events = POLLIN };
         if (poll(&pfd, 1, 4) > 0 && (pfd.revents & POLLIN)) {
             struct usb_functionfs_event ev;
-            ssize_t r = read(ep0, &ev, sizeof ev);
-            if (r == (ssize_t)sizeof ev) {
-                switch (ev.type) {
-                    case FUNCTIONFS_ENABLE:
-                        enabled = 1;
-                        fprintf(stderr, "arcadia-usbhid: USB ENABLED (connected to PC)\n");
-                        fflush(stderr);
-                        break;
-                    case FUNCTIONFS_DISABLE:
-                    case FUNCTIONFS_UNBIND:
-                        enabled = 0;
-                        fprintf(stderr, "arcadia-usbhid: USB disabled\n");
-                        fflush(stderr);
-                        break;
-                    case FUNCTIONFS_SETUP:
-                        handle_setup(ep0, &ev.u.setup, report);
-                        break;
-                    default: break;
-                }
+            if (read(ep0, &ev, sizeof ev) == (ssize_t)sizeof ev) {
+                if (ev.type == FUNCTIONFS_ENABLE) { enabled = 1; fprintf(stderr, "arcadia-usbhid: USB ENABLED\n"); fflush(stderr); }
+                else if (ev.type == FUNCTIONFS_DISABLE || ev.type == FUNCTIONFS_UNBIND) { enabled = 0; fprintf(stderr, "arcadia-usbhid: USB disabled\n"); fflush(stderr); }
+                else if (ev.type == FUNCTIONFS_SETUP) handle_setup(ep0, &ev.u.setup, pad_rep);
             }
         }
 
-        /* Read all evdev inputs (exact R36S HiChip mapping + gamepad fallbacks) */
+        /* Drain Stream Deck commands from FIFO */
+        if (cmd_fd >= 0) {
+            ssize_t nr = read(cmd_fd, cbuf + clen, sizeof(cbuf) - 1 - (size_t)clen);
+            if (nr > 0) {
+                clen += (int)nr;
+                cbuf[clen] = '\0';
+                char *line = cbuf, *nl;
+                while ((nl = strchr(line, '\n')) != NULL) {
+                    *nl = '\0';
+                    if (!strcmp(line, "MODE DECK")) {
+                        deck_mode = 1;
+                        if (enabled) {
+                            uint8_t neut[8] = { 0x01, 0, 0, 8, 0, 0, 0, 0 };
+                            if (write(ep1, neut, sizeof neut) < 0) {}
+                        }
+                    } else if (!strcmp(line, "MODE PAD")) {
+                        deck_mode = 0;
+                        last_pad[0] = 0xFF;
+                    } else if (!strncmp(line, "KEY ", 4) && enabled) {
+                        unsigned int mod = 0, code = 0;
+                        if (sscanf(line + 4, "%x %x", &mod, &code) == 2)
+                            send_key_tap(ep1, (uint8_t)mod, (uint8_t)code);
+                    } else if (!strncmp(line, "MEDIA ", 6) && enabled) {
+                        unsigned int usage = 0;
+                        if (sscanf(line + 6, "%x", &usage) == 1)
+                            send_media_tap(ep1, (uint16_t)usage);
+                    }
+                    line = nl + 1;
+                }
+                clen = (int)strlen(line);
+                if (clen > 0 && line != cbuf) memmove(cbuf, line, (size_t)clen + 1);
+            }
+        }
+
         struct input_event ie;
         for (int i = 0; i < evn; i++) {
             while (read(evs[i].fd, &ie, sizeof ie) == (ssize_t)sizeof ie) {
                 if (ie.type == EV_KEY && ie.value != 2) {
-                    int v = (ie.value != 0);
-                    int bit = -1;
+                    int v = (ie.value != 0), bit = -1;
                     switch (ie.code) {
-                        case KEY_UP:        up = v; break;
-                        case KEY_DOWN:      dn = v; break;
-                        case KEY_LEFT:      lt = v; break;
-                        case KEY_RIGHT:     rt = v; break;
-                        case KEY_LEFTCTRL:  case BTN_EAST:   bit = 0; break;  /* A */
-                        case KEY_LEFTALT:   case BTN_SOUTH:  bit = 1; break;  /* B */
-                        case KEY_SPACE:     case BTN_NORTH:  bit = 2; break;  /* X */
-                        case KEY_LEFTSHIFT: case BTN_WEST:   bit = 3; break;  /* Y */
-                        case KEY_TAB:       case BTN_TL:     bit = 4; break;  /* L1 */
-                        case KEY_BACKSPACE: case BTN_TR:     bit = 5; break;  /* R1 */
-                        case KEY_PAGEDOWN:  case BTN_TL2:    bit = 6; break;  /* L2 */
-                        case KEY_PAGEUP:    case BTN_TR2:    bit = 7; break;  /* R2 */
-                        case KEY_ESC:       case BTN_SELECT: bit = 8; break;  /* SELECT */
-                        case KEY_ENTER:     case BTN_START:  bit = 9; break;  /* START */
-                        case KEY_MENU:      case BTN_MODE:   bit = 10; break; /* FN */
-                        case BTN_THUMBL:                     bit = 11; break; /* L3 */
-                        case BTN_THUMBR:                     bit = 12; break; /* R3 */
+                        case KEY_UP:        up = v; break; case KEY_DOWN:  dn = v; break;
+                        case KEY_LEFT:      lt = v; break; case KEY_RIGHT: rt = v; break;
+                        case KEY_LEFTCTRL:  case BTN_EAST:   bit = 0; break;
+                        case KEY_LEFTALT:   case BTN_SOUTH:  bit = 1; break;
+                        case KEY_SPACE:     case BTN_NORTH:  bit = 2; break;
+                        case KEY_LEFTSHIFT: case BTN_WEST:   bit = 3; break;
+                        case KEY_TAB:       case BTN_TL:     bit = 4; break;
+                        case KEY_BACKSPACE: case BTN_TR:     bit = 5; break;
+                        case KEY_PAGEDOWN:  case BTN_TL2:    bit = 6; break;
+                        case KEY_PAGEUP:    case BTN_TR2:    bit = 7; break;
+                        case KEY_ESC:       case BTN_SELECT: bit = 8; break;
+                        case KEY_ENTER:     case BTN_START:  bit = 9; break;
+                        case KEY_MENU:      case BTN_MODE:   bit = 10; break;
+                        case BTN_THUMBL:                     bit = 11; break;
+                        case BTN_THUMBR:                     bit = 12; break;
                     }
                     if (bit >= 0) {
                         if (v) btns |= (uint16_t)(1u << bit);
@@ -362,21 +394,22 @@ int main(int argc, char **argv) {
             }
         }
 
-        report[0] = (uint8_t)(btns & 0xFF);
-        report[1] = (uint8_t)((btns >> 8) & 0xFF);
-        report[2] = dpad_to_hat(up, dn, lt, rt);
-        report[3] = (uint8_t)lx;
-        report[4] = (uint8_t)ly;
-        report[5] = (uint8_t)rx;
-        report[6] = (uint8_t)ry;
-
-        if (enabled && memcmp(report, last_sent, 7) != 0) {
-            if (write(ep1, report, 7) == 7) memcpy(last_sent, report, 7);
+        if (!deck_mode) {
+            pad_rep[1] = (uint8_t)(btns & 0xFF);
+            pad_rep[2] = (uint8_t)((btns >> 8) & 0xFF);
+            pad_rep[3] = dpad_to_hat(up, dn, lt, rt);
+            pad_rep[4] = (uint8_t)lx; pad_rep[5] = (uint8_t)ly;
+            pad_rep[6] = (uint8_t)rx; pad_rep[7] = (uint8_t)ry;
+            if (enabled && memcmp(pad_rep, last_pad, sizeof pad_rep) != 0) {
+                if (write(ep1, pad_rep, sizeof pad_rep) == (ssize_t)sizeof pad_rep)
+                    memcpy(last_pad, pad_rep, sizeof pad_rep);
+            }
         }
     }
 
     for (int i = 0; i < evn; i++) close(evs[i].fd);
-    close(ep1);
-    close(ep0);
+    if (cmd_fd >= 0) close(cmd_fd);
+    unlink(cmd_fifo);
+    close(ep1); close(ep0);
     return 0;
 }
