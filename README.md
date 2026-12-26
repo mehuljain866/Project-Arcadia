@@ -43,7 +43,7 @@
 </p>
 <p align="center">
   <img src="docs/screenshots/options.png" width="32%" alt="Software Options modal with cover art and Favorite toggle">
-  <img src="docs/screenshots/albumfull.png" width="32%" alt="Album viewer with Samsung Gallery-style bottom filmstrip">
+  <img src="docs/screenshots/settings.png" width="32%" alt="Display and Sound settings panel with brightness, volume, sleep timers, and wallpaper">
   <img src="docs/screenshots/slidepower.png" width="32%" alt="iOS-style slide to power off overlay">
 </p>
 
