@@ -187,7 +187,7 @@ do_on() {
     test -d "$g/functions/acm.serial" || { echo "ERROR: ${g##*/} is not a gadget made by usbnet-up.sh: nothing changed"; return 1; }
     # the folders the PC sees in "Games" (made only if missing)
     for d in $SYSTEMS; do mkdir -p "$GAMES/roms/$d" || { echo "ERROR: cannot make $GAMES/roms/$d"; return 1; }; done
-    mkdir -p "$GAMES/bios"
+    mkdir -p "$GAMES/bios" "$GAMES/states" "$GAMES/cores" "$GAMES/web" "$GAMES/music"
     mkdir -p "$VIDEOS" || { echo "ERROR: cannot make $VIDEOS"; return 1; }
     make_config > "$STATE/umtprd.conf" || { echo "ERROR: cannot write $STATE/umtprd.conf"; return 1; }
     # FunctionFS: the function first, then its file system, then umtprd writes

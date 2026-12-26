@@ -71,6 +71,8 @@
 #define FAVS_PATH "/data/arcadia/favorites.txt"
 #define PLAYTIME_PATH "/data/arcadia/playtime.txt"
 #define LASTGAME_PATH "/data/arcadia/last_game.txt"
+#define STATS_SD_PATH "/sdcard/nzeus/games/arcadia_stats.txt"
+#define STATES_SD_DIR "/sdcard/nzeus/games/states"
 #define ZRAM_OFF_FILE "/data/nzeus/deck/nzeus/zram-off"
 
 typedef struct { uint8_t r, g, b; } Color;
@@ -356,11 +358,26 @@ enum ScreenMode {
     SCR_MEDIA,
     SCR_CONFIRM,
     SCR_INFO,
+    SCR_SLOTS,
 };
 static int g_screen = SCR_HOME;
 static int g_prev_screen = SCR_HOME;
 static int g_opt_sel = 0;
+static int g_slot_sel = 0; /* 0..2 => Slot 1..3 */
+static int g_active_slot = 1; /* 1..3 */
 static int g_power_sel = 0;
+
+typedef struct {
+    int exists;
+    uint32_t total_bytes;
+    int has_thumb;
+    uint8_t *thumb; /* 160x120 RGB */
+    int thumb_tried;
+    int imported;
+} SlotInfo;
+static SlotInfo g_slots[3];
+static int g_slot_game_idx = -1;
+static char g_last_shot_game_path[256] = "";
 
 /* Slide-to-Power-Off & Power button state */
 static float g_slide_pos = 0.0f;
@@ -990,6 +1007,46 @@ static void save_fb_screenshot(void) {
     g_flash_t = 1.0f;
 }
 
+static int capture_fb_thumb_png(const char *dst_path, int tw, int th) {
+    if (!g_fb_ready || !g_fb_map || g_fbfd < 0 || tw <= 0 || th <= 0) return 0;
+    struct fb_fix_screeninfo fi;
+    struct fb_var_screeninfo vi;
+    if (ioctl(g_fbfd, FBIOGET_FSCREENINFO, &fi) != 0 || ioctl(g_fbfd, FBIOGET_VSCREENINFO, &vi) != 0) return 0;
+    int w = (int)vi.xres, h = (int)vi.yres, bpp = (int)vi.bits_per_pixel;
+    if (w <= 0 || h <= 0 || w > 1920 || h > 1080) return 0;
+    uint8_t *rgb = (uint8_t *)malloc((size_t)tw * (size_t)th * 3);
+    if (!rgb) return 0;
+    const uint8_t *base = g_fb_map + (size_t)vi.yoffset * (size_t)fi.line_length;
+    int ro = (int)vi.red.offset, go = (int)vi.green.offset, bo = (int)vi.blue.offset;
+    int rl = (int)vi.red.length, gl = (int)vi.green.length, bl = (int)vi.blue.length;
+    if (bpp == 16 && rl == 0) { ro = 11; rl = 5; go = 5; gl = 6; bo = 0; bl = 5; }
+    if (bpp == 32 && rl == 0) { ro = 16; go = 8; bo = 0; }
+    for (int dy = 0; dy < th; dy++) {
+        int sy = (dy * h) / th;
+        const uint8_t *srow = base + (size_t)sy * (size_t)fi.line_length;
+        uint8_t *drow = rgb + (size_t)dy * (size_t)tw * 3;
+        for (int dx = 0; dx < tw; dx++) {
+            int sx = (dx * w) / tw;
+            if (bpp == 16) {
+                uint16_t p = ((const uint16_t *)srow)[sx];
+                drow[dx*3+0] = (uint8_t)(((p >> ro) & ((1u << rl) - 1)) << (8 - rl));
+                drow[dx*3+1] = (uint8_t)(((p >> go) & ((1u << gl) - 1)) << (8 - gl));
+                drow[dx*3+2] = (uint8_t)(((p >> bo) & ((1u << bl) - 1)) << (8 - bl));
+            } else if (bpp == 32) {
+                uint32_t p = ((const uint32_t *)srow)[sx];
+                drow[dx*3+0] = (uint8_t)((p >> ro) & 0xFFu);
+                drow[dx*3+1] = (uint8_t)((p >> go) & 0xFFu);
+                drow[dx*3+2] = (uint8_t)((p >> bo) & 0xFFu);
+            } else {
+                drow[dx*3+0] = drow[dx*3+1] = drow[dx*3+2] = 0;
+            }
+        }
+    }
+    int ok = stbi_write_png(dst_path, tw, th, 3, rgb, tw * 3);
+    free(rgb);
+    return ok;
+}
+
 static void drain_input_events(void) {
     struct input_event ev;
     for (int i = 0; i < g_ev_n; i++) {
@@ -1289,6 +1346,211 @@ static void format_playtime(uint32_t sec, char *out, size_t sz) {
     else snprintf(out, sz, "%uh %um played", (unsigned)(sec / 3600), (unsigned)((sec % 3600) / 60));
 }
 
+static void mkdir_p_path(const char *path) {
+    char tmp[320];
+    snprintf(tmp, sizeof tmp, "%s", path);
+    for (char *p = tmp + 1; *p; p++) {
+        if (*p == '/') { *p = '\0'; mkdir(tmp, 0755); *p = '/'; }
+    }
+    mkdir(tmp, 0755);
+}
+
+static void get_rom_stem(const char *path, char *out, size_t sz) {
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    snprintf(out, sz, "%s", base);
+    char *dot = strrchr(out, '.');
+    if (dot) *dot = '\0';
+}
+
+static int copy_file_raw(const char *src, const char *dst) {
+    FILE *fi = fopen(src, "rb");
+    if (!fi) return -1;
+    FILE *fo = fopen(dst, "wb");
+    if (!fo) { fclose(fi); return -1; }
+    uint8_t buf[8192];
+    size_t n;
+    int err = 0;
+    while ((n = fread(buf, 1, sizeof buf, fi)) > 0) {
+        if (fwrite(buf, 1, n, fo) != n) { err = -1; break; }
+    }
+    fclose(fi);
+    if (fclose(fo) != 0) err = -1;
+    return err;
+}
+
+static void slot_dir_path(const char *cid, const char *stem, int slot, char *out, size_t sz) {
+    snprintf(out, sz, "%s/%s/%s/slot%d", STATES_SD_DIR, cid, stem, slot);
+}
+
+static void slot_clear_files(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *de;
+    char fp[384];
+    while ((de = readdir(d)) != NULL) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        snprintf(fp, sizeof fp, "%s/%s", dir, de->d_name);
+        unlink(fp);
+    }
+    closedir(d);
+    rmdir(dir);
+}
+
+static int slot_save_from_savedir(const char *cid, const char *rom_path, int slot, int capture_thumb) {
+    char stem[160], sdir[320], save_dir[256];
+    get_rom_stem(rom_path, stem, sizeof stem);
+    slot_dir_path(cid, stem, slot, sdir, sizeof sdir);
+    mkdir_p_path(sdir);
+    snprintf(save_dir, sizeof save_dir, "/data/nzeus/deck/nzeus/games/saves/%s", cid);
+
+    int copied = 0;
+    size_t slen = strlen(stem);
+    DIR *d = opendir(save_dir);
+    if (d) {
+        struct dirent *de;
+        char sp[384], dp[420];
+        while ((de = readdir(d)) != NULL) {
+            if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+            if (slen > 0 && strncmp(de->d_name, stem, slen) == 0 && (de->d_name[slen] == '.' || de->d_name[slen] == '\0')) {
+                snprintf(sp, sizeof sp, "%s/%s", save_dir, de->d_name);
+                snprintf(dp, sizeof dp, "%s/%s", sdir, de->d_name);
+                if (copy_file_raw(sp, dp) == 0) copied++;
+            }
+        }
+        closedir(d);
+    }
+    /* Clear any IMPORTED marker after saving active state */
+    char imp[384]; snprintf(imp, sizeof imp, "%s/IMPORTED", sdir); unlink(imp);
+    if (capture_thumb) {
+        char tp[384]; snprintf(tp, sizeof tp, "%s/thumb.png", sdir);
+        capture_fb_thumb_png(tp, 160, 120);
+    }
+    return copied;
+}
+
+static int slot_load_to_savedir(const char *cid, const char *rom_path, int slot) {
+    char stem[160], sdir[320], save_dir[256];
+    get_rom_stem(rom_path, stem, sizeof stem);
+    slot_dir_path(cid, stem, slot, sdir, sizeof sdir);
+    snprintf(save_dir, sizeof save_dir, "/data/nzeus/deck/nzeus/games/saves/%s", cid);
+    mkdir_p_path(save_dir);
+
+    DIR *d = opendir(sdir);
+    if (!d) return 0;
+    int copied = 0;
+    struct dirent *de;
+    char sp[384], dp[420];
+    while ((de = readdir(d)) != NULL) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        if (!strcmp(de->d_name, "thumb.png") || !strcmp(de->d_name, "IMPORTED")) continue;
+        snprintf(sp, sizeof sp, "%s/%s", sdir, de->d_name);
+        snprintf(dp, sizeof dp, "%s/%s", save_dir, de->d_name);
+        struct stat st;
+        if (stat(sp, &st) == 0 && S_ISREG(st.st_mode)) {
+            if (copy_file_raw(sp, dp) == 0) copied++;
+        }
+    }
+    closedir(d);
+    char imp[384]; snprintf(imp, sizeof imp, "%s/IMPORTED", sdir); unlink(imp);
+    return copied;
+}
+
+static void slot_stat_dir(const char *cid, const char *rom_path, int slot, int *exists, uint32_t *bytes, int *has_thumb, int *imported) {
+    *exists = 0; *bytes = 0; *has_thumb = 0; *imported = 0;
+    char stem[160], sdir[320];
+    get_rom_stem(rom_path, stem, sizeof stem);
+    slot_dir_path(cid, stem, slot, sdir, sizeof sdir);
+    DIR *d = opendir(sdir);
+    if (!d) return;
+    struct dirent *de;
+    char fp[384];
+    while ((de = readdir(d)) != NULL) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        if (!strcmp(de->d_name, "thumb.png")) { *has_thumb = 1; continue; }
+        if (!strcmp(de->d_name, "IMPORTED")) { *imported = 1; continue; }
+        snprintf(fp, sizeof fp, "%s/%s", sdir, de->d_name);
+        struct stat st;
+        if (stat(fp, &st) == 0 && S_ISREG(st.st_mode)) {
+            *exists = 1;
+            *bytes += (uint32_t)st.st_size;
+        }
+    }
+    closedir(d);
+}
+
+static void free_slot_thumbs(void) {
+    for (int i = 0; i < 3; i++) {
+        if (g_slots[i].thumb) { free(g_slots[i].thumb); g_slots[i].thumb = NULL; }
+        g_slots[i].thumb_tried = 0;
+    }
+}
+
+static void open_slots_modal(int game_idx) {
+    if (game_idx < 0 || game_idx >= g_game_count) return;
+    free_slot_thumbs();
+    g_slot_game_idx = game_idx;
+    g_slot_sel = g_active_slot - 1;
+    if (g_slot_sel < 0 || g_slot_sel > 2) g_slot_sel = 0;
+    GameEntry *g = &g_games[game_idx];
+    const char *cid = CONSOLES[g->console_idx].id;
+    char stem[160], sdir[320], tp[384];
+    get_rom_stem(g->path, stem, sizeof stem);
+    for (int i = 0; i < 3; i++) {
+        memset(&g_slots[i], 0, sizeof g_slots[i]);
+        slot_stat_dir(cid, g->path, i + 1, &g_slots[i].exists, &g_slots[i].total_bytes, &g_slots[i].has_thumb, &g_slots[i].imported);
+        if (g_slots[i].has_thumb) {
+            slot_dir_path(cid, stem, i + 1, sdir, sizeof sdir);
+            snprintf(tp, sizeof tp, "%s/thumb.png", sdir);
+            int w, h, ch;
+            unsigned char *px = stbi_load(tp, &w, &h, &ch, 3);
+            if (px) {
+                g_slots[i].thumb = (uint8_t *)malloc(160 * 120 * 3);
+                if (g_slots[i].thumb) {
+                    for (int dy = 0; dy < 120; dy++) {
+                        int sy = (dy * h) / 120;
+                        for (int dx = 0; dx < 160; dx++) {
+                            int sx = (dx * w) / 160;
+                            memcpy(g_slots[i].thumb + (dy * 160 + dx) * 3, px + (sy * w + sx) * 3, 3);
+                        }
+                    }
+                }
+                stbi_image_free(px);
+            }
+        }
+    }
+    set_screen(SCR_SLOTS);
+}
+
+static void save_playtime(void);
+
+static void write_stats_mirror(void) {
+    mkdir_p_path(STATES_SD_DIR);
+    FILE *f = fopen(STATS_SD_PATH, "w");
+    if (!f) return;
+    fprintf(f, "# Project Arcadia Stats & Save Slots (synced with Manager app)\n");
+    fprintf(f, "UPDATED_BY|CONSOLE\n");
+    fprintf(f, "ACTIVE_SLOT|%d\n", g_active_slot);
+    if (g_last_game_path[0]) fprintf(f, "LAST_GAME|%s\n", g_last_game_path);
+    for (int i = 0; i < g_game_count; i++) {
+        GameEntry *g = &g_games[i];
+        const char *cid = CONSOLES[g->console_idx].id;
+        char stem[160];
+        get_rom_stem(g->path, stem, sizeof stem);
+        if (g->playtime_sec > 0 || (g_last_game_path[0] && !strcmp(g->path, g_last_game_path))) {
+            fprintf(f, "TIME|%s|%s|%u|%s\n", cid, stem, (unsigned)g->playtime_sec, g->path);
+        }
+        for (int s = 1; s <= 3; s++) {
+            int ex = 0, ht = 0, imp = 0; uint32_t by = 0;
+            slot_stat_dir(cid, g->path, s, &ex, &by, &ht, &imp);
+            if (ex || ht) {
+                fprintf(f, "SLOT|%s|%s|%d|%u|%d\n", cid, stem, s, (unsigned)by, ht);
+            }
+        }
+    }
+    fclose(f);
+}
+
 static void load_playtime(void) {
     FILE *f = fopen(PLAYTIME_PATH, "r");
     if (f) {
@@ -1311,6 +1573,41 @@ static void load_playtime(void) {
         }
         fclose(f);
     }
+    /* Two-way sync: if Manager updated Games\arcadia_stats.txt via SD or USB MTP, import it (immune to missing RTC!) */
+    int from_mgr = 0;
+    f = fopen(STATS_SD_PATH, "r");
+    if (f) {
+        char line[512];
+        while (fgets(line, sizeof line, f)) {
+            char *nl = strpbrk(line, "\r\n"); if (nl) *nl = '\0';
+            if (!strcmp(line, "UPDATED_BY|MANAGER")) { from_mgr = 1; break; }
+        }
+        if (from_mgr) {
+            rewind(f);
+            for (int i = 0; i < g_game_count; i++) g_games[i].playtime_sec = 0;
+            g_last_game_path[0] = '\0';
+            while (fgets(line, sizeof line, f)) {
+                char *nl = strpbrk(line, "\r\n"); if (nl) *nl = '\0';
+                if (!strncmp(line, "ACTIVE_SLOT|", 12)) {
+                    int sl = atoi(line + 12);
+                    if (sl >= 1 && sl <= 3) g_active_slot = sl;
+                } else if (!strncmp(line, "LAST_GAME|", 10)) {
+                    snprintf(g_last_game_path, sizeof g_last_game_path, "%s", line + 10);
+                } else if (!strncmp(line, "TIME|", 5)) {
+                    char *p = line + 5;
+                    char *c1 = strchr(p, '|'); if (!c1) continue; *c1++ = '\0';
+                    char *c2 = strchr(c1, '|'); if (!c2) continue; *c2++ = '\0';
+                    char *c3 = strchr(c2, '|'); if (!c3) continue; *c3++ = '\0';
+                    uint32_t sec = (uint32_t)strtoul(c2, NULL, 10);
+                    for (int i = 0; i < g_game_count; i++)
+                        if (!strcmp(g_games[i].path, c3)) { g_games[i].playtime_sec = sec; break; }
+                }
+            }
+        }
+        fclose(f);
+    }
+    if (from_mgr) save_playtime();
+    else write_stats_mirror();
 }
 
 static void save_playtime(void) {
@@ -1326,6 +1623,7 @@ static void save_playtime(void) {
         f = fopen(LASTGAME_PATH, "w");
         if (f) { fprintf(f, "%s\n", g_last_game_path); fclose(f); }
     }
+    write_stats_mirror();
 }
 
 static void music_stop(void) {
@@ -2273,21 +2571,67 @@ static void render_options_modal(const Theme *th) {
     fill_rect(mx + 208, my + 20, 1, mh - 40, th->divider, 255);
 
     /* Right side: Action menu */
-    draw_text_sz(mx + 228, my + 24, "Options", 2, th->text, 255);
-    const char *opts[4] = {
+    draw_text_sz(mx + 228, my + 20, "Options", 2, th->text, 255);
+    const char *opts[5] = {
         "Play Game",
+        "Save States (3 Slots)",
         g->fav ? "Remove from Favorites" : "Add to Favorites",
         "Game Information",
         "Close"
     };
-    for (int i = 0; i < 4; i++) {
-        int ry = my + 68 + i * 48;
+    for (int i = 0; i < 5; i++) {
+        int ry = my + 58 + i * 42;
         if (i == g_opt_sel) {
-            fill_rrect(mx + 224, ry, mw - 246, 38, 6, th->row_sel, 255);
-            stroke_rrect(mx + 224, ry, mw - 246, 38, 6, 3, pulse, 255);
+            fill_rrect(mx + 224, ry, mw - 246, 35, 6, th->row_sel, 255);
+            stroke_rrect(mx + 224, ry, mw - 246, 35, 6, 3, pulse, 255);
         }
-        draw_text_sz(mx + 240, ry + 10, opts[i], 1, i == g_opt_sel ? th->accent : th->text, 255);
+        draw_text_sz(mx + 240, ry + 8, opts[i], 1, i == g_opt_sel ? th->accent : th->text, 255);
     }
+}
+
+static void render_slots_modal(const Theme *th) {
+    render_home(th);
+    fill_rect(0, 0, SCR_W, SCR_H, (Color){0, 0, 0}, 165);
+    if (g_slot_game_idx < 0 || g_slot_game_idx >= g_game_count) return;
+    GameEntry *g = &g_games[g_slot_game_idx];
+    Color pulse = get_pulse_color(th);
+    int mw = 588, mh = 326;
+    int mx = (SCR_W - mw) / 2, my = (SCR_H - mh) / 2;
+    fill_rrect(mx, my, mw, mh, 12, th->modal_bg, 255);
+    stroke_rrect(mx, my, mw, mh, 12, 2, th->divider, 255);
+
+    draw_text_sz(mx + 24, my + 18, "Save States", 2, th->text, 255);
+    draw_text_clipped(mx + 168, my + 24, g->title, 0, th->muted, 255, 390);
+    fill_rect(mx + 20, my + 52, mw - 40, 1, th->divider, 255);
+
+    int cw = 172, ch = 212, gap = 14;
+    int sx0 = mx + (mw - (3 * cw + 2 * gap)) / 2;
+    int sy0 = my + 66;
+    for (int i = 0; i < 3; i++) {
+        int cx = sx0 + i * (cw + gap);
+        int sel = (i == g_slot_sel);
+        fill_rrect(cx, sy0, cw, ch, 10, th->chip_bg, 255);
+        stroke_rrect(cx, sy0, cw, ch, 10, sel ? 3 : 1, sel ? pulse : th->divider, 255);
+        char lbl[32];
+        snprintf(lbl, sizeof lbl, (i + 1 == g_active_slot) ? "Slot %d (Active)" : "Slot %d", i + 1);
+        draw_text_centered_sz(cx + cw / 2, sy0 + 10, lbl, 0, sel ? th->accent : th->text, 255, cw - 12);
+
+        int tx = cx + 8, ty = sy0 + 36, tw = 156, thm = 117;
+        if (g_slots[i].thumb) {
+            blit_rgb_rrect(tx, ty, tw, thm, 6, g_slots[i].thumb, 160, 120);
+        } else {
+            fill_rrect(tx, ty, tw, thm, 6, g_dark ? (Color){32, 34, 42} : (Color){222, 226, 234}, 255);
+            draw_text_centered_sz(tx + tw / 2, ty + 48, g_slots[i].exists ? "SAVED" : "EMPTY", 1, th->muted, 255, tw - 12);
+        }
+
+        char info[48];
+        if (g_slots[i].imported) snprintf(info, sizeof info, "Imported (%u KB)", g_slots[i].total_bytes / 1024 + 1);
+        else if (g_slots[i].exists) snprintf(info, sizeof info, "Saved (%u KB)", g_slots[i].total_bytes / 1024 + 1);
+        else snprintf(info, sizeof info, "Empty slot");
+        draw_text_centered_sz(cx + cw / 2, sy0 + 164, info, 0, g_slots[i].exists ? th->text : th->muted, 255, cw - 12);
+        draw_text_centered_sz(cx + cw / 2, sy0 + 186, g_slots[i].exists ? "A Load & Play" : "Y Save Current", 0, th->muted, 255, cw - 12);
+    }
+    draw_text_centered_sz(SCR_W / 2, my + mh - 32, "Left/Right Slot   A Load & Play   Y Save Here   X Clear   B Back", 0, th->muted, 255, mw - 24);
 }
 
 /* ---------- Full-Screen Split-Pane Switch System Settings ---------- */
@@ -3506,6 +3850,7 @@ static void render_frame(const Theme *th) {
         case SCR_MEDIA:       render_media(th); break;
         case SCR_CONFIRM:     render_confirm(th); break;
         case SCR_INFO:        render_info(th); break;
+        case SCR_SLOTS:       render_slots_modal(th); break;
     }
     if (g_toast_t > 0.01f) {
         uint8_t ta = g_toast_t < 0.4f ? (uint8_t)(g_toast_t / 0.4f * 235.0f) : 235;
@@ -3668,6 +4013,13 @@ static void launch_game_path(const char *path, int cidx) {
     snprintf(save_dir, sizeof save_dir, "/data/nzeus/deck/nzeus/games/saves/%s", cid);
     mkdir(save_dir, 0755);
 
+    /* If Manager imported a save to the active slot over USB/SD, auto-restore it before launch */
+    {
+        int ex = 0, ht = 0, imp = 0; uint32_t by = 0;
+        slot_stat_dir(cid, path, g_active_slot, &ex, &by, &ht, &imp);
+        if (imp) slot_load_to_savedir(cid, path, g_active_slot);
+    }
+
     pid_t pid = fork();
     if (pid == 0) {
         const Theme *t = g_dark ? &THEME_DARK : &THEME_LIGHT;
@@ -3768,6 +4120,15 @@ static void launch_game_path(const char *path, int cidx) {
                 if (!chord_start) chord_start = now_ms();
                 else if (now_ms() - chord_start >= 250 && !requested_exit) {
                     requested_exit = 1;
+                    /* Capture live screenshot thumbnail into the active slot BEFORE SIGTERM clears the screen */
+                    if (!is_native && !is_java) {
+                        char stem[160], sdir[320], tp[384];
+                        get_rom_stem(path, stem, sizeof stem);
+                        slot_dir_path(cid, stem, g_active_slot, sdir, sizeof sdir);
+                        mkdir_p_path(sdir);
+                        snprintf(tp, sizeof tp, "%s/thumb.png", sdir);
+                        capture_fb_thumb_png(tp, 160, 120);
+                    }
                     /* SIGTERM first so emulator can flush saves/states cleanly */
                     kill(pid, SIGTERM);
                     for (int w = 0; w < 15; w++) {
@@ -3786,6 +4147,9 @@ static void launch_game_path(const char *path, int cidx) {
     }
 game_done:
     {
+        if (!is_native && !is_java) {
+            slot_save_from_savedir(cid, path, g_active_slot, 0);
+        }
         uint64_t elapsed = (now_ms() / 1000ULL) - play_start_sec;
         if (matched_idx >= 0 && elapsed >= 3 && elapsed < 86400ULL) {
             g_games[matched_idx].playtime_sec += (uint32_t)elapsed;
@@ -3993,13 +4357,14 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                 } else if (g_screen == SCR_OPTIONS && g_filtered_count > 0) {
                     GameEntry *g = &g_games[g_filtered[g_sel_game]];
                     if (g_opt_sel == 0) { set_screen(SCR_HOME); launch_game_path(g->path, g->console_idx); }
-                    else if (g_opt_sel == 1) {
+                    else if (g_opt_sel == 1) { open_slots_modal(g_filtered[g_sel_game]); }
+                    else if (g_opt_sel == 2) {
                         g->fav = !g->fav;
                         save_favorites();
                         rebuild_filter();
                         show_toast(g->fav ? "Added to Favorites" : "Removed from Favorites");
                         set_screen(SCR_HOME);
-                    } else if (g_opt_sel == 2) {
+                    } else if (g_opt_sel == 3) {
                         snprintf(g_info_title, sizeof g_info_title, "%s", g->title);
                         g_info_count = 5;
                         snprintf(g_info_lines[0], 96, "System: %s", CONSOLES[g->console_idx].label);
@@ -4010,6 +4375,14 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         snprintf(g_info_lines[4], 96, "ROM: %s", g->path);
                         set_screen(SCR_INFO);
                     } else set_screen(SCR_HOME);
+                } else if (g_screen == SCR_SLOTS && g_slot_game_idx >= 0) {
+                    GameEntry *g = &g_games[g_slot_game_idx];
+                    const char *cid = CONSOLES[g->console_idx].id;
+                    g_active_slot = g_slot_sel + 1;
+                    if (g_slots[g_slot_sel].exists) slot_load_to_savedir(cid, g->path, g_active_slot);
+                    save_playtime();
+                    set_screen(SCR_HOME);
+                    launch_game_path(g->path, g->console_idx);
                 } else if (g_screen == SCR_SETTINGS) {
                     if (g_wp_menu_open) {
                         if (g_wp_menu_sel == 0) {
@@ -4238,6 +4611,8 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             char *sl = strrchr(parent, '/');
             if (sl && sl != parent) *sl = '\0'; else strcpy(parent, "/");
             load_files_dir(parent);
+        } else if (g_screen == SCR_SLOTS) {
+            set_screen(SCR_OPTIONS);
         } else if (g_screen == SCR_CONFIRM || g_screen == SCR_INFO) {
             g_screen = g_prev_screen;
         } else if (g_screen != SCR_HOME) {
@@ -4247,9 +4622,31 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     }
 
     /* Per-screen navigation */
+    if (g_screen == SCR_SLOTS && g_slot_game_idx >= 0) {
+        GameEntry *g = &g_games[g_slot_game_idx];
+        const char *cid = CONSOLES[g->console_idx].id;
+        if (code == KEY_LEFT && g_slot_sel > 0) g_slot_sel--;
+        else if (code == KEY_RIGHT && g_slot_sel < 2) g_slot_sel++;
+        else if (code == KEY_LEFTSHIFT) {
+            g_active_slot = g_slot_sel + 1;
+            int n = slot_save_from_savedir(cid, g->path, g_active_slot, 0);
+            write_stats_mirror();
+            open_slots_modal(g_slot_game_idx);
+            show_toast(n > 0 ? "Saved current state to slot" : "No save files yet for game");
+        } else if (code == KEY_SPACE) {
+            char stem[160], sdir[320];
+            get_rom_stem(g->path, stem, sizeof stem);
+            slot_dir_path(cid, stem, g_slot_sel + 1, sdir, sizeof sdir);
+            slot_clear_files(sdir);
+            write_stats_mirror();
+            open_slots_modal(g_slot_game_idx);
+            show_toast("Slot cleared");
+        }
+        return;
+    }
     if (g_screen == SCR_OPTIONS) {
         if (code == KEY_UP && g_opt_sel > 0) g_opt_sel--;
-        else if (code == KEY_DOWN && g_opt_sel < 3) g_opt_sel++;
+        else if (code == KEY_DOWN && g_opt_sel < 4) g_opt_sel++;
         return;
     }
     if (g_screen == SCR_POWER) {

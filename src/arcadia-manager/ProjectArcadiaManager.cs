@@ -253,15 +253,32 @@ namespace ProjectArcadiaManager
 
         private Panel _pageActions;
         private Panel _pageStore;
+        private Panel _pageSaves;
         private Panel _pageTools;
         private Panel _pageWeb;
         private Panel _pageGuide;
         private Panel _pageAbout;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
+        private NeoCard _cardSavesPlay, _cardSavesSlots;
         private NeoCard _cardVideoConv, _cardWpMaker;
         private NeoCard _cardWebCatch, _cardWebSaved;
         private NeoCard _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo;
+
+        // Playtime & Save-States Sync state
+        private class StatTimeRow { public string Sys = "", Stem = "", FullPath = ""; public uint Seconds; }
+        private class StatSlotRow { public string Sys = "", Stem = "", LocalDir = ""; public int Slot; public uint Bytes; public bool HasThumb; }
+        private List<StatTimeRow> _statRows = new List<StatTimeRow>();
+        private List<StatSlotRow> _slotRows = new List<StatSlotRow>();
+        private string _statLastGamePath = "";
+        private int _statActiveSlot = 1;
+        private string _savesMtpCacheDir = "";
+        private Label _savesSummaryLbl, _savesTargetLbl, _savesStatusLbl;
+        private ListView _savesTimeList, _savesSlotList;
+        private PictureBox _savesThumbPic;
+        private NeoButton _savesRefreshBtn, _savesPushBtn, _savesBackupBtn;
+        private NeoButton _savesSetLastBtn, _savesEditBtn, _savesResetBtn;
+        private NeoButton _savesImportBtn, _savesExportBtn, _savesDelSlotBtn;
 
         // Web Catcher state
         private TextBox _webUrlBox;
@@ -464,34 +481,38 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(94, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(82, 38), Location = new Point(118, 10) };
-            NeoButton t2 = new NeoButton { Text = "TOOLS", Size = new Size(82, 38), Location = new Point(206, 10) };
-            NeoButton t3 = new NeoButton { Text = "WEB", Size = new Size(76, 38), Location = new Point(294, 10) };
-            NeoButton t4 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(122, 38), Location = new Point(376, 10) };
-            NeoButton t5 = new NeoButton { Text = "ABOUT", Size = new Size(82, 38), Location = new Point(504, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(82, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(68, 38), Location = new Point(106, 10) };
+            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(68, 38), Location = new Point(180, 10) };
+            NeoButton t3 = new NeoButton { Text = "TOOLS", Size = new Size(68, 38), Location = new Point(254, 10) };
+            NeoButton t4 = new NeoButton { Text = "WEB", Size = new Size(58, 38), Location = new Point(328, 10) };
+            NeoButton t5 = new NeoButton { Text = "GUIDE", Size = new Size(74, 38), Location = new Point(392, 10) };
+            NeoButton t6 = new NeoButton { Text = "ABOUT", Size = new Size(68, 38), Location = new Point(472, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
-            t2.Click += (s, e) => { SwitchTab(2); DetectFfmpeg(); DetectTargetAsync(); };
-            t3.Click += (s, e) => { SwitchTab(3); DetectTargetAsync(); RefreshWebSavedList(); };
-            t4.Click += (s, e) => SwitchTab(4);
+            t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
+            t3.Click += (s, e) => { SwitchTab(3); DetectFfmpeg(); DetectTargetAsync(); };
+            t4.Click += (s, e) => { SwitchTab(4); DetectTargetAsync(); RefreshWebSavedList(); };
             t5.Click += (s, e) => SwitchTab(5);
-            _tabBtns = new[] { t0, t1, t2, t3, t4, t5 };
+            t6.Click += (s, e) => SwitchTab(6);
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6 };
 
-            _statusLocal = new Label { Location = new Point(602, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(602, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(560, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(560, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
             _pageStore = BuildStorePage();
+            _pageSaves = BuildSavesPage();
             _pageTools = BuildToolsPage();
             _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
             host.Controls.Add(_pageActions);
             host.Controls.Add(_pageStore);
+            host.Controls.Add(_pageSaves);
             host.Controls.Add(_pageTools);
             host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
@@ -1271,6 +1292,522 @@ namespace ProjectArcadiaManager
             }
         }
 
+        private Panel BuildSavesPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            Panel top = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(2, 0, 2, 6) };
+            _savesSummaryLbl = new Label
+            {
+                Location = new Point(4, 6), Size = new Size(495, 22),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Text = "Last Played: -   |   Total Playtime: 0m   |   Save Slots: 0"
+            };
+            _savesTargetLbl = new Label
+            {
+                Location = new Point(4, 28), Size = new Size(495, 20),
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+                Text = "Source: Click REFRESH to scan SD card or USB MTP (Arcadia OS)"
+            };
+            _savesRefreshBtn = new NeoButton { Text = "REFRESH (SD/USB)", Size = new Size(146, 38), Location = new Point(506, 6), ShadowOffset = 3 };
+            _savesRefreshBtn.Click += (s, e) => RefreshSavesAsync();
+            _savesPushBtn = new NeoButton { Text = "SYNC TO DEVICE", Size = new Size(140, 38), Location = new Point(660, 6), ShadowOffset = 3 };
+            _savesPushBtn.Click += (s, e) => PushStatsToDeviceAsync();
+            _savesBackupBtn = new NeoButton { Text = "BACKUP SAVES", Size = new Size(134, 38), Location = new Point(808, 6), ShadowOffset = 3 };
+            _savesBackupBtn.Click += (s, e) => BackupSavesToPc();
+            top.Controls.AddRange(new Control[] { _savesSummaryLbl, _savesTargetLbl, _savesRefreshBtn, _savesPushBtn, _savesBackupBtn });
+
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49f));
+
+            _cardSavesPlay = new NeoCard { Dock = DockStyle.Fill, HeaderText = "01  PLAYTIME & QUICK RESUME", Margin = new Padding(2, 0, 6, 4) };
+            _savesTimeList = new ListView
+            {
+                Location = new Point(14, 40), Size = new Size(444, 326),
+                View = View.Details, FullRowSelect = true, GridLines = true, BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 8.4f)
+            };
+            _savesTimeList.Columns.Add("Sys", 64);
+            _savesTimeList.Columns.Add("Game", 220);
+            _savesTimeList.Columns.Add("Playtime", 84);
+            _savesTimeList.Columns.Add("Last", 56);
+
+            _savesSetLastBtn = new NeoButton { Text = "SET AS LAST (Y)", Size = new Size(148, 36), Location = new Point(14, 376), ShadowOffset = 3 };
+            _savesSetLastBtn.Click += (s, e) => SetSelectedAsLastGame();
+            _savesEditBtn = new NeoButton { Text = "EDIT MINUTES", Size = new Size(138, 36), Location = new Point(170, 376), ShadowOffset = 3 };
+            _savesEditBtn.Click += (s, e) => EditSelectedPlaytime();
+            _savesResetBtn = new NeoButton { Text = "RESET TIME", Size = new Size(130, 36), Location = new Point(316, 376), ShadowOffset = 3 };
+            _savesResetBtn.Click += (s, e) => ResetSelectedPlaytime();
+            _cardSavesPlay.Controls.AddRange(new Control[] { _savesTimeList, _savesSetLastBtn, _savesEditBtn, _savesResetBtn });
+
+            _cardSavesSlots = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  SAVE-STATE SLOTS (1-3)", Margin = new Padding(6, 0, 2, 4) };
+            _savesSlotList = new ListView
+            {
+                Location = new Point(14, 40), Size = new Size(424, 198),
+                View = View.Details, FullRowSelect = true, GridLines = true, BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 8.4f)
+            };
+            _savesSlotList.Columns.Add("Sys", 58);
+            _savesSlotList.Columns.Add("Game", 204);
+            _savesSlotList.Columns.Add("Slot", 46);
+            _savesSlotList.Columns.Add("Size", 60);
+            _savesSlotList.Columns.Add("Shot", 40);
+            _savesSlotList.SelectedIndexChanged += (s, e) => ShowSelectedSlotThumb();
+
+            _savesThumbPic = new PictureBox
+            {
+                Location = new Point(14, 246), Size = new Size(160, 120),
+                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle
+            };
+            _savesStatusLbl = new Label
+            {
+                Location = new Point(186, 248), Size = new Size(252, 118),
+                Font = new Font("Segoe UI", 8.4f),
+                Text = "Select a save slot to preview its screenshot.\r\n\r\nChanges sync via Games\\arcadia_stats.txt and Games\\states\\ on SD card or USB MTP."
+            };
+
+            _savesImportBtn = new NeoButton { Text = "IMPORT SAVE", Size = new Size(136, 36), Location = new Point(14, 376), ShadowOffset = 3 };
+            _savesImportBtn.Click += (s, e) => ImportSaveToSlot();
+            _savesExportBtn = new NeoButton { Text = "EXPORT SLOT", Size = new Size(136, 36), Location = new Point(158, 376), ShadowOffset = 3 };
+            _savesExportBtn.Click += (s, e) => ExportSelectedSlot();
+            _savesDelSlotBtn = new NeoButton { Text = "CLEAR SLOT", Size = new Size(134, 36), Location = new Point(302, 376), ShadowOffset = 3 };
+            _savesDelSlotBtn.Click += (s, e) => ClearSelectedSlot();
+            _cardSavesSlots.Controls.AddRange(new Control[] { _savesSlotList, _savesThumbPic, _savesStatusLbl, _savesImportBtn, _savesExportBtn, _savesDelSlotBtn });
+
+            grid.Controls.Add(_cardSavesPlay, 0, 0);
+            grid.Controls.Add(_cardSavesSlots, 1, 0);
+            p.Controls.Add(grid);
+            p.Controls.Add(top);
+            return p;
+        }
+
+        private static string FormatPlaytime(uint sec)
+        {
+            if (sec == 0) return "0m";
+            if (sec < 60) return "< 1m";
+            if (sec < 3600) return (sec / 60) + "m";
+            return (sec / 3600) + "h " + ((sec % 3600) / 60) + "m";
+        }
+
+        private void RefreshSavesAsync()
+        {
+            if (_savesRefreshBtn == null) return;
+            _savesRefreshBtn.Enabled = false;
+            _savesStatusLbl.Text = "Scanning SD card and USB MTP...";
+            Task.Run(() =>
+            {
+                // Detect SD card or USB MTP synchronously inside background task
+                string sdRoot = "";
+                try
+                {
+                    foreach (DriveInfo d in DriveInfo.GetDrives())
+                    {
+                        if (!d.IsReady) continue;
+                        string g = Path.Combine(d.RootDirectory.FullName, "nzeus", "games");
+                        if (Directory.Exists(g)) { sdRoot = g; break; }
+                    }
+                }
+                catch { }
+                bool mtp = false;
+                if (string.IsNullOrEmpty(sdRoot))
+                {
+                    try
+                    {
+                        Type st = Type.GetTypeFromProgID("Shell.Application");
+                        if (st != null)
+                        {
+                            object sh = Activator.CreateInstance(st);
+                            dynamic pc = st.InvokeMember("NameSpace", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { 17 });
+                            foreach (dynamic item in pc.Items())
+                            {
+                                string nm = ""; try { nm = (string)item.Name; } catch { }
+                                if (!string.IsNullOrEmpty(nm) && nm.IndexOf("Arcadia", StringComparison.OrdinalIgnoreCase) >= 0) { mtp = true; break; }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                _detectedSdRoot = sdRoot;
+                _detectedMtp = mtp;
+
+                string statsText = "";
+                string sourceLbl = "Not connected (plug in SD card or USB-C OTG)";
+                var tRows = new List<StatTimeRow>();
+                var sRows = new List<StatSlotRow>();
+                string lastGame = "";
+                int activeSlot = 1;
+                string cacheDir = Path.Combine(Path.GetTempPath(), "arcadia_mtp_saves");
+                _savesMtpCacheDir = cacheDir;
+
+                if (!string.IsNullOrEmpty(sdRoot))
+                {
+                    sourceLbl = "SD Card: " + sdRoot;
+                    string sp = Path.Combine(sdRoot, "arcadia_stats.txt");
+                    if (File.Exists(sp)) statsText = File.ReadAllText(sp, System.Text.Encoding.UTF8);
+                    ParseStatsText(statsText, tRows, sRows, ref lastGame, ref activeSlot);
+                    ScanLocalSlotsDir(Path.Combine(sdRoot, "states"), sRows);
+                }
+                else if (mtp)
+                {
+                    sourceLbl = "USB MTP: Arcadia OS\\Games";
+                    try
+                    {
+                        if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
+                        Directory.CreateDirectory(cacheDir);
+                        PullStatsAndThumbsFromMtp(cacheDir);
+                        string sp = Path.Combine(cacheDir, "arcadia_stats.txt");
+                        if (File.Exists(sp)) statsText = File.ReadAllText(sp, System.Text.Encoding.UTF8);
+                        ParseStatsText(statsText, tRows, sRows, ref lastGame, ref activeSlot);
+                        foreach (var sr in sRows)
+                        {
+                            string td = Path.Combine(cacheDir, "states", sr.Sys, sr.Stem, "slot" + sr.Slot);
+                            if (Directory.Exists(td)) { sr.LocalDir = td; if (File.Exists(Path.Combine(td, "thumb.png"))) sr.HasThumb = true; }
+                        }
+                    }
+                    catch (Exception ex) { sourceLbl = "USB MTP read error: " + ex.Message; }
+                }
+
+                BeginInvoke(new Action(() =>
+                {
+                    _savesRefreshBtn.Enabled = true;
+                    _statRows = tRows;
+                    _slotRows = sRows;
+                    _statLastGamePath = lastGame;
+                    _statActiveSlot = activeSlot;
+                    _savesTargetLbl.Text = "Source: " + sourceLbl;
+                    RenderSavesLists();
+                    _savesStatusLbl.Text = string.IsNullOrEmpty(sdRoot) && !mtp
+                        ? "Plug in your SD card (Open Card) or powered-on console via USB-C OTG, then click REFRESH."
+                        : "Loaded " + tRows.Count + " game stat(s) and " + sRows.Count + " save slot(s).\r\n\r\nEdit playtime or Last Game and click SYNC TO DEVICE to push back over SD or USB.";
+                }));
+            });
+        }
+
+        private static void PullStatsAndThumbsFromMtp(string cacheDir)
+        {
+            string ps =
+                "$sh = New-Object -ComObject Shell.Application; " +
+                "$pc = $sh.NameSpace(17); " +
+                "$dev = $pc.Items() | Where-Object { $_.Name -like '*Arcadia*' } | Select-Object -First 1; " +
+                "if (-not $dev) { exit 1 }; " +
+                "$games = $dev.GetFolder.Items() | Where-Object { $_.Name -eq 'Games' } | Select-Object -First 1; " +
+                "if (-not $games) { exit 2 }; " +
+                "$dest = $sh.NameSpace('" + cacheDir.Replace("'", "''") + "'); " +
+                "$sf = $games.GetFolder.Items() | Where-Object { $_.Name -ieq 'arcadia_stats.txt' } | Select-Object -First 1; " +
+                "if ($sf) { $dest.CopyHere($sf, 20); Start-Sleep -Milliseconds 350 }; " +
+                "$st = $games.GetFolder.Items() | Where-Object { $_.Name -ieq 'states' } | Select-Object -First 1; " +
+                "if (-not $st) { exit 0 }; " +
+                "foreach ($sys in $st.GetFolder.Items()) { if (-not $sys.IsFolder) { continue }; " +
+                "  foreach ($gm in $sys.GetFolder.Items()) { if (-not $gm.IsFolder) { continue }; " +
+                "    foreach ($sl in $gm.GetFolder.Items()) { if (-not $sl.IsFolder) { continue }; " +
+                "      $tp = $sl.GetFolder.Items() | Where-Object { $_.Name -ieq 'thumb.png' } | Select-Object -First 1; " +
+                "      if ($tp) { $out = Join-Path '" + cacheDir.Replace("'", "''") + "' ('states\\' + $sys.Name + '\\' + $gm.Name + '\\' + $sl.Name); " +
+                "        New-Item -ItemType Directory -Force -Path $out | Out-Null; $d2 = $sh.NameSpace($out); $d2.CopyHere($tp, 20); Start-Sleep -Milliseconds 120 } " +
+                "    } } };";
+            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
+            { UseShellExecute = false, CreateNoWindow = true };
+            using (Process pr = Process.Start(psi)) { pr.WaitForExit(25000); }
+        }
+
+        private static void ParseStatsText(string txt, List<StatTimeRow> tRows, List<StatSlotRow> sRows, ref string lastGame, ref int activeSlot)
+        {
+            if (string.IsNullOrEmpty(txt)) return;
+            foreach (string raw in txt.Split('\n'))
+            {
+                string ln = raw.Trim();
+                if (ln.Length == 0 || ln.StartsWith("#")) continue;
+                if (ln.StartsWith("ACTIVE_SLOT|")) { int v; if (int.TryParse(ln.Substring(12), out v) && v >= 1 && v <= 3) activeSlot = v; }
+                else if (ln.StartsWith("LAST_GAME|")) lastGame = ln.Substring(10);
+                else if (ln.StartsWith("TIME|"))
+                {
+                    string[] p = ln.Split('|');
+                    if (p.Length >= 5) { uint sec; uint.TryParse(p[3], out sec); tRows.Add(new StatTimeRow { Sys = p[1], Stem = p[2], Seconds = sec, FullPath = p[4] }); }
+                }
+                else if (ln.StartsWith("SLOT|"))
+                {
+                    string[] p = ln.Split('|');
+                    if (p.Length >= 6)
+                    {
+                        int sl = 1; int.TryParse(p[3], out sl);
+                        uint by = 0; uint.TryParse(p[4], out by);
+                        sRows.Add(new StatSlotRow { Sys = p[1], Stem = p[2], Slot = sl, Bytes = by, HasThumb = (p[5] == "1") });
+                    }
+                }
+            }
+        }
+
+        private static void ScanLocalSlotsDir(string statesDir, List<StatSlotRow> sRows)
+        {
+            if (!Directory.Exists(statesDir)) return;
+            foreach (string sysDir in Directory.GetDirectories(statesDir))
+            {
+                string sys = Path.GetFileName(sysDir);
+                foreach (string gmDir in Directory.GetDirectories(sysDir))
+                {
+                    string stem = Path.GetFileName(gmDir);
+                    foreach (string slDir in Directory.GetDirectories(gmDir))
+                    {
+                        string slName = Path.GetFileName(slDir);
+                        if (!slName.StartsWith("slot", StringComparison.OrdinalIgnoreCase)) continue;
+                        int sl; if (!int.TryParse(slName.Substring(4), out sl) || sl < 1 || sl > 3) continue;
+                        uint bytes = 0; bool ht = false;
+                        foreach (string f in Directory.GetFiles(slDir))
+                        {
+                            string fn = Path.GetFileName(f);
+                            if (fn.Equals("thumb.png", StringComparison.OrdinalIgnoreCase)) { ht = true; continue; }
+                            if (fn.Equals("IMPORTED", StringComparison.OrdinalIgnoreCase)) continue;
+                            bytes += (uint)new FileInfo(f).Length;
+                        }
+                        if (bytes == 0 && !ht) continue;
+                        var ex = sRows.Find(r => r.Sys.Equals(sys, StringComparison.OrdinalIgnoreCase) && r.Stem.Equals(stem, StringComparison.OrdinalIgnoreCase) && r.Slot == sl);
+                        if (ex != null) { ex.Bytes = bytes; ex.HasThumb = ht; ex.LocalDir = slDir; }
+                        else sRows.Add(new StatSlotRow { Sys = sys, Stem = stem, Slot = sl, Bytes = bytes, HasThumb = ht, LocalDir = slDir });
+                    }
+                }
+            }
+        }
+
+        private void RenderSavesLists()
+        {
+            _savesTimeList.Items.Clear();
+            uint totalSec = 0;
+            string lastName = "-";
+            foreach (var r in _statRows)
+            {
+                totalSec += r.Seconds;
+                bool isLast = !string.IsNullOrEmpty(_statLastGamePath) && r.FullPath.Equals(_statLastGamePath, StringComparison.OrdinalIgnoreCase);
+                if (isLast) lastName = r.Stem;
+                var lvi = new ListViewItem(r.Sys.ToUpperInvariant());
+                lvi.SubItems.Add(r.Stem);
+                lvi.SubItems.Add(FormatPlaytime(r.Seconds));
+                lvi.SubItems.Add(isLast ? "YES" : "");
+                _savesTimeList.Items.Add(lvi);
+            }
+            _savesSlotList.Items.Clear();
+            foreach (var s in _slotRows)
+            {
+                var lvi = new ListViewItem(s.Sys.ToUpperInvariant());
+                lvi.SubItems.Add(s.Stem);
+                lvi.SubItems.Add("S" + s.Slot);
+                lvi.SubItems.Add((s.Bytes / 1024 + 1) + "K");
+                lvi.SubItems.Add(s.HasThumb ? "YES" : "-");
+                _savesSlotList.Items.Add(lvi);
+            }
+            if (lastName.Length > 26) lastName = lastName.Substring(0, 25) + "...";
+            _savesSummaryLbl.Text = "Last: " + lastName + "   |   Total: " + FormatPlaytime(totalSec) + "   |   Slots: " + _slotRows.Count;
+        }
+
+        private void ShowSelectedSlotThumb()
+        {
+            if (_savesThumbPic.Image != null) { _savesThumbPic.Image.Dispose(); _savesThumbPic.Image = null; }
+            if (_savesSlotList.SelectedIndices.Count == 0) return;
+            var s = _slotRows[_savesSlotList.SelectedIndices[0]];
+            string tp = string.IsNullOrEmpty(s.LocalDir) ? "" : Path.Combine(s.LocalDir, "thumb.png");
+            if (!string.IsNullOrEmpty(tp) && File.Exists(tp))
+            {
+                try { using (Image img = Image.FromFile(tp)) _savesThumbPic.Image = new Bitmap(img); } catch { }
+            }
+            _savesStatusLbl.Text = "System: " + s.Sys.ToUpperInvariant() + "\r\nGame: " + s.Stem + "\r\nSlot: " + s.Slot + "  (" + (s.Bytes / 1024 + 1) + " KB)\r\nScreenshot: " + (s.HasThumb ? "Available" : "None yet");
+        }
+
+        private string BuildStatsTxtForPush()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("# Project Arcadia Stats & Save Slots (updated by Manager)");
+            sb.AppendLine("UPDATED_BY|MANAGER");
+            sb.AppendLine("ACTIVE_SLOT|" + _statActiveSlot);
+            if (!string.IsNullOrEmpty(_statLastGamePath)) sb.AppendLine("LAST_GAME|" + _statLastGamePath);
+            foreach (var r in _statRows) sb.AppendLine("TIME|" + r.Sys + "|" + r.Stem + "|" + r.Seconds + "|" + r.FullPath);
+            foreach (var s in _slotRows) sb.AppendLine("SLOT|" + s.Sys + "|" + s.Stem + "|" + s.Slot + "|" + s.Bytes + "|" + (s.HasThumb ? "1" : "0"));
+            return sb.ToString();
+        }
+
+        private void PushStatsToDeviceAsync()
+        {
+            if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
+            {
+                MessageBox.Show("Connect your SD card (Open Card) or console via USB-C OTG first.", "No Device", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string payload = BuildStatsTxtForPush();
+            _savesPushBtn.Enabled = false;
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(_detectedSdRoot))
+                    {
+                        File.WriteAllText(Path.Combine(_detectedSdRoot, "arcadia_stats.txt"), payload, System.Text.Encoding.UTF8);
+                    }
+                    else
+                    {
+                        string tmp = Path.Combine(Path.GetTempPath(), "arcadia_stats.txt");
+                        File.WriteAllText(tmp, payload, System.Text.Encoding.UTF8);
+                        CopyFileToMtpStorage(tmp, "Games", "");
+                    }
+                    BeginInvoke(new Action(() =>
+                    {
+                        _savesPushBtn.Enabled = true;
+                        _savesStatusLbl.Text = "Synced arcadia_stats.txt to device!\r\nRestart UI or reboot console to apply playtime & Last Game updates.";
+                        Log("[Saves] Synced arcadia_stats.txt to " + (!string.IsNullOrEmpty(_detectedSdRoot) ? "SD card" : "USB MTP"));
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke(new Action(() => { _savesPushBtn.Enabled = true; _savesStatusLbl.Text = "Sync error: " + ex.Message; }));
+                }
+            });
+        }
+
+        private void SetSelectedAsLastGame()
+        {
+            if (_savesTimeList.SelectedIndices.Count == 0) return;
+            var r = _statRows[_savesTimeList.SelectedIndices[0]];
+            _statLastGamePath = r.FullPath;
+            RenderSavesLists();
+            _savesStatusLbl.Text = "Quick Resume (Y) set to:\r\n" + r.Stem + "\r\n\r\nClick [SYNC TO DEVICE] to apply.";
+        }
+
+        private void EditSelectedPlaytime()
+        {
+            if (_savesTimeList.SelectedIndices.Count == 0) return;
+            var r = _statRows[_savesTimeList.SelectedIndices[0]];
+            using (Form dlg = new Form { Text = "Edit Playtime (Minutes)", Size = new Size(310, 145), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
+            {
+                NumericUpDown num = new NumericUpDown { Location = new Point(16, 20), Size = new Size(260, 26), Maximum = 60000, Value = Math.Min(60000, r.Seconds / 60) };
+                Button ok = new Button { Text = "Save", DialogResult = DialogResult.OK, Location = new Point(116, 62), Size = new Size(76, 30) };
+                Button cn = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(200, 62), Size = new Size(76, 30) };
+                dlg.Controls.AddRange(new Control[] { num, ok, cn });
+                dlg.AcceptButton = ok; dlg.CancelButton = cn;
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    r.Seconds = (uint)num.Value * 60u;
+                    RenderSavesLists();
+                    _savesStatusLbl.Text = "Updated playtime locally.\r\nClick [SYNC TO DEVICE] to push.";
+                }
+            }
+        }
+
+        private void ResetSelectedPlaytime()
+        {
+            if (_savesTimeList.SelectedIndices.Count == 0) return;
+            _statRows[_savesTimeList.SelectedIndices[0]].Seconds = 0;
+            RenderSavesLists();
+            _savesStatusLbl.Text = "Playtime reset locally.\r\nClick [SYNC TO DEVICE] to push.";
+        }
+
+        private void ImportSaveToSlot()
+        {
+            if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
+            {
+                MessageBox.Show("Connect your SD card or USB-C OTG device first.", "No Device", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string sys = "", stem = ""; int slot = 1;
+            if (_savesSlotList.SelectedIndices.Count > 0)
+            {
+                var sr = _slotRows[_savesSlotList.SelectedIndices[0]]; sys = sr.Sys; stem = sr.Stem; slot = sr.Slot;
+            }
+            else if (_savesTimeList.SelectedIndices.Count > 0)
+            {
+                var tr = _statRows[_savesTimeList.SelectedIndices[0]]; sys = tr.Sys; stem = tr.Stem; slot = 1;
+            }
+            else { MessageBox.Show("Select a game or save slot first.", "Select Target", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+
+            using (OpenFileDialog ofd = new OpenFileDialog { Filter = "Save / State Files|*.sav;*.srm;*.state;*.state*;*.png|All Files|*.*" })
+            {
+                if (ofd.ShowDialog() != DialogResult.OK) return;
+                string rel = "states\\" + sys + "\\" + stem + "\\slot" + slot;
+                try
+                {
+                    if (!string.IsNullOrEmpty(_detectedSdRoot))
+                    {
+                        string dst = Path.Combine(_detectedSdRoot, rel);
+                        Directory.CreateDirectory(dst);
+                        File.Copy(ofd.FileName, Path.Combine(dst, Path.GetFileName(ofd.FileName)), true);
+                        File.WriteAllText(Path.Combine(dst, "IMPORTED"), "1");
+                    }
+                    else
+                    {
+                        CopyFileToMtpStorage(ofd.FileName, "Games", rel);
+                        string imp = Path.Combine(Path.GetTempPath(), "IMPORTED");
+                        File.WriteAllText(imp, "1");
+                        CopyFileToMtpStorage(imp, "Games", rel);
+                    }
+                    Log("[Saves] Imported " + Path.GetFileName(ofd.FileName) + " -> " + rel);
+                    RefreshSavesAsync();
+                }
+                catch (Exception ex) { _savesStatusLbl.Text = "Import failed: " + ex.Message; }
+            }
+        }
+
+        private void ExportSelectedSlot()
+        {
+            if (_savesSlotList.SelectedIndices.Count == 0) return;
+            var s = _slotRows[_savesSlotList.SelectedIndices[0]];
+            if (string.IsNullOrEmpty(s.LocalDir) || !Directory.Exists(s.LocalDir))
+            {
+                MessageBox.Show("Full save export is available directly via SD card (Open Card).", "SD Card Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+            {
+                if (fbd.ShowDialog() != DialogResult.OK) return;
+                string dst = Path.Combine(fbd.SelectedPath, s.Sys + "_" + s.Stem + "_slot" + s.Slot);
+                Directory.CreateDirectory(dst);
+                foreach (string f in Directory.GetFiles(s.LocalDir)) File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
+                _savesStatusLbl.Text = "Exported to:\r\n" + dst;
+                Log("[Saves] Exported " + dst);
+            }
+        }
+
+        private void ClearSelectedSlot()
+        {
+            if (_savesSlotList.SelectedIndices.Count == 0) return;
+            var s = _slotRows[_savesSlotList.SelectedIndices[0]];
+            if (!string.IsNullOrEmpty(_detectedSdRoot) && Directory.Exists(s.LocalDir))
+            {
+                try { Directory.Delete(s.LocalDir, true); Log("[Saves] Cleared slot " + s.Stem + " S" + s.Slot); RefreshSavesAsync(); }
+                catch (Exception ex) { _savesStatusLbl.Text = "Delete failed: " + ex.Message; }
+            }
+            else
+            {
+                MessageBox.Show("To remove save files inside a slot safely, mount the SD card with [Open Card] on ACTIONS.", "SD Card Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        private void BackupSavesToPc()
+        {
+            if (string.IsNullOrEmpty(_detectedSdRoot))
+            {
+                MessageBox.Show("Mount your SD card with [Open Card] on ACTIONS to back up all save slots + arcadia_stats.txt.", "SD Card Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+            {
+                if (fbd.ShowDialog() != DialogResult.OK) return;
+                string dst = Path.Combine(fbd.SelectedPath, "Arcadia_Saves_" + DateTime.Now.ToString("yyyyMMdd_HHmm"));
+                Directory.CreateDirectory(dst);
+                string sp = Path.Combine(_detectedSdRoot, "arcadia_stats.txt");
+                if (File.Exists(sp)) File.Copy(sp, Path.Combine(dst, "arcadia_stats.txt"), true);
+                string statesSrc = Path.Combine(_detectedSdRoot, "states");
+                int cnt = 0;
+                if (Directory.Exists(statesSrc))
+                {
+                    foreach (string f in Directory.GetFiles(statesSrc, "*", SearchOption.AllDirectories))
+                    {
+                        string rel = f.Substring(statesSrc.Length + 1);
+                        string target = Path.Combine(dst, "states", rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        File.Copy(f, target, true);
+                        cnt++;
+                    }
+                }
+                _savesStatusLbl.Text = "Backed up " + cnt + " save file(s) to:\r\n" + dst;
+                Log("[Saves] Backed up " + cnt + " files -> " + dst);
+            }
+        }
+
         private Panel BuildWebPage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -1691,16 +2228,17 @@ namespace ProjectArcadiaManager
             _activeTab = idx;
             _pageActions.Visible = (idx == 0);
             _pageStore.Visible = (idx == 1);
-            _pageTools.Visible = (idx == 2);
-            _pageWeb.Visible = (idx == 3);
-            _pageGuide.Visible = (idx == 4);
-            _pageAbout.Visible = (idx == 5);
+            _pageSaves.Visible = (idx == 2);
+            _pageTools.Visible = (idx == 3);
+            _pageWeb.Visible = (idx == 4);
+            _pageGuide.Visible = (idx == 5);
+            _pageAbout.Visible = (idx == 6);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Sky, _th.Coral, _th.Mint, _th.Violet };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Violet, _th.Yellow };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -1726,8 +2264,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -1779,6 +2317,24 @@ namespace ProjectArcadiaManager
                     lb.ForeColor = _th.Text;
                 _vidSendChk.ForeColor = _th.Text;
                 _wpPic.BackColor = _th.LogBg;
+            }
+            if (_savesRefreshBtn != null)
+            {
+                _savesRefreshBtn.FillColor = _th.NeutralBtn; _savesRefreshBtn.InkColor = _th.Text;
+                _savesPushBtn.FillColor = _th.Mint; _savesPushBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _savesBackupBtn.FillColor = _th.Yellow; _savesBackupBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _savesSetLastBtn.FillColor = _th.Sky; _savesSetLastBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _savesEditBtn.FillColor = _th.NeutralBtn; _savesEditBtn.InkColor = _th.Text;
+                _savesResetBtn.FillColor = _th.Coral; _savesResetBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _savesImportBtn.FillColor = _th.Lime; _savesImportBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _savesExportBtn.FillColor = _th.NeutralBtn; _savesExportBtn.InkColor = _th.Text;
+                _savesDelSlotBtn.FillColor = _th.Coral; _savesDelSlotBtn.InkColor = Color.FromArgb(17, 17, 17);
+                foreach (NeoButton sb in new[] { _savesRefreshBtn, _savesPushBtn, _savesBackupBtn, _savesSetLastBtn, _savesEditBtn, _savesResetBtn, _savesImportBtn, _savesExportBtn, _savesDelSlotBtn })
+                { sb.BorderColor = _th.Border; sb.ShadowColor = _th.Shadow; sb.Invalidate(); }
+                _savesTimeList.BackColor = _th.LogBg; _savesTimeList.ForeColor = _th.Text;
+                _savesSlotList.BackColor = _th.LogBg; _savesSlotList.ForeColor = _th.Text;
+                _savesThumbPic.BackColor = _th.LogBg;
+                _savesSummaryLbl.ForeColor = _th.Text; _savesTargetLbl.ForeColor = _th.Muted; _savesStatusLbl.ForeColor = _th.Text;
             }
             if (_webFetchBtn != null)
             {
