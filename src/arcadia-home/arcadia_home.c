@@ -128,6 +128,23 @@ static const Theme THEME_DARK = {
     .chip_bg       = {66,  66,  66},
 };
 
+static const Theme THEME_GLOW = {
+    .bg            = {20,  21,  28},  /* Deep OLED charcoal-indigo so glows pop */
+    .card          = {32,  34,  44},
+    .card_ghost    = {34,  36,  48},
+    .circle        = {72,  76,  88},
+    .circle_shadow = {10,  11,  16},
+    .text          = {255, 255, 255},
+    .muted         = {182, 188, 204},
+    .accent        = {110, 224, 255},
+    .accent_hi     = {235, 248, 255},
+    .divider       = {62,  66,  80},
+    .modal_bg      = {28,  30,  40},
+    .sidebar_bg    = {24,  26,  34},
+    .row_sel       = {42,  54,  78},
+    .chip_bg       = {48,  52,  66},
+};
+
 typedef struct {
     const char *id;
     const char *label;
@@ -319,6 +336,8 @@ typedef struct {
     uint32_t playtime_sec;
     uint8_t *cover; /* TILE_SZ*TILE_SZ*3 RGB */
     int cover_tried;
+    Color glow[4]; /* TL, TR, BL, BR sampled ambilight colors */
+    int glow_ready;
 } GameEntry;
 
 static char g_last_game_path[256] = "";
@@ -444,7 +463,14 @@ enum { SET_THEME = 0, SET_DISPLAY, SET_TIME, SET_USB, SET_STORAGE, SET_ABOUT, SE
 static int g_set_cat = 0;
 static int g_set_row = 0;
 static int g_set_in_pane = 0;
-static int g_dark = 0;
+static int g_dark = 0; /* 0=Basic White, 1=Basic Black, 2=OLED Glow */
+static int g_theme_glow = 0; /* 1=ambient cover & dock icon glows */
+
+static const Theme *active_theme(void) {
+    if (g_dark == 2) return &THEME_GLOW;
+    if (g_dark == 1) return &THEME_DARK;
+    return &THEME_LIGHT;
+}
 static int g_brightness = 80;
 static int g_volume = 70;
 static int g_speaker_on = 1;
@@ -1157,6 +1183,7 @@ static void load_config(void) {
     char line[128];
     while (fgets(line, sizeof line, f)) {
         if (!strncmp(line, "dark=", 5)) g_dark = atoi(line + 5);
+        else if (!strncmp(line, "glow=", 5)) g_theme_glow = atoi(line + 5) ? 1 : 0;
         else if (!strncmp(line, "brightness=", 11)) g_brightness = atoi(line + 11);
         else if (!strncmp(line, "volume=", 7)) g_volume = atoi(line + 7);
         else if (!strncmp(line, "speaker=", 8)) g_speaker_on = atoi(line + 8);
@@ -1180,8 +1207,8 @@ static void save_config(void) {
     mkdir("/data/arcadia", 0755);
     FILE *f = fopen(CONFIG_PATH, "w");
     if (!f) return;
-    fprintf(f, "dark=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_col=%d\nwallpaper=%s\n",
-            g_dark, g_brightness, g_volume, g_speaker_on, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_color_idx, g_wallpaper_path);
+    fprintf(f, "dark=%d\nglow=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_col=%d\nwallpaper=%s\n",
+            g_dark, g_theme_glow, g_brightness, g_volume, g_speaker_on, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_color_idx, g_wallpaper_path);
     fclose(f);
 }
 
@@ -1768,12 +1795,137 @@ static uint8_t *load_cover_scaled(const char *path, int dst_w, int dst_h) {
     return dst;
 }
 
+static Color boost_glow_col(int r, int g, int b) {
+    int avg = (r + g + b) / 3;
+    /* Boost saturation slightly so glows stay vivid on dark/OLED backgrounds */
+    r = avg + ((r - avg) * 18) / 10;
+    g = avg + ((g - avg) * 18) / 10;
+    b = avg + ((b - avg) * 18) / 10;
+    if (r < 0) r = 0; if (r > 255) r = 255;
+    if (g < 0) g = 0; if (g > 255) g = 255;
+    if (b < 0) b = 0; if (b > 255) b = 255;
+    int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if (mx < 90) {
+        int lift = 90 - mx;
+        r += lift; g += lift; b += lift;
+        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    }
+    return (Color){ (uint8_t)r, (uint8_t)g, (uint8_t)b };
+}
+
+static void compute_cover_glow(GameEntry *g) {
+    g->glow_ready = 1;
+    if (!g->cover) {
+        Color bc = CONSOLES[g->console_idx].badge;
+        for (int q = 0; q < 4; q++) g->glow[q] = bc;
+        return;
+    }
+    /* Sample 4 quadrants (TL, TR, BL, BR), favoring vivid non-white/non-black pixels */
+    int half = TILE_SZ / 2;
+    for (int q = 0; q < 4; q++) {
+        int x0 = (q & 1) ? half : 0;
+        int y0 = (q & 2) ? half : 0;
+        int sr = 0, sg = 0, sb = 0, wsum = 0;
+        int ar = 0, ag = 0, ab = 0, acnt = 0;
+        for (int y = y0 + 4; y < y0 + half - 2; y += 6) {
+            for (int x = x0 + 4; x < x0 + half - 2; x += 6) {
+                const uint8_t *px = g->cover + (y * TILE_SZ + x) * 3;
+                int r = px[0], gg = px[1], b = px[2];
+                ar += r; ag += gg; ab += b; acnt++;
+                int mx = r > gg ? (r > b ? r : b) : (gg > b ? gg : b);
+                int mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+                int sat = mx - mn;
+                if (sat > 28 && mx > 45 && mn < 225) {
+                    int w = 1 + sat / 32;
+                    sr += r * w; sg += gg * w; sb += b * w; wsum += w;
+                }
+            }
+        }
+        if (wsum > 0) g->glow[q] = boost_glow_col(sr / wsum, sg / wsum, sb / wsum);
+        else if (acnt > 0) g->glow[q] = boost_glow_col(ar / acnt, ag / acnt, ab / acnt);
+        else g->glow[q] = CONSOLES[g->console_idx].badge;
+    }
+}
+
+static void draw_tile_ambilight(int x, int y, int sz, const Color glow[4], int focused) {
+    /* Smooth bilinear 4-corner ambilight bloom with quadratic radial falloff (zero banding, zero notches!) */
+    int pad = focused ? 22 : 17;
+    int peak = g_dark ? (focused ? 138 : 106) : (focused ? 92 : 68);
+    int x0 = x - pad, y0 = y - pad, x1 = x + sz + pad, y1 = y + sz + pad;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+    if (x1 > SCR_W) x1 = SCR_W; if (y1 > SCR_H) y1 = SCR_H;
+    float inv_pad = 1.0f / (float)pad;
+    float inv_sz = 1.0f / (float)sz;
+    for (int py = y0; py < y1; py++) {
+        int dy = 0;
+        if (py < y) dy = y - py;
+        else if (py >= y + sz) dy = py - (y + sz - 1);
+        float v = (float)(py - y) * inv_sz;
+        if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
+        float top_r = glow[0].r + (glow[1].r - glow[0].r);
+        (void)top_r;
+        for (int px = x0; px < x1; px++) {
+            int dx = 0;
+            if (px < x) dx = x - px;
+            else if (px >= x + sz) dx = px - (x + sz - 1);
+            if (dx == 0 && dy == 0) continue; /* inside solid cover tile */
+            float d2 = (float)(dx * dx + dy * dy);
+            if (d2 >= (float)(pad * pad)) continue;
+            float t = 1.0f - sqrtf(d2) * inv_pad;
+            uint8_t a = (uint8_t)(peak * t * t);
+            if (a < 2) continue;
+            float u = (float)(px - x) * inv_sz;
+            if (u < 0.0f) u = 0.0f; else if (u > 1.0f) u = 1.0f;
+            float r0 = glow[0].r * (1.0f - u) + glow[1].r * u;
+            float g0 = glow[0].g * (1.0f - u) + glow[1].g * u;
+            float b0 = glow[0].b * (1.0f - u) + glow[1].b * u;
+            float r1 = glow[2].r * (1.0f - u) + glow[3].r * u;
+            float g1 = glow[2].g * (1.0f - u) + glow[3].g * u;
+            float b1 = glow[2].b * (1.0f - u) + glow[3].b * u;
+            Color c = {
+                (uint8_t)(r0 * (1.0f - v) + r1 * v),
+                (uint8_t)(g0 * (1.0f - v) + g1 * v),
+                (uint8_t)(b0 * (1.0f - v) + b1 * v),
+            };
+            put_px(px, py, c, a);
+        }
+    }
+}
+
+static void draw_dock_glow_halo(int cx, int cy, int r, Color gc, int focused) {
+    /* Silky-smooth radial LED halo around circular dock icon (zero stepped rings!) */
+    int pad = focused ? 22 : 18;
+    int maxr = r + pad;
+    int peak = g_dark ? (focused ? 132 : 108) : (focused ? 88 : 66);
+    int x0 = cx - maxr, y0 = cy - maxr, x1 = cx + maxr, y1 = cy + maxr;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+    if (x1 > SCR_W) x1 = SCR_W; if (y1 > SCR_H) y1 = SCR_H;
+    float r2_in = (float)((r - 2) * (r - 2));
+    float r2_out = (float)(maxr * maxr);
+    float inv_pad = 1.0f / (float)pad;
+    for (int py = y0; py < y1; py++) {
+        int dy = py - cy;
+        for (int px = x0; px < x1; px++) {
+            int dx = px - cx;
+            float d2 = (float)(dx * dx + dy * dy);
+            if (d2 <= r2_in || d2 >= r2_out) continue;
+            float dist = sqrtf(d2) - (float)(r - 1);
+            if (dist < 0.0f) dist = 0.0f;
+            float t = 1.0f - dist * inv_pad;
+            if (t <= 0.0f) continue;
+            uint8_t a = (uint8_t)(peak * t * t);
+            if (a >= 2) put_px(px, py, gc, a);
+        }
+    }
+}
+
 static void ensure_cover(GameEntry *g) {
     if (g->cover_tried) return;
     g->cover_tried = 1;
     char path[320];
     snprintf(path, sizeof path, "/sdcard/nzeus/games/covers/%s/%s.png", CONSOLES[g->console_idx].id, g->stem);
     g->cover = load_cover_scaled(path, TILE_SZ, TILE_SZ);
+    compute_cover_glow(g);
 }
 
 static void add_demo_games(const char *cover_base) {
@@ -1798,6 +1950,7 @@ static void add_demo_games(const char *cover_base) {
             snprintf(cp, sizeof cp, "%s/%s/%s.png", cover_base, CONSOLES[demos[i].c].id, demos[i].stem);
             g_games[i].cover = load_cover_scaled(cp, TILE_SZ, TILE_SZ);
             g_games[i].cover_tried = 1;
+            compute_cover_glow(&g_games[i]);
         }
     }
     rebuild_active_consoles();
@@ -2464,6 +2617,12 @@ static void render_home(const Theme *th) {
             int focused = (g_zone == 0 && i == g_sel_game && g_screen == SCR_HOME);
             int y = focused ? TILE_Y - 5 : TILE_Y;
 
+            /* Multi-color cover ambilight glow (enabled on OLED Glow or Ambient Glow toggle) */
+            if (g_theme_glow || g_dark == 2) {
+                if (!g->glow_ready) compute_cover_glow(g);
+                draw_tile_ambilight(x, y, TILE_SZ, g->glow, focused);
+            }
+
             /* Subtle Switch card drop shadow */
             fill_rrect(x + 1, y + 3, TILE_SZ, TILE_SZ, 4, th->circle_shadow, focused ? 190 : 120);
 
@@ -2486,10 +2645,15 @@ static void render_home(const Theme *th) {
             }
 
             if (focused) {
-                /* Authentic Switch focus border: 3px inner bg gap + 4px pulsing cyan ring */
-                stroke_rrect(x - 3, y - 3, TILE_SZ + 6, TILE_SZ + 6, 4, 3, th->bg, 255);
-                stroke_rrect(x - 7, y - 7, TILE_SZ + 14, TILE_SZ + 14, 6, 4, pulse, 255);
-                draw_text_clipped(x - 2 < 24 ? 24 : x - 2, y - 34, g->title, 2, th->accent, 255, 360);
+                if (g_dark == 2) {
+                    /* Crisp white Switch-style ring on OLED Glow so ambilight shines through */
+                    stroke_rrect(x - 3, y - 3, TILE_SZ + 6, TILE_SZ + 6, 5, 3, (Color){245, 248, 255}, 255);
+                } else {
+                    /* Authentic Switch focus border: 3px inner bg gap + 4px pulsing cyan ring */
+                    stroke_rrect(x - 3, y - 3, TILE_SZ + 6, TILE_SZ + 6, 4, 3, th->bg, 255);
+                    stroke_rrect(x - 7, y - 7, TILE_SZ + 14, TILE_SZ + 14, 6, 4, pulse, 255);
+                }
+                draw_text_clipped(x - 2 < 24 ? 24 : x - 2, y - 34, g->title, 2, g_dark == 2 ? (Color){245, 248, 255} : th->accent, 255, 360);
                 if (g->playtime_sec > 0 || (g_last_game_path[0] && !strcmp(g->path, g_last_game_path))) {
                     char pt[48];
                     if (g->playtime_sec > 0) format_playtime(g->playtime_sec, pt, sizeof pt);
@@ -2515,17 +2679,36 @@ static void render_home(const Theme *th) {
 
     /* Bottom circular Switch dock */
     static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Browser", "Controller", "Theme", "Settings", "Power" };
+    static const Color dock_glows[DOCK_COUNT] = {
+        { 245, 176, 42  }, /* Files - amber */
+        { 62,  162, 245 }, /* Album - blue */
+        { 242, 92,  54  }, /* Media - coral */
+        { 32,  206, 196 }, /* Browser - teal */
+        { 82,  132, 252 }, /* Controller - cobalt */
+        { 248, 212, 48  }, /* Theme - gold */
+        { 152, 92,  246 }, /* Settings - violet */
+        { 74,  192, 244 }, /* Power - ice cyan */
+    };
     int total_dw = DOCK_COUNT * (DOCK_R * 2) + (DOCK_COUNT - 1) * DOCK_GAP;
     int dx0 = (SCR_W - total_dw) / 2 + DOCK_R;
     for (int i = 0; i < DOCK_COUNT; i++) {
         int cx = dx0 + i * (DOCK_R * 2 + DOCK_GAP);
+        int is_foc = (g_zone == 1 && i == g_sel_dock && g_screen == SCR_HOME);
+        if (g_theme_glow || g_dark == 2) {
+            draw_dock_glow_halo(cx, DOCK_CY, DOCK_R, dock_glows[i], is_foc);
+        }
         fill_circle(cx, DOCK_CY + 2, DOCK_R, th->circle_shadow, 170);
         fill_circle(cx, DOCK_CY, DOCK_R, th->circle, 255);
         draw_dock_icon(i, cx, DOCK_CY, th->text, th->circle);
-        if (g_zone == 1 && i == g_sel_dock && g_screen == SCR_HOME) {
-            stroke_circle(cx, DOCK_CY, DOCK_R + 4, 3.0f, th->bg, 255);
-            stroke_circle(cx, DOCK_CY, DOCK_R + 6, 3.2f, pulse, 255);
-            draw_text_centered_sz(cx, DOCK_CY + DOCK_R + 11, dock_labels[i], 0, pulse, 255, 96);
+        if (is_foc) {
+            if (g_dark == 2) {
+                stroke_circle(cx, DOCK_CY, DOCK_R + 2, 3.0f, (Color){245, 248, 255}, 255);
+                draw_text_centered_sz(cx, DOCK_CY + DOCK_R + 11, dock_labels[i], 0, (Color){245, 248, 255}, 255, 96);
+            } else {
+                stroke_circle(cx, DOCK_CY, DOCK_R + 4, 3.0f, th->bg, 255);
+                stroke_circle(cx, DOCK_CY, DOCK_R + 6, 3.2f, pulse, 255);
+                draw_text_centered_sz(cx, DOCK_CY + DOCK_R + 11, dock_labels[i], 0, pulse, 255, 96);
+            }
         }
     }
 
@@ -2636,7 +2819,7 @@ static void render_slots_modal(const Theme *th) {
 /* ---------- Full-Screen Split-Pane Switch System Settings ---------- */
 static int settings_row_count(int cat) {
     switch (cat) {
-        case SET_THEME:   return 2; /* Light, Dark */
+        case SET_THEME:   return 4; /* Basic White, Basic Black, OLED Glow, Ambient Glow toggle */
         case SET_DISPLAY: return 6; /* Brightness, Volume, Speaker, Screen Off, Sleep Auto-Off, Wallpaper */
         case SET_TIME:    return 7; /* Day, Month, Year, Hour, Min, TZ, Show Clock */
         case SET_USB:     return 2; /* MTP toggle, USB Host/PC switch */
@@ -2681,25 +2864,38 @@ static void render_settings(const Theme *th) {
     fill_rect(px, 102, pw, 1, th->divider, 255);
 
     if (g_set_cat == SET_THEME) {
-        /* Authentic Nintendo Switch two-card visual theme selector! */
-        const char *t_names[2] = { "Basic White", "Basic Black" };
-        for (int i = 0; i < 2; i++) {
-            int ry = 122 + i * 78;
+        const char *t_names[3] = { "Basic White", "Basic Black", "OLED Glow" };
+        for (int i = 0; i < 3; i++) {
+            int ry = 114 + i * 68;
             int sel = (g_set_in_pane && g_set_row == i);
             int active = (g_dark == i);
-            fill_rrect(px, ry, pw, 64, 6, th->circle, 255);
-            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 68, 7, 3, pulse, 255);
+            fill_rrect(px, ry, pw, 58, 6, th->circle, 255);
+            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 62, 7, 3, pulse, 255);
             /* Color swatch preview */
-            fill_rrect(px + 14, ry + 12, 48, 40, 4, i == 0 ? (Color){235,235,235} : (Color){45,45,45}, 255);
-            stroke_rrect(px + 14, ry + 12, 48, 40, 4, 1, th->divider, 255);
-            draw_text_sz(px + 78, ry + 22, t_names[i], 1, th->text, 255);
+            if (i == 2) {
+                fill_rrect(px + 12, ry + 10, 48, 38, 4, (Color){20, 21, 28}, 255);
+                fill_circle(px + 26, ry + 29, 10, (Color){242, 92, 54}, 140);
+                fill_circle(px + 42, ry + 29, 10, (Color){62, 162, 245}, 140);
+                fill_circle(px + 34, ry + 24, 9,  (Color){248, 212, 48}, 120);
+            } else {
+                fill_rrect(px + 12, ry + 10, 48, 38, 4, i == 0 ? (Color){235,235,235} : (Color){45,45,45}, 255);
+            }
+            stroke_rrect(px + 12, ry + 10, 48, 38, 4, 1, th->divider, 255);
+            draw_text_sz(px + 76, ry + 19, t_names[i], 1, th->text, 255);
             if (active) {
-                fill_circle(px + pw - 26, ry + 32, 10, th->accent, 255);
-                draw_line_aa((float)(px + pw - 30), (float)(ry + 32), (float)(px + pw - 27), (float)(ry + 36), 1.2f, (Color){255,255,255}, 255);
-                draw_line_aa((float)(px + pw - 27), (float)(ry + 36), (float)(px + pw - 21), (float)(ry + 28), 1.2f, (Color){255,255,255}, 255);
+                fill_circle(px + pw - 26, ry + 29, 10, th->accent, 255);
+                draw_line_aa((float)(px + pw - 30), (float)(ry + 29), (float)(px + pw - 27), (float)(ry + 33), 1.2f, (Color){255,255,255}, 255);
+                draw_line_aa((float)(px + pw - 27), (float)(ry + 33), (float)(px + pw - 21), (float)(ry + 25), 1.2f, (Color){255,255,255}, 255);
             }
         }
-        draw_text_sz(px, 294, "Matches Nintendo Switch Basic themes.", 0, th->muted, 255);
+        int ry = 324;
+        int sel = (g_set_in_pane && g_set_row == 3);
+        fill_rrect(px, ry, pw, 50, 6, th->circle, 255);
+        if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 54, 7, 3, pulse, 255);
+        draw_text_sz(px + 16, ry + 16, "Cover & Dock Ambient Glow", 1, th->text, 255);
+        const char *gst = (g_theme_glow || g_dark == 2) ? "ON" : "OFF";
+        draw_text_sz(px + pw - 18 - text_width_sz(gst, 1), ry + 16, gst, 1, (g_theme_glow || g_dark == 2) ? th->accent : th->muted, 255);
+        draw_text_sz(px, 388, "OLED Glow adds dynamic cover and dock ambient halos.", 0, th->muted, 255);
     } else if (g_set_cat == SET_DISPLAY) {
         char buf[64];
         for (int i = 0; i < 6; i++) {
@@ -3924,7 +4120,7 @@ static void fade_to_black(int steps) {
 }
 
 static void show_notice_fb(const char *title, const char *detail, int ms) {
-    const Theme *t = g_dark ? &THEME_DARK : &THEME_LIGHT;
+    const Theme *t = active_theme();
     fill_screen(t->bg);
     fill_rrect(70, 170, 500, 140, 14, t->modal_bg, 255);
     stroke_rrect(70, 170, 500, 140, 14, 2, t->accent, 255);
@@ -4028,7 +4224,7 @@ static void launch_game_path(const char *path, int cidx) {
 
     pid_t pid = fork();
     if (pid == 0) {
-        const Theme *t = g_dark ? &THEME_DARK : &THEME_LIGHT;
+        const Theme *t = active_theme();
         char nz_ui[160];
         snprintf(nz_ui, sizeof nz_ui, "%02x%02x%02x %02x%02x%02x %02x%02x%02x %02x%02x%02x %02x%02x%02x ffffff %02x%02x%02x %02x%02x%02x 8",
                  t->bg.r, t->bg.g, t->bg.b,
@@ -4355,8 +4551,13 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         else if (g_sel_dock == 1) { if (!g_album_loaded) load_album(); set_screen(SCR_ALBUM); }
                         else if (g_sel_dock == 2) { load_media_tab(0); set_screen(SCR_MEDIA); }
                         else if (g_sel_dock == 3) { web_scan_pages(); g_web_mode = 0; g_web_hist_idx = 0; set_screen(SCR_BROWSER); }
-                        else if (g_sel_dock == 4) { pad_enter(g_dark ? &THEME_DARK : &THEME_LIGHT); }
-                        else if (g_sel_dock == 5) { g_dark = !g_dark; save_config(); show_toast(g_dark ? "Basic Black Theme" : "Basic White Theme"); }
+                        else if (g_sel_dock == 4) { pad_enter(active_theme()); }
+                        else if (g_sel_dock == 5) {
+                            g_dark = (g_dark + 1) % 3;
+                            if (g_dark == 2) g_theme_glow = 1;
+                            save_config();
+                            show_toast(g_dark == 2 ? "OLED Glow Theme" : (g_dark == 1 ? "Basic Black Theme" : "Basic White Theme"));
+                        }
                         else if (g_sel_dock == 6) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
                         else if (g_sel_dock == 7) { enter_real_sleep(); }
                     }
@@ -4406,7 +4607,19 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         }
                         g_wp_menu_open = 0;
                     } else if (!g_set_in_pane) { g_set_in_pane = 1; g_set_row = 0; }
-                    else if (g_set_cat == SET_THEME) { g_dark = g_set_row; save_config(); show_toast(g_dark ? "Basic Black applied" : "Basic White applied"); }
+                    else if (g_set_cat == SET_THEME) {
+                        if (g_set_row < 3) {
+                            g_dark = g_set_row;
+                            if (g_dark == 2) g_theme_glow = 1;
+                            save_config();
+                            show_toast(g_dark == 2 ? "OLED Glow applied" : (g_dark == 1 ? "Basic Black applied" : "Basic White applied"));
+                        } else {
+                            g_theme_glow = !g_theme_glow;
+                            if (!g_theme_glow && g_dark == 2) g_dark = 1;
+                            save_config();
+                            show_toast(g_theme_glow ? "Ambient Glow ON" : "Ambient Glow OFF");
+                        }
+                    }
                     else if (g_set_cat == SET_DISPLAY && g_set_row == 2) { hw_apply_speaker(!g_speaker_on); save_config(); }
                     else if (g_set_cat == SET_DISPLAY && g_set_row == 5) { g_wp_menu_open = 1; g_wp_menu_sel = g_wallpaper_mode; }
                     else if (g_set_cat == SET_TIME && g_set_row == 6) { g_show_clock = !g_show_clock; save_config(); }
@@ -4878,6 +5091,8 @@ int main(int argc, char **argv) {
         g_charging = 1;
         g_bat_smooth = 86;
         if (!strcmp(mode, "dark")) { g_dark = 1; g_zone = 1; g_sel_dock = 4; }
+        else if (!strcmp(mode, "glow")) { g_dark = 2; g_theme_glow = 1; g_zone = 1; g_sel_dock = 2; }
+        else if (!strcmp(mode, "themes")) { g_dark = 2; g_theme_glow = 1; g_screen = SCR_SETTINGS; g_set_cat = SET_THEME; g_set_in_pane = 1; g_set_row = 2; }
         else if (!strcmp(mode, "settings")) { g_screen = SCR_SETTINGS; g_set_cat = SET_DISPLAY; g_set_in_pane = 1; g_set_row = 0; }
         else if (!strcmp(mode, "sysinfo")) { g_screen = SCR_SETTINGS; g_set_cat = SET_ABOUT; g_set_in_pane = 0; }
         else if (!strcmp(mode, "usb")) { g_screen = SCR_SETTINGS; g_set_cat = SET_USB; g_set_in_pane = 1; g_usb_pc_conn = 1; g_usb_mtp_on = 1; }
@@ -4909,7 +5124,7 @@ int main(int argc, char **argv) {
                 if (g_album_count > 2) { g_album_sel = 2; open_album_fullscreen(g_all_album[g_album_view_idx[g_album_sel]].path); }
             }
         }
-        render_frame(g_dark ? &THEME_DARK : &THEME_LIGHT);
+        render_frame(active_theme());
         write_ppm(argv[2]);
         printf("PREVIEW_OK %s\n", argv[2]);
         return 0;
@@ -4991,7 +5206,7 @@ int main(int argc, char **argv) {
             pad_poll_status(frame_start);
             if (g_pad_btns[8] && g_pad_btns[9] && !g_fn_held) {
                 if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;
-                else if (frame_start - g_pad_exit_ms >= 600) pad_exit(g_dark ? &THEME_DARK : &THEME_LIGHT);
+                else if (frame_start - g_pad_exit_ms >= 600) pad_exit(active_theme());
             } else g_pad_exit_ms = 0;
         }
 
@@ -5120,7 +5335,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        render_frame(g_dark ? &THEME_DARK : &THEME_LIGHT);
+        render_frame(active_theme());
         if (g_fade_in_t > 0.01f)
             fill_rect(0, 0, SCR_W, SCR_H, (Color){10, 10, 12}, (uint8_t)(g_fade_in_t * 255.0f));
         present_fb();
