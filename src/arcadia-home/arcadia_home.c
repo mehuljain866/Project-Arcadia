@@ -56,7 +56,7 @@
 #define TILE_SZ 152
 #define TILE_GAP 16
 #define TILE_Y 130
-#define DOCK_COUNT 6
+#define DOCK_COUNT 7
 #define DOCK_R 24
 #define DOCK_CY 368
 #define DOCK_GAP 16
@@ -351,6 +351,7 @@ enum ScreenMode {
     SCR_SLIDE_POWER,
     SCR_ALBUM,
     SCR_FILES,
+    SCR_BROWSER,
     SCR_MEDIA,
     SCR_CONFIRM,
     SCR_INFO,
@@ -437,6 +438,35 @@ static int g_usb_devices = 0;
 static char g_usb_ip[24] = "none";
 static int g_tz_offset = 0;
 static char g_kernel_str[64] = "";
+
+/* ---------- Offline Web Browser (.arcweb / .txt / .md saved by Manager) ---------- */
+#define MAX_WEB_PAGES 64
+#define MAX_WEB_LINES 800
+typedef struct {
+    char path[256];
+    char fname[96];
+    char title[96];
+    char domain[64];
+    char saved[24];
+} WebPage;
+typedef struct {
+    uint8_t kind; /* 0=body, 1=h1, 2=h2, 3=bullet, 4=code, 5=link, 6=blank */
+    char text[96];
+    char target[96];
+} WebLine;
+
+static WebPage g_web_pages[MAX_WEB_PAGES];
+static int g_web_count = 0;
+static int g_web_sel = 0;
+static int g_web_scroll = 0;
+static int g_web_mode = 0; /* 0=list, 1=reader */
+static char g_web_cur_title[96] = "";
+static char g_web_cur_url[192] = "";
+static WebLine g_web_lines[MAX_WEB_LINES];
+static int g_web_line_count = 0;
+static int g_web_line_scroll = 0;
+static int g_web_hist_idx = 0;
+static char g_web_hist[8][256];
 
 /* Album state: game folders + Favorites + Delete + Samsung Gallery filmstrip */
 #define MAX_ALBUM_FOLDERS 32
@@ -1942,7 +1972,16 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
             }
             break;
         }
-        case 3: /* Theme: crescent moon on Light, crisp sun on Dark */
+        case 3: { /* Browser - crisp teal globe */
+            Color gc = {10, 185, 210};
+            stroke_circle(cx, cy, 10, 1.9f, gc, 255);
+            draw_line_aa((float)(cx - 10), (float)cy, (float)(cx + 10), (float)cy, 1.2f, gc, 255);
+            draw_line_aa((float)cx, (float)(cy - 10), (float)cx, (float)(cy + 10), 1.2f, gc, 255);
+            draw_line_aa((float)(cx - 7), (float)(cy - 5), (float)(cx + 7), (float)(cy - 5), 1.0f, gc, 200);
+            draw_line_aa((float)(cx - 7), (float)(cy + 5), (float)(cx + 7), (float)(cy + 5), 1.0f, gc, 200);
+            break;
+        }
+        case 4: /* Theme: crescent moon on Light, crisp sun on Dark */
             if (!g_dark) {
                 fill_circle(cx - 1, cy + 1, 9, c, 255);
                 fill_circle(cx + 4, cy - 3, 8, bg, 255);
@@ -1956,10 +1995,10 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
                 }
             }
             break;
-        case 4: /* Settings gear */
+        case 5: /* Settings gear */
             draw_gear_icon(cx, cy, 11, c, bg);
             break;
-        case 5: /* Power symbol */
+        case 6: /* Power symbol */
             draw_power_icon(cx, cy, 9, c);
             break;
     }
@@ -2147,7 +2186,7 @@ static void render_home(const Theme *th) {
     }
 
     /* Bottom circular Switch dock */
-    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Theme", "Settings", "Power" };
+    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Browser", "Theme", "Settings", "Power" };
     int total_dw = DOCK_COUNT * (DOCK_R * 2) + (DOCK_COUNT - 1) * DOCK_GAP;
     int dx0 = (SCR_W - total_dw) / 2 + DOCK_R;
     for (int i = 0; i < DOCK_COUNT; i++) {
@@ -2693,6 +2732,203 @@ static void render_files(const Theme *th) {
 }
 
 /* ---------- Media Browser ---------- */
+static void web_scan_pages(void) {
+    g_web_count = 0;
+    const char *dirs[] = { "/sdcard/nzeus/games/web", "/sdcard/web", NULL };
+    for (int d = 0; dirs[d]; d++) {
+        DIR *dp = opendir(dirs[d]);
+        if (!dp) continue;
+        struct dirent *de;
+        while ((de = readdir(dp)) && g_web_count < MAX_WEB_PAGES) {
+            if (de->d_name[0] == '.' || !strcmp(de->d_name, "index.txt")) continue;
+            const char *dot = strrchr(de->d_name, '.');
+            if (!dot) continue;
+            if (strcasecmp(dot, ".arcweb") && strcasecmp(dot, ".txt") && strcasecmp(dot, ".md")) continue;
+            WebPage *wp = &g_web_pages[g_web_count++];
+            memset(wp, 0, sizeof *wp);
+            snprintf(wp->path, sizeof wp->path, "%s/%s", dirs[d], de->d_name);
+            snprintf(wp->fname, sizeof wp->fname, "%s", de->d_name);
+            snprintf(wp->title, sizeof wp->title, "%s", de->d_name);
+            char *extp = strrchr(wp->title, '.');
+            if (extp) *extp = '\0';
+            FILE *f = fopen(wp->path, "r");
+            if (f) {
+                char ln[320];
+                for (int k = 0; k < 6 && fgets(ln, sizeof ln, f); k++) {
+                    char *nl = strpbrk(ln, "\r\n"); if (nl) *nl = '\0';
+                    if (!strcmp(ln, "---")) break;
+                    if (!strncmp(ln, "TITLE:", 6)) {
+                        const char *v = ln + 6; while (*v == ' ') v++;
+                        if (*v) snprintf(wp->title, sizeof wp->title, "%s", v);
+                    } else if (!strncmp(ln, "URL:", 4)) {
+                        const char *v = ln + 4; while (*v == ' ') v++;
+                        const char *ss = strstr(v, "://"); v = ss ? ss + 3 : v;
+                        const char *sl = strchr(v, '/');
+                        size_t dl = sl ? (size_t)(sl - v) : strlen(v);
+                        if (dl >= sizeof wp->domain) dl = sizeof wp->domain - 1;
+                        memcpy(wp->domain, v, dl); wp->domain[dl] = '\0';
+                    } else if (!strncmp(ln, "SAVED:", 6)) {
+                        const char *v = ln + 6; while (*v == ' ') v++;
+                        snprintf(wp->saved, sizeof wp->saved, "%s", v);
+                    }
+                }
+                fclose(f);
+            }
+        }
+        closedir(dp);
+    }
+    if (g_web_sel >= g_web_count) g_web_sel = g_web_count > 0 ? g_web_count - 1 : 0;
+    if (g_web_sel < 0) g_web_sel = 0;
+}
+
+static void web_push_wrapped(uint8_t kind, const char *src, const char *target, int max_chars) {
+    if (!src || !*src) {
+        if (g_web_line_count < MAX_WEB_LINES) {
+            g_web_lines[g_web_line_count].kind = 6;
+            g_web_lines[g_web_line_count].text[0] = '\0';
+            g_web_lines[g_web_line_count].target[0] = '\0';
+            g_web_line_count++;
+        }
+        return;
+    }
+    size_t len = strlen(src), pos = 0;
+    while (pos < len && g_web_line_count < MAX_WEB_LINES) {
+        while (pos < len && src[pos] == ' ') pos++;
+        if (pos >= len) break;
+        size_t take = (size_t)max_chars;
+        if (pos + take >= len) take = len - pos;
+        else {
+            size_t sp = take;
+            while (sp > (size_t)(max_chars / 2) && src[pos + sp] != ' ') sp--;
+            if (src[pos + sp] == ' ') take = sp;
+        }
+        WebLine *wl = &g_web_lines[g_web_line_count++];
+        wl->kind = kind;
+        if (take >= sizeof wl->text) take = sizeof wl->text - 1;
+        memcpy(wl->text, src + pos, take); wl->text[take] = '\0';
+        snprintf(wl->target, sizeof wl->target, "%s", target ? target : "");
+        pos += take;
+    }
+}
+
+static void web_open_page(const char *path, int push_hist) {
+    FILE *f = fopen(path, "r");
+    if (!f) { show_toast("Could not open page"); return; }
+    if (push_hist && g_web_hist_idx < 8) snprintf(g_web_hist[g_web_hist_idx++], 256, "%s", path);
+    g_web_line_count = 0;
+    g_web_line_scroll = 0;
+    snprintf(g_web_cur_title, sizeof g_web_cur_title, "%s", strrchr(path, '/') ? strrchr(path, '/') + 1 : path);
+    g_web_cur_url[0] = '\0';
+    int in_header = 1;
+    const char *ext = strrchr(path, '.');
+    if (ext && strcasecmp(ext, ".arcweb")) in_header = 0;
+    char ln[1024];
+    while (fgets(ln, sizeof ln, f) && g_web_line_count < MAX_WEB_LINES) {
+        char *nl = strpbrk(ln, "\r\n"); if (nl) *nl = '\0';
+        if (in_header) {
+            if (!strcmp(ln, "---")) { in_header = 0; continue; }
+            if (!strncmp(ln, "TITLE:", 6)) {
+                const char *v = ln + 6; while (*v == ' ') v++;
+                snprintf(g_web_cur_title, sizeof g_web_cur_title, "%s", v);
+            } else if (!strncmp(ln, "URL:", 4)) {
+                const char *v = ln + 4; while (*v == ' ') v++;
+                snprintf(g_web_cur_url, sizeof g_web_cur_url, "%s", v);
+            }
+            continue;
+        }
+        if (!ln[0]) web_push_wrapped(6, "", "", 64);
+        else if (!strncmp(ln, "@LINK|", 6)) {
+            char tgt[96] = "", lbl[192] = "";
+            char *sep = strchr(ln + 6, '|');
+            if (sep) {
+                size_t tl = (size_t)(sep - (ln + 6));
+                if (tl >= sizeof tgt) tl = sizeof tgt - 1;
+                memcpy(tgt, ln + 6, tl); tgt[tl] = '\0';
+                snprintf(lbl, sizeof lbl, "%s", sep + 1);
+            } else snprintf(lbl, sizeof lbl, "%s", ln + 6);
+            web_push_wrapped(5, lbl, tgt, 56);
+        } else if (!strncmp(ln, "## ", 3)) web_push_wrapped(2, ln + 3, "", 50);
+        else if (!strncmp(ln, "# ", 2))  web_push_wrapped(1, ln + 2, "", 42);
+        else if (!strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2)) web_push_wrapped(3, ln + 2, "", 60);
+        else if (!strncmp(ln, "> ", 2))  web_push_wrapped(4, ln + 2, "", 58);
+        else web_push_wrapped(0, ln, "", 64);
+    }
+    fclose(f);
+    g_web_mode = 1;
+}
+
+static void render_browser(const Theme *th) {
+    fill_screen(th->bg);
+    Color pulse = get_pulse_color(th);
+    if (g_web_mode == 0) {
+        stroke_circle(34, 31, 11, 2.0f, th->accent, 255);
+        draw_line_aa(23.0f, 31.0f, 45.0f, 31.0f, 1.4f, th->accent, 255);
+        draw_text_sz(56, 20, "Browser", 3, th->text, 255);
+        draw_text_sz(182, 27, "Offline Saved Pages", 0, th->muted, 255);
+        fill_rect(18, 56, SCR_W - 36, 1, th->divider, 255);
+
+        if (g_web_count == 0) {
+            draw_text_centered_sz(SCR_W / 2, 198, "No saved pages yet.", 2, th->text, 255, 420);
+            draw_text_centered_sz(SCR_W / 2, 236, "Use the WEB tab in Project Arcadia Manager", 0, th->muted, 255, 460);
+            draw_text_centered_sz(SCR_W / 2, 260, "to catch links for offline reading on this console.", 0, th->muted, 255, 460);
+            draw_text_centered_sz(SCR_W / 2, 288, "Folder: Games\\web\\ (.arcweb, .txt, .md)", 0, th->accent, 255, 460);
+        } else {
+            int vis = 7;
+            for (int i = 0; i < vis && g_web_scroll + i < g_web_count; i++) {
+                int idx = g_web_scroll + i;
+                WebPage *wp = &g_web_pages[idx];
+                int ry = 70 + i * 50;
+                if (idx == g_web_sel) {
+                    fill_rrect(20, ry, SCR_W - 40, 44, 8, th->row_sel, 255);
+                    stroke_rrect(20, ry, SCR_W - 40, 44, 8, 2, pulse, 255);
+                } else {
+                    fill_rrect(20, ry, SCR_W - 40, 44, 8, th->card, 255);
+                }
+                draw_text_clipped(34, ry + 6, wp->title, 1, th->text, 255, 520);
+                char meta[110];
+                snprintf(meta, sizeof meta, "%s%s%s", wp->domain[0] ? wp->domain : wp->fname, wp->saved[0] ? "  |  " : "", wp->saved);
+                draw_text_clipped(34, ry + 26, meta, 0, th->muted, 255, 520);
+            }
+        }
+        draw_footer(th, g_web_count > 0 ? "A Open   X Delete   B Home" : "B Home");
+        return;
+    }
+
+    fill_rect(0, 0, SCR_W, 50, th->sidebar_bg, 255);
+    draw_text_clipped(20, 9, g_web_cur_title, 1, th->text, 255, 540);
+    if (g_web_cur_url[0]) draw_text_clipped(20, 30, g_web_cur_url, 0, th->muted, 255, 540);
+    int pct = g_web_line_count > 16 ? (int)((g_web_line_scroll * 100) / (g_web_line_count - 16)) : 100;
+    if (pct > 100) pct = 100;
+    char pb[16]; snprintf(pb, sizeof pb, "%d%%", pct);
+    draw_text_sz(SCR_W - 62, 16, pb, 0, th->accent, 255);
+    fill_rect(0, 50, SCR_W, 2, th->accent, 255);
+
+    int y = 62, max_vis = 16;
+    for (int i = 0; i < max_vis && g_web_line_scroll + i < g_web_line_count; i++) {
+        WebLine *wl = &g_web_lines[g_web_line_scroll + i];
+        if (wl->kind == 6) { y += 16; continue; }
+        if (wl->kind == 1) { draw_text_clipped(20, y, wl->text, 2, th->accent, 255, SCR_W - 44); y += 28; }
+        else if (wl->kind == 2) { draw_text_clipped(20, y, wl->text, 1, th->text, 255, SCR_W - 44); y += 24; }
+        else if (wl->kind == 3) { fill_circle(28, y + 8, 3, th->accent, 255); draw_text_clipped(38, y, wl->text, 0, th->text, 255, SCR_W - 62); y += 22; }
+        else if (wl->kind == 4) { fill_rrect(20, y - 2, SCR_W - 44, 21, 4, th->chip_bg, 255); draw_text_clipped(28, y, wl->text, 0, th->text, 255, SCR_W - 60); y += 23; }
+        else if (wl->kind == 5) {
+            fill_rrect(20, y - 2, SCR_W - 44, 22, 5, th->row_sel, 255);
+            draw_text_clipped(28, y, wl->text, 0, th->accent, 255, SCR_W - 108);
+            draw_text_sz(SCR_W - 84, y, "[LINK]", 0, th->accent, 255);
+            y += 24;
+        } else { draw_text_clipped(20, y, wl->text, 0, th->text, 255, SCR_W - 44); y += 22; }
+        if (y > SCR_H - 46) break;
+    }
+    if (g_web_line_count > max_vis) {
+        int bh = 370, by = 60;
+        fill_rect(SCR_W - 8, by, 4, bh, th->divider, 140);
+        int thm = (bh * max_vis) / g_web_line_count; if (thm < 24) thm = 24;
+        int ty = by + ((bh - thm) * g_web_line_scroll) / (g_web_line_count - max_vis);
+        fill_rect(SCR_W - 8, ty, 4, thm, th->accent, 255);
+    }
+    draw_footer(th, "Up/Down Scroll   L1/R1 Page   A Link   B Back");
+}
+
 static void render_media(const Theme *th) {
     fill_screen(th->bg);
     Color pulse = get_pulse_color(th);
@@ -2912,6 +3148,7 @@ static void render_slide_power(const Theme *th) {
     if (g_prev_screen == SCR_SETTINGS) render_settings(th);
     else if (g_prev_screen == SCR_ALBUM) render_album(th);
     else if (g_prev_screen == SCR_FILES) render_files(th);
+    else if (g_prev_screen == SCR_BROWSER) render_browser(th);
     else if (g_prev_screen == SCR_MEDIA) render_media(th);
     else render_home(th);
 
@@ -3019,6 +3256,7 @@ static void render_frame(const Theme *th) {
         case SCR_SLIDE_POWER: render_slide_power(th); break;
         case SCR_ALBUM:       render_album(th); break;
         case SCR_FILES:       render_files(th); break;
+        case SCR_BROWSER:     render_browser(th); break;
         case SCR_MEDIA:       render_media(th); break;
         case SCR_CONFIRM:     render_confirm(th); break;
         case SCR_INFO:        render_info(th); break;
@@ -3456,9 +3694,10 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         if (g_sel_dock == 0) { load_files_dir("/sdcard"); set_screen(SCR_FILES); }
                         else if (g_sel_dock == 1) { if (!g_album_loaded) load_album(); set_screen(SCR_ALBUM); }
                         else if (g_sel_dock == 2) { load_media_tab(0); set_screen(SCR_MEDIA); }
-                        else if (g_sel_dock == 3) { g_dark = !g_dark; save_config(); show_toast(g_dark ? "Basic Black Theme" : "Basic White Theme"); }
-                        else if (g_sel_dock == 4) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
-                        else if (g_sel_dock == 5) { enter_real_sleep(); }
+                        else if (g_sel_dock == 3) { web_scan_pages(); g_web_mode = 0; g_web_hist_idx = 0; set_screen(SCR_BROWSER); }
+                        else if (g_sel_dock == 4) { g_dark = !g_dark; save_config(); show_toast(g_dark ? "Basic Black Theme" : "Basic White Theme"); }
+                        else if (g_sel_dock == 5) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
+                        else if (g_sel_dock == 6) { enter_real_sleep(); }
                     }
                 } else if (g_screen == SCR_OPTIONS && g_filtered_count > 0) {
                     GameEntry *g = &g_games[g_filtered[g_sel_game]];
@@ -3612,6 +3851,21 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                             }
                         }
                     }
+                } else if (g_screen == SCR_BROWSER) {
+                    if (g_web_mode == 0 && g_web_count > 0) {
+                        web_open_page(g_web_pages[g_web_sel].path, 1);
+                    } else if (g_web_mode == 1) {
+                        for (int i = 0; i < 16 && g_web_line_scroll + i < g_web_line_count; i++) {
+                            WebLine *wl = &g_web_lines[g_web_line_scroll + i];
+                            if (wl->kind == 5 && wl->target[0]) {
+                                char tp[320];
+                                snprintf(tp, sizeof tp, "/sdcard/nzeus/games/web/%s", wl->target);
+                                if (access(tp, R_OK) == 0) web_open_page(tp, 1);
+                                else show_toast("Linked page not cached");
+                                break;
+                            }
+                        }
+                    }
                 } else if (g_screen == SCR_MEDIA && g_media_count > 0) {
                     if (g_media_confirm_del) {
                         if (g_media_del_sel == 0) {
@@ -3678,6 +3932,11 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             else if (g_album_mode == 1) g_album_mode = 0;
             else if (g_album_pick_wp) { g_album_pick_wp = 0; set_screen(SCR_SETTINGS); }
             else set_screen(SCR_HOME);
+        } else if (g_screen == SCR_BROWSER) {
+            if (g_web_mode == 1) {
+                if (g_web_hist_idx > 1) { g_web_hist_idx--; web_open_page(g_web_hist[g_web_hist_idx - 1], 0); }
+                else { g_web_hist_idx = 0; g_web_mode = 0; }
+            } else set_screen(SCR_HOME);
         } else if (g_screen == SCR_MEDIA) {
             if (g_media_confirm_del) g_media_confirm_del = 0;
             else if (g_media_select_mode) { g_media_select_mode = 0; memset(g_media_marked, 0, sizeof g_media_marked); }
@@ -3800,6 +4059,24 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     if (g_screen == SCR_FILES) {
         if (code == KEY_UP && g_file_sel > 0) g_file_sel--;
         else if (code == KEY_DOWN && g_file_sel + 1 < g_file_count) g_file_sel++;
+        return;
+    }
+    if (g_screen == SCR_BROWSER) {
+        if (g_web_mode == 0) {
+            if (code == KEY_UP && g_web_sel > 0) { g_web_sel--; if (g_web_sel < g_web_scroll) g_web_scroll = g_web_sel; }
+            else if (code == KEY_DOWN && g_web_sel + 1 < g_web_count) { g_web_sel++; if (g_web_sel >= g_web_scroll + 7) g_web_scroll = g_web_sel - 6; }
+            else if (code == KEY_SPACE && g_web_count > 0) {
+                unlink(g_web_pages[g_web_sel].path);
+                show_toast("Deleted saved page");
+                web_scan_pages();
+            }
+        } else {
+            int max_s = g_web_line_count > 14 ? g_web_line_count - 14 : 0;
+            if (code == KEY_UP && g_web_line_scroll > 0) g_web_line_scroll--;
+            else if (code == KEY_DOWN && g_web_line_scroll < max_s) g_web_line_scroll++;
+            else if (code == KEY_TAB) { g_web_line_scroll -= 10; if (g_web_line_scroll < 0) g_web_line_scroll = 0; }
+            else if (code == KEY_BACKSPACE) { g_web_line_scroll += 10; if (g_web_line_scroll > max_s) g_web_line_scroll = max_s; }
+        }
         return;
     }
     if (g_screen == SCR_MEDIA) {
@@ -4078,7 +4355,7 @@ int main(int argc, char **argv) {
                 g_opt_sel = 0;
                 set_screen(SCR_OPTIONS);
                 g_need_full_redraw = 1;
-            } else if (g_zone == 1 && g_sel_dock == 5) {
+            } else if (g_zone == 1 && g_sel_dock == 6) {
                 g_a_long_fired = 1;
                 g_slide_pos = 0.0f; g_slide_right_key = 0; g_slide_right_axis = 0;
                 set_screen(SCR_SLIDE_POWER);

@@ -254,12 +254,22 @@ namespace ProjectArcadiaManager
         private Panel _pageActions;
         private Panel _pageStore;
         private Panel _pageTools;
+        private Panel _pageWeb;
         private Panel _pageGuide;
         private Panel _pageAbout;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
         private NeoCard _cardVideoConv, _cardWpMaker;
+        private NeoCard _cardWebCatch, _cardWebSaved;
         private NeoCard _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo;
+
+        // Web Catcher state
+        private TextBox _webUrlBox;
+        private CheckBox _webFollowChk;
+        private NeoButton _webFetchBtn, _webImportBtn, _webRefreshBtn, _webDelBtn;
+        private Label _webStatusLbl, _webTargetLbl;
+        private ListBox _webListBox;
+        private List<string> _webSavedPaths = new List<string>();
 
         // Tools state (Video Converter + Wallpaper Maker)
         private string _vidSrcPath = "";
@@ -297,8 +307,8 @@ namespace ProjectArcadiaManager
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
             Text = "Project Arcadia Manager";
-            Size = new Size(940, 700);
-            MinimumSize = new Size(860, 620);
+            Size = new Size(1020, 710);
+            MinimumSize = new Size(940, 640);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
             Icon = CreateAppIcon();
@@ -454,32 +464,36 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(98, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(86, 38), Location = new Point(124, 10) };
-            NeoButton t2 = new NeoButton { Text = "TOOLS", Size = new Size(86, 38), Location = new Point(218, 10) };
-            NeoButton t3 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(122, 38), Location = new Point(312, 10) };
-            NeoButton t4 = new NeoButton { Text = "ABOUT", Size = new Size(86, 38), Location = new Point(442, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(94, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(82, 38), Location = new Point(118, 10) };
+            NeoButton t2 = new NeoButton { Text = "TOOLS", Size = new Size(82, 38), Location = new Point(206, 10) };
+            NeoButton t3 = new NeoButton { Text = "WEB", Size = new Size(76, 38), Location = new Point(294, 10) };
+            NeoButton t4 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(122, 38), Location = new Point(376, 10) };
+            NeoButton t5 = new NeoButton { Text = "ABOUT", Size = new Size(82, 38), Location = new Point(504, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); DetectFfmpeg(); DetectTargetAsync(); };
-            t3.Click += (s, e) => SwitchTab(3);
+            t3.Click += (s, e) => { SwitchTab(3); DetectTargetAsync(); RefreshWebSavedList(); };
             t4.Click += (s, e) => SwitchTab(4);
-            _tabBtns = new[] { t0, t1, t2, t3, t4 };
+            t5.Click += (s, e) => SwitchTab(5);
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5 };
 
-            _statusLocal = new Label { Location = new Point(544, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(544, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(602, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(602, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
             _pageStore = BuildStorePage();
             _pageTools = BuildToolsPage();
+            _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
             host.Controls.Add(_pageActions);
             host.Controls.Add(_pageStore);
             host.Controls.Add(_pageTools);
+            host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
 
@@ -1257,6 +1271,293 @@ namespace ProjectArcadiaManager
             }
         }
 
+        private Panel BuildWebPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+
+            _cardWebCatch = new NeoCard { Dock = DockStyle.Fill, HeaderText = "WEB CATCHER  (SAVE LINKS FOR OFFLINE BROWSER)", Margin = new Padding(2, 0, 6, 4) };
+            Label info = new Label
+            {
+                Text = "Paste any webpage URL (game guide, wiki, Wikipedia, cheat sheet, FAQ) to save it cleanly for the console's offline Browser dock app.",
+                Location = new Point(16, 42), Size = new Size(428, 42), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular)
+            };
+            Label ul = new Label { Text = "Webpage URL:", Location = new Point(16, 92), AutoSize = true, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
+            _webUrlBox = new TextBox { Location = new Point(16, 114), Size = new Size(428, 28), Font = new Font("Consolas", 9.5f), BorderStyle = BorderStyle.FixedSingle, Text = "https://" };
+            _webFollowChk = new CheckBox
+            {
+                Text = "Also cache up to 3 internal links (makes clickable [LINK] jumps)",
+                Checked = true, Location = new Point(16, 152), Size = new Size(428, 24), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
+            };
+            _webFetchBtn = new NeoButton { Text = "SAVE FOR CONSOLE", Size = new Size(210, 44), Location = new Point(16, 188), ShadowOffset = 3 };
+            _webFetchBtn.Click += (s, e) => CatchWebUrlAsync();
+            _webImportBtn = new NeoButton { Text = "IMPORT HTML / TXT / MD", Size = new Size(206, 44), Location = new Point(236, 188), ShadowOffset = 3 };
+            _webImportBtn.Click += (s, e) => ImportLocalWebFile();
+
+            _webTargetLbl = new Label { Location = new Point(16, 248), Size = new Size(428, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Saves to: SD:\\nzeus\\games\\web\\ or USB Arcadia OS\\Games\\web\\" };
+            _webStatusLbl = new Label { Location = new Point(16, 278), Size = new Size(428, 170), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular), Text = "Ready.\r\n\r\nOn the console:\r\nOpen the teal globe icon [Browser] on the HOME dock.\r\nUse Up/Down to scroll, L1/R1 to jump pages, A to follow a cached [LINK]." };
+            _cardWebCatch.Controls.AddRange(new Control[] { info, ul, _webUrlBox, _webFollowChk, _webFetchBtn, _webImportBtn, _webTargetLbl, _webStatusLbl });
+
+            _cardWebSaved = new NeoCard { Dock = DockStyle.Fill, HeaderText = "SAVED PAGES ON SD CARD", Margin = new Padding(6, 0, 2, 4) };
+            _webListBox = new ListBox { Location = new Point(16, 42), Size = new Size(428, 344), Font = new Font("Consolas", 8.8f), BorderStyle = BorderStyle.FixedSingle };
+            _webRefreshBtn = new NeoButton { Text = "REFRESH LIST", Size = new Size(160, 40), Location = new Point(16, 398), ShadowOffset = 3 };
+            _webRefreshBtn.Click += (s, e) => { DetectTargetAsync(); RefreshWebSavedList(); };
+            _webDelBtn = new NeoButton { Text = "DELETE SELECTED", Size = new Size(176, 40), Location = new Point(186, 398), ShadowOffset = 3 };
+            _webDelBtn.Click += (s, e) => DeleteSelectedWebPage();
+            _cardWebSaved.Controls.AddRange(new Control[] { _webListBox, _webRefreshBtn, _webDelBtn });
+
+            grid.Controls.Add(_cardWebCatch, 0, 0);
+            grid.Controls.Add(_cardWebSaved, 1, 0);
+            p.Controls.Add(grid);
+            return p;
+        }
+
+        private string Slugify(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return "page-" + DateTime.Now.ToString("HHmmss");
+            string clean = Regex.Replace(s.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+            if (clean.Length > 42) clean = clean.Substring(0, 42).Trim('-');
+            return string.IsNullOrEmpty(clean) ? "page-" + DateTime.Now.ToString("HHmmss") : clean;
+        }
+
+        private string HtmlToArcWeb(string url, string html, out string outTitle, out List<KeyValuePair<string, string>> internalLinks)
+        {
+            internalLinks = new List<KeyValuePair<string, string>>();
+            Match tm = Regex.Match(html, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            outTitle = tm.Success ? Regex.Replace(WebUtility.HtmlDecode(tm.Groups[1].Value), @"\s+", " ").Trim() : url;
+            if (outTitle.Length > 84) outTitle = outTitle.Substring(0, 84);
+
+            Uri baseUri = null;
+            try { baseUri = new Uri(url); } catch { }
+
+            // Drop clutter blocks
+            string body = Regex.Replace(html, @"<(script|style|noscript|svg|nav|footer|header|iframe|form)[^>]*>.*?</\1>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<!--.*?-->", " ", RegexOptions.Singleline);
+
+            // Capture up to 3 same-host readable links before stripping tags
+            if (baseUri != null)
+            {
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (Match am in Regex.Matches(body, @"<a\s+[^>]*href\s*=\s*[""']([^""'#]+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                {
+                    if (internalLinks.Count >= 3) break;
+                    string href = WebUtility.HtmlDecode(am.Groups[1].Value).Trim();
+                    string label = Regex.Replace(Regex.Replace(am.Groups[2].Value, @"<[^>]+>", " "), @"\s+", " ").Trim();
+                    label = WebUtility.HtmlDecode(label);
+                    if (label.Length < 4 || label.Length > 60) continue;
+                    Uri resolved;
+                    if (!Uri.TryCreate(baseUri, href, out resolved)) continue;
+                    if (!resolved.Host.Equals(baseUri.Host, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (resolved.AbsoluteUri.Equals(baseUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Regex.IsMatch(resolved.AbsolutePath, @"\.(png|jpg|jpeg|gif|svg|css|js|pdf|zip|ico)$", RegexOptions.IgnoreCase)) continue;
+                    if (seen.Add(resolved.AbsoluteUri))
+                        internalLinks.Add(new KeyValuePair<string, string>(resolved.AbsoluteUri, label));
+                }
+            }
+
+            // Convert semantic tags to simple line-based .arcweb markup
+            body = Regex.Replace(body, @"<h1[^>]*>(.*?)</h1>", m => "\n# " + StripTags(m.Groups[1].Value) + "\n\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<h[23][^>]*>(.*?)</h[23]>", m => "\n## " + StripTags(m.Groups[1].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<li[^>]*>(.*?)</li>", m => "\n* " + StripTags(m.Groups[1].Value), RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<(pre|code)[^>]*>(.*?)</\1>", m => "\n> " + StripTags(m.Groups[2].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<(p|div|br|tr|hr)[^>]*>", "\n", RegexOptions.IgnoreCase);
+            body = StripTags(body);
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("TITLE: " + outTitle);
+            sb.AppendLine("URL: " + url);
+            sb.AppendLine("SAVED: " + DateTime.Now.ToString("yyyy-MM-dd"));
+            sb.AppendLine("---");
+            int blanks = 0;
+            foreach (string rawLn in body.Split(new[] { '\r', '\n' }))
+            {
+                string ln = Regex.Replace(rawLn, @"\s+", " ").Trim();
+                if (string.IsNullOrEmpty(ln))
+                {
+                    if (blanks == 0) sb.AppendLine();
+                    blanks++;
+                }
+                else
+                {
+                    blanks = 0;
+                    sb.AppendLine(ln);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private string StripTags(string s)
+        {
+            string t = Regex.Replace(s, @"<[^>]+>", " ");
+            return WebUtility.HtmlDecode(t);
+        }
+
+        private void SaveArcWebToDevice(string fname, string content)
+        {
+            if (!string.IsNullOrEmpty(_detectedSdRoot))
+            {
+                string webDir = Path.Combine(_detectedSdRoot, "web");
+                Directory.CreateDirectory(webDir);
+                File.WriteAllText(Path.Combine(webDir, fname), content, System.Text.Encoding.UTF8);
+            }
+            else if (_detectedMtp)
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "arcadia-web");
+                Directory.CreateDirectory(tmp);
+                string lp = Path.Combine(tmp, fname);
+                File.WriteAllText(lp, content, System.Text.Encoding.UTF8);
+                CopyFileToMtpStorage(lp, "Games", "web");
+            }
+            else
+            {
+                string localDir = Path.Combine(_exeDir, "saved-web");
+                Directory.CreateDirectory(localDir);
+                File.WriteAllText(Path.Combine(localDir, fname), content, System.Text.Encoding.UTF8);
+            }
+        }
+
+        private void CatchWebUrlAsync()
+        {
+            string url = _webUrlBox.Text.Trim();
+            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("Enter a valid http:// or https:// URL.", "Invalid URL", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            bool follow = _webFollowChk.Checked;
+            _webFetchBtn.Enabled = false;
+            _webFetchBtn.Text = "CATCHING...";
+            _webStatusLbl.Text = "Fetching " + url + "...";
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Encoding = System.Text.Encoding.UTF8;
+                        wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ArcadiaWebCatcher/1.0");
+                        string html = wc.DownloadString(url);
+                        string title;
+                        List<KeyValuePair<string, string>> links;
+                        string arc = HtmlToArcWeb(url, html, out title, out links);
+                        string mainFile = Slugify(title) + ".arcweb";
+
+                        int extraSaved = 0;
+                        if (follow && links.Count > 0)
+                        {
+                            var linkBlock = new System.Text.StringBuilder();
+                            linkBlock.AppendLine();
+                            linkBlock.AppendLine("## Linked Cached Pages");
+                            foreach (var lk in links)
+                            {
+                                try
+                                {
+                                    string lhtml = wc.DownloadString(lk.Key);
+                                    string lt;
+                                    List<KeyValuePair<string, string>> unused;
+                                    string larc = HtmlToArcWeb(lk.Key, lhtml, out lt, out unused);
+                                    string lf = Slugify(lt) + ".arcweb";
+                                    SaveArcWebToDevice(lf, larc);
+                                    linkBlock.AppendLine("@LINK|" + lf + "|" + lk.Value);
+                                    extraSaved++;
+                                }
+                                catch { }
+                            }
+                            if (extraSaved > 0) arc += linkBlock.ToString();
+                        }
+
+                        SaveArcWebToDevice(mainFile, arc);
+                        string where = !string.IsNullOrEmpty(_detectedSdRoot) ? "SD:\\nzeus\\games\\web\\" : (_detectedMtp ? "Arcadia OS\\Games\\web\\" : "saved-web\\ (no device plugged in)");
+                        Invoke((Action)(() =>
+                        {
+                            _webFetchBtn.Enabled = true;
+                            _webFetchBtn.Text = "SAVE FOR CONSOLE";
+                            _webStatusLbl.Text = "Saved: " + title + "\r\nFile: " + where + mainFile +
+                                                 (extraSaved > 0 ? "\r\nCached " + extraSaved + " linked page(s) too!" : "");
+                            Log("[Web] Saved " + mainFile + " to " + where);
+                            RefreshWebSavedList();
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        _webFetchBtn.Enabled = true;
+                        _webFetchBtn.Text = "SAVE FOR CONSOLE";
+                        _webStatusLbl.Text = "Failed: " + ex.Message;
+                        Log("[Web] Error: " + ex.Message);
+                    }));
+                }
+            });
+        }
+
+        private void ImportLocalWebFile()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog { Filter = "Web / Text|*.html;*.htm;*.txt;*.md|All Files|*.*" })
+            {
+                if (ofd.ShowDialog() != DialogResult.OK) return;
+                try
+                {
+                    string raw = File.ReadAllText(ofd.FileName, System.Text.Encoding.UTF8);
+                    string ext = Path.GetExtension(ofd.FileName).ToLowerInvariant();
+                    string fname, outTxt;
+                    if (ext == ".html" || ext == ".htm")
+                    {
+                        string t; List<KeyValuePair<string, string>> unused;
+                        outTxt = HtmlToArcWeb("file://" + Path.GetFileName(ofd.FileName), raw, out t, out unused);
+                        fname = Slugify(t) + ".arcweb";
+                    }
+                    else
+                    {
+                        outTxt = raw;
+                        fname = Slugify(Path.GetFileNameWithoutExtension(ofd.FileName)) + ext;
+                    }
+                    SaveArcWebToDevice(fname, outTxt);
+                    _webStatusLbl.Text = "Imported: " + fname;
+                    Log("[Web] Imported " + fname);
+                    RefreshWebSavedList();
+                }
+                catch (Exception ex) { _webStatusLbl.Text = "Import failed: " + ex.Message; }
+            }
+        }
+
+        private void RefreshWebSavedList()
+        {
+            if (_webListBox == null) return;
+            _webListBox.Items.Clear();
+            _webSavedPaths.Clear();
+            string dir = !string.IsNullOrEmpty(_detectedSdRoot) ? Path.Combine(_detectedSdRoot, "web") : Path.Combine(_exeDir, "saved-web");
+            if (_webTargetLbl != null)
+                _webTargetLbl.Text = !string.IsNullOrEmpty(_detectedSdRoot) ? "Target: " + dir : (_detectedMtp ? "Target: Arcadia OS\\Games\\web\\ (USB MTP)" : "Target: saved-web\\ (plug SD or USB)");
+            if (!Directory.Exists(dir)) return;
+            foreach (string f in Directory.GetFiles(dir))
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant();
+                if (ext != ".arcweb" && ext != ".txt" && ext != ".md") continue;
+                string fn = Path.GetFileName(f);
+                if (fn.Equals("index.txt", StringComparison.OrdinalIgnoreCase)) continue;
+                _webSavedPaths.Add(f);
+                _webListBox.Items.Add(fn + "  (" + (new FileInfo(f).Length / 1024 + 1) + " KB)");
+            }
+        }
+
+        private void DeleteSelectedWebPage()
+        {
+            int idx = _webListBox.SelectedIndex;
+            if (idx < 0 || idx >= _webSavedPaths.Count) return;
+            try
+            {
+                File.Delete(_webSavedPaths[idx]);
+                Log("[Web] Deleted " + Path.GetFileName(_webSavedPaths[idx]));
+                RefreshWebSavedList();
+            }
+            catch (Exception ex) { _webStatusLbl.Text = "Delete failed: " + ex.Message; }
+        }
+
         private Panel BuildGuidePage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -1388,14 +1689,15 @@ namespace ProjectArcadiaManager
             _pageActions.Visible = (idx == 0);
             _pageStore.Visible = (idx == 1);
             _pageTools.Visible = (idx == 2);
-            _pageGuide.Visible = (idx == 3);
-            _pageAbout.Visible = (idx == 4);
+            _pageWeb.Visible = (idx == 3);
+            _pageGuide.Visible = (idx == 4);
+            _pageAbout.Visible = (idx == 5);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Sky, _th.Mint, _th.Violet };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Sky, _th.Coral, _th.Mint, _th.Violet };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -1421,8 +1723,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardVideoConv, _cardWpMaker, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -1474,6 +1776,18 @@ namespace ProjectArcadiaManager
                     lb.ForeColor = _th.Text;
                 _vidSendChk.ForeColor = _th.Text;
                 _wpPic.BackColor = _th.LogBg;
+            }
+            if (_webFetchBtn != null)
+            {
+                _webFetchBtn.FillColor = _th.Mint; _webFetchBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _webImportBtn.FillColor = _th.Yellow; _webImportBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _webRefreshBtn.FillColor = _th.NeutralBtn; _webRefreshBtn.InkColor = _th.Text;
+                _webDelBtn.FillColor = _th.Coral; _webDelBtn.InkColor = Color.FromArgb(17, 17, 17);
+                foreach (NeoButton wb in new[] { _webFetchBtn, _webImportBtn, _webRefreshBtn, _webDelBtn })
+                { wb.BorderColor = _th.Border; wb.ShadowColor = _th.Shadow; wb.Invalidate(); }
+                _webUrlBox.BackColor = _th.LogBg; _webUrlBox.ForeColor = _th.Text;
+                _webListBox.BackColor = _th.LogBg; _webListBox.ForeColor = _th.Text;
+                _webStatusLbl.ForeColor = _th.Text; _webTargetLbl.ForeColor = _th.Muted; _webFollowChk.ForeColor = _th.Text;
             }
 
             StyleTabs();
