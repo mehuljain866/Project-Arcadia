@@ -19,21 +19,31 @@ concurrency:
 
 jobs:
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
+      - name: Check if GitHub Pages is enabled
+        id: check
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/pages")
+          if [ "$code" = "200" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is enabled — deploying."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GitHub Pages is not enabled yet (HTTP $code). Go to https://github.com/${{ github.repository }}/settings/pages -> Source: GitHub Actions, then re-run this workflow."
+          fi
       - name: Checkout
+        if: steps.check.outputs.enabled == 'true'
         uses: actions/checkout@v4
       - name: Setup Pages
+        if: steps.check.outputs.enabled == 'true'
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - name: Upload site artifact
+        if: steps.check.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./site
       - name: Deploy to GitHub Pages
+        if: steps.check.outputs.enabled == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
