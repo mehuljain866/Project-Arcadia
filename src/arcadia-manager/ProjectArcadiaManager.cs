@@ -9,6 +9,11 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Reflection;
+
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyInformationalVersion("2.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -2185,7 +2190,7 @@ namespace ProjectArcadiaManager
             Panel p = new Panel { Dock = DockStyle.Fill };
             _cardAboutInfo = new NeoCard { Dock = DockStyle.Fill, HeaderText = "PROJECT ARCADIA MANAGER  |  ABOUT & PORTABILITY" };
             _aboutBox = MakeInfoBox(
-                "PROJECT ARCADIA  (Arcadia OS v1.67)\r\n" +
+                "PROJECT ARCADIA  (Arcadia OS v2.0)\r\n" +
                 "Open-source Switch-style OS for the R36S V2.7 clone (HiChip E3100, MIPS 74Kc, 128 MB RAM).\r\n\r\n" +
                 "PORTABILITY:\r\n" +
                 "- Single zero-dependency EXE for Windows 10 and Windows 11.\r\n" +

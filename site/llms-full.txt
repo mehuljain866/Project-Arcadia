@@ -1,4 +1,4 @@
-# Project Arcadia (Arcadia OS v1.67) Full Documentation
+# Project Arcadia (Arcadia OS v2.0) Full Documentation
 
 Project Arcadia is an open-source operating system for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU). Standard RK3326 ArkOS will not boot on this board.
 

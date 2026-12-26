@@ -3409,7 +3409,7 @@ static void render_settings(const Theme *th) {
         char games_s[48];
         snprintf(games_s, sizeof games_s, "%d ROMs (%d art)", g_game_count, cov);
         const char *klabels[5] = { "Product", "Model", "OS", "Chipset", "Games" };
-        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v1.67", "MIPS 74Kc", games_s };
+        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.0", "MIPS 74Kc", games_s };
         for (int i = 0; i < 5; i++) {
             int rowy = 174 + i * 30;
             draw_text_sz(tx, rowy, klabels[i], 0, th->muted, 255);

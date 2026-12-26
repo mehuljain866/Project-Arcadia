@@ -6,13 +6,17 @@
 </p>
 
 <p align="center">
-  <a href="Project%20Arcadia%20Manager.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg"><img src="assets/readme/btn-guide-light.svg" width="32%" alt="Project Arcadia Manager EXE"></picture></a>&nbsp;
-  <a href="Arcadia-OS-Guide.pdf"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-tools-dark.svg"><img src="assets/readme/btn-tools-light.svg" width="32%" alt="Two-Page Manual PDF"></picture></a>&nbsp;
+  <a href="https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg"><img src="assets/readme/btn-guide-light.svg" width="32%" alt="Project Arcadia Manager EXE"></picture></a>&nbsp;
+  <a href="https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Arcadia-OS-Guide.pdf"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-tools-dark.svg"><img src="assets/readme/btn-tools-light.svg" width="32%" alt="Two-Page Manual PDF"></picture></a>&nbsp;
   <a href="src/arcadia-home"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-source-dark.svg"><img src="assets/readme/btn-source-light.svg" width="32%" alt="Source Code"></picture></a>
 </p>
 
 <p align="center">
   An open-source operating system for the <b>R36S V2.7 clone (HiChip E3100)</b>, where standard RK3326 ArkOS will not boot.
+</p>
+
+<p align="center">
+  <b>Project version: v2.0 &nbsp;|&nbsp; Operating system: Arcadia OS v2.0</b>
 </p>
 
 ## What you get
