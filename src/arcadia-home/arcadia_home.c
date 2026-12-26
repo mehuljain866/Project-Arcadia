@@ -510,34 +510,67 @@ static char g_usb_ip[24] = "none";
 static int g_tz_offset = 0;
 static char g_kernel_str[64] = "";
 
-/* ---------- Offline Web Browser (.arcweb / .txt / .md saved by Manager) ---------- */
+/* ---------- Offline Web Browser (Rich .arcweb v2 + Edge-Mobile Reading Mode) ---------- */
 #define MAX_WEB_PAGES 64
-#define MAX_WEB_LINES 800
+#define MAX_WEB_LINES 1400
+#define MAX_WEB_IMGS  12
 typedef struct {
     char path[256];
     char fname[96];
     char title[96];
     char domain[64];
     char saved[24];
+    char readtime[32];
 } WebPage;
 typedef struct {
-    uint8_t kind; /* 0=body, 1=h1, 2=h2, 3=bullet, 4=code, 5=link, 6=blank */
-    char text[96];
-    char target[96];
+    uint8_t kind; /* 0=body, 1=h1, 2=h2, 3=bullet, 4=quote, 5=link, 6=blank, 7=h3, 8=img, 9=kv, 10=hr */
+    char text[140];
+    char target[128]; /* link file, image rel path, or kv label */
+    int16_t y, h;
+    int16_t img_idx;
 } WebLine;
+typedef struct {
+    char rel[128];
+    uint8_t *rgb;
+    int w, h;
+} WebImg;
+typedef struct {
+    uint8_t kind;
+    char raw[720];
+    char target[128];
+} WebRawBlock;
+#define MAX_WEB_RAW 320
 
 static WebPage g_web_pages[MAX_WEB_PAGES];
 static int g_web_count = 0;
 static int g_web_sel = 0;
 static int g_web_scroll = 0;
 static int g_web_mode = 0; /* 0=list, 1=reader */
+static char g_web_cur_path[256] = "";
+static char g_web_cur_dir[256] = "";
 static char g_web_cur_title[96] = "";
+static char g_web_cur_site[64] = "";
 static char g_web_cur_url[192] = "";
+static char g_web_cur_readtime[32] = "";
+static WebRawBlock g_web_raw[MAX_WEB_RAW];
+static int g_web_raw_count = 0;
 static WebLine g_web_lines[MAX_WEB_LINES];
 static int g_web_line_count = 0;
-static int g_web_line_scroll = 0;
+static int g_web_scroll_y = 0;
+static int g_web_total_h = 0;
+static WebImg g_web_imgs[MAX_WEB_IMGS];
+static int g_web_img_count = 0;
 static int g_web_hist_idx = 0;
 static char g_web_hist[8][256];
+/* Edge-Mobile Reader Mode settings */
+static int g_web_reader_theme = 1;   /* 0=Match OS, 1=Paper, 2=Sepia, 3=Night */
+static int g_web_reader_size = 0;    /* 0=Small (16px), 1=Medium (19px), 2=Large (22px) */
+static int g_web_reader_spacing = 1; /* 0=Compact, 1=Normal, 2=Relaxed */
+static int g_web_reader_margin = 0;  /* 0=Wide, 1=Focus */
+static int g_web_reader_images = 1;  /* 1=Show images, 0=Text only */
+static int g_web_reader_full = 0;    /* 1=Fullscreen reading chrome hidden */
+static int g_web_menu_open = 0;      /* 1=Aa Reader Mode sheet open */
+static int g_web_menu_sel = 0;       /* 0..4 */
 
 /* ---------- Wired PC Controller & Stream Deck App (Composite FunctionFS USB HID) ---------- */
 #define DECK_COUNT 12
@@ -3775,6 +3808,44 @@ static void render_files(const Theme *th) {
 }
 
 /* ---------- Media Browser ---------- */
+static void web_free_images(void) {
+    for (int i = 0; i < g_web_img_count; i++) {
+        if (g_web_imgs[i].rgb) { stbi_image_free(g_web_imgs[i].rgb); g_web_imgs[i].rgb = NULL; }
+        g_web_imgs[i].w = g_web_imgs[i].h = 0;
+        g_web_imgs[i].rel[0] = '\0';
+    }
+    g_web_img_count = 0;
+}
+
+static int web_load_image(const char *rel) {
+    if (!rel || !*rel) return -1;
+    for (int i = 0; i < g_web_img_count; i++) {
+        if (!strcmp(g_web_imgs[i].rel, rel)) return i;
+    }
+    if (g_web_img_count >= MAX_WEB_IMGS) return -1;
+    char full[512];
+    if (rel[0] == '/') snprintf(full, sizeof full, "%s", rel);
+    else snprintf(full, sizeof full, "%s/%s", g_web_cur_dir[0] ? g_web_cur_dir : "/sdcard/nzeus/games/web", rel);
+    int w = 0, h = 0, ch = 0;
+    unsigned char *rgb = stbi_load(full, &w, &h, &ch, 3);
+    if (!rgb || w <= 0 || h <= 0) {
+        if (rgb) stbi_image_free(rgb);
+        return -1;
+    }
+    int idx = g_web_img_count++;
+    snprintf(g_web_imgs[idx].rel, sizeof g_web_imgs[idx].rel, "%s", rel);
+    g_web_imgs[idx].rgb = rgb;
+    g_web_imgs[idx].w = w;
+    g_web_imgs[idx].h = h;
+    return idx;
+}
+
+static void web_col_metrics(int *out_x, int *out_w) {
+    int pad = g_web_reader_margin ? 62 : 24;
+    if (out_x) *out_x = pad;
+    if (out_w) *out_w = SCR_W - pad * 2;
+}
+
 static void web_scan_pages(void) {
     g_web_count = 0;
     const char *dirs[] = { "/sdcard/nzeus/games/web", "/sdcard/web", NULL };
@@ -3797,7 +3868,7 @@ static void web_scan_pages(void) {
             FILE *f = fopen(wp->path, "r");
             if (f) {
                 char ln[320];
-                for (int k = 0; k < 6 && fgets(ln, sizeof ln, f); k++) {
+                for (int k = 0; k < 8 && fgets(ln, sizeof ln, f); k++) {
                     char *nl = strpbrk(ln, "\r\n"); if (nl) *nl = '\0';
                     if (!strcmp(ln, "---")) break;
                     if (!strncmp(ln, "TITLE:", 6)) {
@@ -3813,6 +3884,9 @@ static void web_scan_pages(void) {
                     } else if (!strncmp(ln, "SAVED:", 6)) {
                         const char *v = ln + 6; while (*v == ' ') v++;
                         snprintf(wp->saved, sizeof wp->saved, "%s", v);
+                    } else if (!strncmp(ln, "READTIME:", 9)) {
+                        const char *v = ln + 9; while (*v == ' ') v++;
+                        snprintf(wp->readtime, sizeof wp->readtime, "%s", v);
                     }
                 }
                 fclose(f);
@@ -3824,96 +3898,252 @@ static void web_scan_pages(void) {
     if (g_web_sel < 0) g_web_sel = 0;
 }
 
-static void web_push_wrapped(uint8_t kind, const char *src, const char *target, int max_chars) {
+static void web_push_px_wrapped(uint8_t kind, const char *src, const char *target, int sidx, int max_px, int *cur_y, int line_h) {
     if (!src || !*src) {
         if (g_web_line_count < MAX_WEB_LINES) {
-            g_web_lines[g_web_line_count].kind = 6;
-            g_web_lines[g_web_line_count].text[0] = '\0';
-            g_web_lines[g_web_line_count].target[0] = '\0';
-            g_web_line_count++;
+            WebLine *wl = &g_web_lines[g_web_line_count++];
+            wl->kind = 6; wl->text[0] = '\0'; wl->target[0] = '\0';
+            wl->y = (int16_t)(*cur_y); wl->h = (int16_t)(line_h / 2); wl->img_idx = -1;
+            *cur_y += wl->h;
         }
         return;
     }
+    if (max_px < 120) max_px = 120;
     size_t len = strlen(src), pos = 0;
     while (pos < len && g_web_line_count < MAX_WEB_LINES) {
         while (pos < len && src[pos] == ' ') pos++;
         if (pos >= len) break;
-        size_t take = (size_t)max_chars;
-        if (pos + take >= len) take = len - pos;
-        else {
-            size_t sp = take;
-            while (sp > (size_t)(max_chars / 2) && src[pos + sp] != ' ') sp--;
-            if (src[pos + sp] == ' ') take = sp;
+        char buf[140];
+        size_t take = 0, last_sp = 0;
+        while (pos + take < len && take < sizeof(buf) - 2) {
+            buf[take] = src[pos + take];
+            buf[take + 1] = '\0';
+            if (buf[take] == ' ') last_sp = take;
+            if (text_width_sz(buf, sidx) > max_px && take > 4) {
+                if (last_sp > 0) take = last_sp;
+                break;
+            }
+            take++;
         }
+        buf[take] = '\0';
         WebLine *wl = &g_web_lines[g_web_line_count++];
         wl->kind = kind;
-        if (take >= sizeof wl->text) take = sizeof wl->text - 1;
-        memcpy(wl->text, src + pos, take); wl->text[take] = '\0';
+        snprintf(wl->text, sizeof wl->text, "%s", buf);
         snprintf(wl->target, sizeof wl->target, "%s", target ? target : "");
+        wl->y = (int16_t)(*cur_y);
+        wl->h = (int16_t)line_h;
+        wl->img_idx = -1;
+        *cur_y += line_h;
         pos += take;
     }
+}
+
+static void web_relayout(void) {
+    int col_x = 0, col_w = 0;
+    web_col_metrics(&col_x, &col_w);
+    (void)col_x;
+    int body_sidx = g_web_reader_size; /* 0=16px, 1=19px, 2=22px */
+    int sp_extra = (g_web_reader_spacing == 0) ? 2 : (g_web_reader_spacing == 1 ? 6 : 12);
+    int body_lh = (int)FONT_PX[body_sidx] + sp_extra;
+    int h1_lh = (int)FONT_PX[3] + 10;
+    int h2_lh = (int)FONT_PX[2] + 8;
+    int h3_lh = (int)FONT_PX[1] + 6;
+    int cur_y = 14;
+    g_web_line_count = 0;
+
+    for (int i = 0; i < g_web_raw_count && g_web_line_count < MAX_WEB_LINES; i++) {
+        WebRawBlock *rb = &g_web_raw[i];
+        switch (rb->kind) {
+            case 6: /* blank */
+                cur_y += (g_web_reader_spacing == 0) ? 6 : (g_web_reader_spacing == 1 ? 10 : 14);
+                break;
+            case 10: { /* horizontal rule */
+                WebLine *wl = &g_web_lines[g_web_line_count++];
+                wl->kind = 10; wl->text[0] = '\0'; wl->target[0] = '\0';
+                cur_y += 6;
+                wl->y = (int16_t)cur_y; wl->h = 10; wl->img_idx = -1;
+                cur_y += 14;
+                break;
+            }
+            case 1: /* H1 */
+                cur_y += 4;
+                web_push_px_wrapped(1, rb->raw, "", 3, col_w - 4, &cur_y, h1_lh);
+                cur_y += 6;
+                break;
+            case 2: /* H2 */
+                cur_y += 10;
+                web_push_px_wrapped(2, rb->raw, "", 2, col_w - 16, &cur_y, h2_lh);
+                cur_y += 6;
+                break;
+            case 7: /* H3 */
+                cur_y += 8;
+                web_push_px_wrapped(7, rb->raw, "", 1, col_w - 8, &cur_y, h3_lh);
+                cur_y += 3;
+                break;
+            case 3: /* bullet */
+                web_push_px_wrapped(3, rb->raw, "", body_sidx, col_w - 22, &cur_y, body_lh);
+                cur_y += 2;
+                break;
+            case 4: /* quote/callout */
+                cur_y += 4;
+                web_push_px_wrapped(4, rb->raw, "", body_sidx, col_w - 28, &cur_y, body_lh + 2);
+                cur_y += 6;
+                break;
+            case 5: /* link pill */
+                cur_y += 4;
+                web_push_px_wrapped(5, rb->raw, rb->target, 0, col_w - 92, &cur_y, 28);
+                cur_y += 6;
+                break;
+            case 9: { /* infobox KV row */
+                WebLine *wl = &g_web_lines[g_web_line_count++];
+                wl->kind = 9;
+                snprintf(wl->target, sizeof wl->target, "%s", rb->target);
+                snprintf(wl->text, sizeof wl->text, "%s", rb->raw);
+                wl->y = (int16_t)cur_y;
+                wl->h = 28;
+                wl->img_idx = -1;
+                cur_y += 29;
+                break;
+            }
+            case 8: { /* image + caption */
+                if (!g_web_reader_images) break;
+                int img_i = web_load_image(rb->target);
+                if (img_i < 0) break;
+                WebImg *im = &g_web_imgs[img_i];
+                int max_iw = col_w - 12;
+                int max_ih = 248;
+                int dw = im->w, dh = im->h;
+                if (dw > max_iw) { dh = (dh * max_iw) / dw; dw = max_iw; }
+                if (dh > max_ih) { dw = (dw * max_ih) / dh; dh = max_ih; }
+                if (dw < 40) dw = 40;
+                if (dh < 24) dh = 24;
+                int cap_h = rb->raw[0] ? 24 : 0;
+                cur_y += 6;
+                WebLine *wl = &g_web_lines[g_web_line_count++];
+                wl->kind = 8;
+                snprintf(wl->text, sizeof wl->text, "%s", rb->raw);
+                snprintf(wl->target, sizeof wl->target, "%s", rb->target);
+                wl->y = (int16_t)cur_y;
+                wl->h = (int16_t)(dh + cap_h + 10);
+                wl->img_idx = (int16_t)img_i;
+                cur_y += wl->h + 8;
+                break;
+            }
+            default: /* body */
+                web_push_px_wrapped(0, rb->raw, "", body_sidx, col_w - 4, &cur_y, body_lh);
+                break;
+        }
+    }
+    g_web_total_h = cur_y + 28;
+    int view_h = g_web_reader_full ? (SCR_H - 12) : (SCR_H - 52 - 36);
+    int max_sy = g_web_total_h > view_h ? (g_web_total_h - view_h) : 0;
+    if (g_web_scroll_y > max_sy) g_web_scroll_y = max_sy;
+    if (g_web_scroll_y < 0) g_web_scroll_y = 0;
 }
 
 static void web_open_page(const char *path, int push_hist) {
     FILE *f = fopen(path, "r");
     if (!f) { show_toast("Could not open page"); return; }
     if (push_hist && g_web_hist_idx < 8) snprintf(g_web_hist[g_web_hist_idx++], 256, "%s", path);
-    g_web_line_count = 0;
-    g_web_line_scroll = 0;
-    snprintf(g_web_cur_title, sizeof g_web_cur_title, "%s", strrchr(path, '/') ? strrchr(path, '/') + 1 : path);
+    web_free_images();
+    snprintf(g_web_cur_path, sizeof g_web_cur_path, "%s", path);
+    snprintf(g_web_cur_dir, sizeof g_web_cur_dir, "%s", path);
+    char *sl = strrchr(g_web_cur_dir, '/');
+    if (sl) *sl = '\0'; else strcpy(g_web_cur_dir, "/sdcard/nzeus/games/web");
+    g_web_raw_count = 0;
+    g_web_scroll_y = 0;
+    g_web_menu_open = 0;
+    snprintf(g_web_cur_title, sizeof g_web_cur_title, "%s", sl ? sl + 1 : path);
+    g_web_cur_site[0] = '\0';
     g_web_cur_url[0] = '\0';
+    g_web_cur_readtime[0] = '\0';
+
     int in_header = 1;
     const char *ext = strrchr(path, '.');
     if (ext && strcasecmp(ext, ".arcweb")) in_header = 0;
     char ln[1024];
-    while (fgets(ln, sizeof ln, f) && g_web_line_count < MAX_WEB_LINES) {
+    while (fgets(ln, sizeof ln, f) && g_web_raw_count < MAX_WEB_RAW) {
         char *nl = strpbrk(ln, "\r\n"); if (nl) *nl = '\0';
         if (in_header) {
             if (!strcmp(ln, "---")) { in_header = 0; continue; }
             if (!strncmp(ln, "TITLE:", 6)) {
                 const char *v = ln + 6; while (*v == ' ') v++;
                 snprintf(g_web_cur_title, sizeof g_web_cur_title, "%s", v);
+            } else if (!strncmp(ln, "SITE:", 5)) {
+                const char *v = ln + 5; while (*v == ' ') v++;
+                snprintf(g_web_cur_site, sizeof g_web_cur_site, "%s", v);
             } else if (!strncmp(ln, "URL:", 4)) {
                 const char *v = ln + 4; while (*v == ' ') v++;
                 snprintf(g_web_cur_url, sizeof g_web_cur_url, "%s", v);
+            } else if (!strncmp(ln, "READTIME:", 9)) {
+                const char *v = ln + 9; while (*v == ' ') v++;
+                snprintf(g_web_cur_readtime, sizeof g_web_cur_readtime, "%s", v);
             }
             continue;
         }
-        if (!ln[0]) web_push_wrapped(6, "", "", 64);
-        else if (!strncmp(ln, "@LINK|", 6)) {
-            char tgt[96] = "", lbl[192] = "";
+        WebRawBlock *rb = &g_web_raw[g_web_raw_count++];
+        rb->target[0] = '\0';
+        if (!ln[0]) { rb->kind = 6; rb->raw[0] = '\0'; }
+        else if (!strcmp(ln, "---")) { rb->kind = 10; rb->raw[0] = '\0'; }
+        else if (!strncmp(ln, "@IMG|", 5)) {
+            rb->kind = 8;
+            char *sep = strchr(ln + 5, '|');
+            if (sep) {
+                size_t tl = (size_t)(sep - (ln + 5));
+                if (tl >= sizeof rb->target) tl = sizeof rb->target - 1;
+                memcpy(rb->target, ln + 5, tl); rb->target[tl] = '\0';
+                snprintf(rb->raw, sizeof rb->raw, "%s", sep + 1);
+            } else {
+                snprintf(rb->target, sizeof rb->target, "%s", ln + 5);
+                rb->raw[0] = '\0';
+            }
+        } else if (!strncmp(ln, "@KV|", 4)) {
+            rb->kind = 9;
+            char *sep = strchr(ln + 4, '|');
+            if (sep) {
+                size_t tl = (size_t)(sep - (ln + 4));
+                if (tl >= sizeof rb->target) tl = sizeof rb->target - 1;
+                memcpy(rb->target, ln + 4, tl); rb->target[tl] = '\0';
+                snprintf(rb->raw, sizeof rb->raw, "%s", sep + 1);
+            } else {
+                snprintf(rb->target, sizeof rb->target, "%s", ln + 4);
+                rb->raw[0] = '\0';
+            }
+        } else if (!strncmp(ln, "@LINK|", 6)) {
+            rb->kind = 5;
             char *sep = strchr(ln + 6, '|');
             if (sep) {
                 size_t tl = (size_t)(sep - (ln + 6));
-                if (tl >= sizeof tgt) tl = sizeof tgt - 1;
-                memcpy(tgt, ln + 6, tl); tgt[tl] = '\0';
-                snprintf(lbl, sizeof lbl, "%s", sep + 1);
-            } else snprintf(lbl, sizeof lbl, "%s", ln + 6);
-            web_push_wrapped(5, lbl, tgt, 56);
-        } else if (!strncmp(ln, "## ", 3)) web_push_wrapped(2, ln + 3, "", 50);
-        else if (!strncmp(ln, "# ", 2))  web_push_wrapped(1, ln + 2, "", 42);
-        else if (!strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2)) web_push_wrapped(3, ln + 2, "", 60);
-        else if (!strncmp(ln, "> ", 2))  web_push_wrapped(4, ln + 2, "", 58);
-        else web_push_wrapped(0, ln, "", 64);
+                if (tl >= sizeof rb->target) tl = sizeof rb->target - 1;
+                memcpy(rb->target, ln + 6, tl); rb->target[tl] = '\0';
+                snprintf(rb->raw, sizeof rb->raw, "%s", sep + 1);
+            } else snprintf(rb->raw, sizeof rb->raw, "%s", ln + 6);
+        } else if (!strncmp(ln, "### ", 4)) { rb->kind = 7; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 4); }
+        else if (!strncmp(ln, "## ", 3)) { rb->kind = 2; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 3); }
+        else if (!strncmp(ln, "# ", 2))  { rb->kind = 1; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
+        else if (!strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2)) { rb->kind = 3; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
+        else if (!strncmp(ln, "> ", 2))  { rb->kind = 4; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
+        else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
     }
     fclose(f);
+    web_relayout();
     g_web_mode = 1;
 }
 
 static void render_browser(const Theme *th) {
-    fill_screen(th->bg);
     Color pulse = get_pulse_color(th);
     if (g_web_mode == 0) {
+        fill_screen(th->bg);
         stroke_circle(34, 31, 11, 2.0f, th->accent, 255);
         draw_line_aa(23.0f, 31.0f, 45.0f, 31.0f, 1.4f, th->accent, 255);
         draw_text_sz(56, 20, "Browser", 3, th->text, 255);
-        draw_text_sz(182, 27, "Offline Saved Pages", 0, th->muted, 255);
+        draw_text_sz(182, 27, "Offline Reader", 0, th->muted, 255);
         fill_rect(18, 56, SCR_W - 36, 1, th->divider, 255);
 
         if (g_web_count == 0) {
             draw_text_centered_sz(SCR_W / 2, 198, "No saved pages yet.", 2, th->text, 255, 420);
             draw_text_centered_sz(SCR_W / 2, 236, "Use the WEB tab in Project Arcadia Manager", 0, th->muted, 255, 460);
-            draw_text_centered_sz(SCR_W / 2, 260, "to catch links for offline reading on this console.", 0, th->muted, 255, 460);
+            draw_text_centered_sz(SCR_W / 2, 260, "to save articles with images for offline reading.", 0, th->muted, 255, 460);
             draw_text_centered_sz(SCR_W / 2, 288, "Folder: Games\\web\\ (.arcweb, .txt, .md)", 0, th->accent, 255, 460);
         } else {
             int vis = 7;
@@ -3927,49 +4157,187 @@ static void render_browser(const Theme *th) {
                 } else {
                     fill_rrect(20, ry, SCR_W - 40, 44, 8, th->card, 255);
                 }
-                draw_text_clipped(34, ry + 6, wp->title, 1, th->text, 255, 520);
-                char meta[110];
-                snprintf(meta, sizeof meta, "%s%s%s", wp->domain[0] ? wp->domain : wp->fname, wp->saved[0] ? "  |  " : "", wp->saved);
+                draw_text_clipped(34, ry + 6, wp->title, 1, th->text, 255, 460);
+                char meta[120];
+                snprintf(meta, sizeof meta, "%s%s%s%s%s",
+                    wp->domain[0] ? wp->domain : wp->fname,
+                    wp->saved[0] ? "  |  " : "", wp->saved,
+                    wp->readtime[0] ? "  |  " : "", wp->readtime);
                 draw_text_clipped(34, ry + 26, meta, 0, th->muted, 255, 520);
             }
         }
-        draw_footer(th, g_web_count > 0 ? "A Open   X Delete   B Home" : "B Home");
+        draw_footer(th, g_web_count > 0 ? "A Read   X Delete   B Home" : "B Home");
         return;
     }
 
-    fill_rect(0, 0, SCR_W, 50, th->sidebar_bg, 255);
-    draw_text_clipped(20, 9, g_web_cur_title, 1, th->text, 255, 540);
-    if (g_web_cur_url[0]) draw_text_clipped(20, 30, g_web_cur_url, 0, th->muted, 255, 540);
-    int pct = g_web_line_count > 16 ? (int)((g_web_line_scroll * 100) / (g_web_line_count - 16)) : 100;
-    if (pct > 100) pct = 100;
-    char pb[16]; snprintf(pb, sizeof pb, "%d%%", pct);
-    draw_text_sz(SCR_W - 62, 16, pb, 0, th->accent, 255);
-    fill_rect(0, 50, SCR_W, 2, th->accent, 255);
+    /* Edge-Mobile Reader color palette */
+    Color r_bg = th->bg, r_bar = th->sidebar_bg, r_card = th->card;
+    Color r_txt = th->text, r_muted = th->muted, r_acc = th->accent, r_div = th->divider;
+    if (g_web_reader_theme == 1) { /* Paper (warm ivory) */
+        r_bg = (Color){251, 245, 230}; r_bar = (Color){243, 235, 214}; r_card = (Color){241, 233, 211};
+        r_txt = (Color){38, 32, 24};   r_muted = (Color){120, 108, 88}; r_acc = (Color){180, 96, 28}; r_div = (Color){218, 206, 180};
+    } else if (g_web_reader_theme == 2) { /* Sepia */
+        r_bg = (Color){240, 225, 194}; r_bar = (Color){228, 210, 173}; r_card = (Color){226, 207, 168};
+        r_txt = (Color){58, 44, 29};   r_muted = (Color){118, 94, 66}; r_acc = (Color){166, 78, 24}; r_div = (Color){200, 180, 142};
+    } else if (g_web_reader_theme == 3) { /* Night (OLED) */
+        r_bg = (Color){17, 19, 24};    r_bar = (Color){26, 29, 36};    r_card = (Color){28, 32, 40};
+        r_txt = (Color){230, 232, 237}; r_muted = (Color){142, 150, 166}; r_acc = (Color){82, 182, 255}; r_div = (Color){46, 52, 64};
+    }
 
-    int y = 62, max_vis = 16;
-    for (int i = 0; i < max_vis && g_web_line_scroll + i < g_web_line_count; i++) {
-        WebLine *wl = &g_web_lines[g_web_line_scroll + i];
-        if (wl->kind == 6) { y += 16; continue; }
-        if (wl->kind == 1) { draw_text_clipped(20, y, wl->text, 2, th->accent, 255, SCR_W - 44); y += 28; }
-        else if (wl->kind == 2) { draw_text_clipped(20, y, wl->text, 1, th->text, 255, SCR_W - 44); y += 24; }
-        else if (wl->kind == 3) { fill_circle(28, y + 8, 3, th->accent, 255); draw_text_clipped(38, y, wl->text, 0, th->text, 255, SCR_W - 62); y += 22; }
-        else if (wl->kind == 4) { fill_rrect(20, y - 2, SCR_W - 44, 21, 4, th->chip_bg, 255); draw_text_clipped(28, y, wl->text, 0, th->text, 255, SCR_W - 60); y += 23; }
-        else if (wl->kind == 5) {
-            fill_rrect(20, y - 2, SCR_W - 44, 22, 5, th->row_sel, 255);
-            draw_text_clipped(28, y, wl->text, 0, th->accent, 255, SCR_W - 108);
-            draw_text_sz(SCR_W - 84, y, "[LINK]", 0, th->accent, 255);
-            y += 24;
-        } else { draw_text_clipped(20, y, wl->text, 0, th->text, 255, SCR_W - 44); y += 22; }
-        if (y > SCR_H - 46) break;
+    fill_screen(r_bg);
+    int top_h = g_web_reader_full ? 4 : 52;
+    int bot_h = g_web_reader_full ? 0 : 34;
+    int view_h = SCR_H - top_h - bot_h;
+    int col_x = 0, col_w = 0;
+    web_col_metrics(&col_x, &col_w);
+    int body_sidx = g_web_reader_size;
+
+    /* Draw formatted blocks (clipped cleanly by painting chrome bars AFTER content!) */
+    for (int i = 0; i < g_web_line_count; i++) {
+        WebLine *wl = &g_web_lines[i];
+        int sy = top_h + wl->y - g_web_scroll_y;
+        if (sy + wl->h < 0 || sy > SCR_H) continue;
+        switch (wl->kind) {
+            case 1: /* H1 */
+                draw_text_sz(col_x, sy, wl->text, 3, r_txt, 255);
+                fill_rect(col_x, sy + wl->h - 4, col_w > 180 ? 120 : col_w, 3, r_acc, 255);
+                break;
+            case 2: /* H2 */
+                fill_rect(col_x, sy + 4, 4, wl->h - 10, r_acc, 255);
+                draw_text_sz(col_x + 12, sy + 1, wl->text, 2, r_txt, 255);
+                break;
+            case 7: /* H3 */
+                draw_text_sz(col_x, sy, wl->text, 1, r_acc, 255);
+                break;
+            case 3: /* Bullet */
+                fill_circle(col_x + 8, sy + (int)FONT_PX[body_sidx] / 2 + 1, 3, r_acc, 255);
+                draw_text_sz(col_x + 20, sy, wl->text, body_sidx, r_txt, 255);
+                break;
+            case 4: /* Callout / Quote */
+                fill_rect(col_x, sy - 2, col_w, wl->h + 2, r_card, 255);
+                fill_rect(col_x, sy - 2, 4, wl->h + 2, r_acc, 255);
+                draw_text_sz(col_x + 14, sy + 1, wl->text, body_sidx, r_muted, 255);
+                break;
+            case 5: /* Link pill */
+                fill_rrect(col_x, sy, col_w, 26, 6, r_card, 255);
+                stroke_rrect(col_x, sy, col_w, 26, 6, 1, r_acc, 180);
+                draw_text_clipped(col_x + 10, sy + 5, wl->text, 0, r_acc, 255, col_w - 82);
+                draw_text_sz(col_x + col_w - 64, sy + 5, "OPEN >", 0, r_acc, 255);
+                break;
+            case 9: { /* Wikipedia Infobox KV row */
+                int kw = col_w * 34 / 100;
+                if (kw < 110) kw = 110;
+                fill_rect(col_x, sy, col_w, wl->h, r_card, 255);
+                fill_rect(col_x, sy, kw, wl->h, r_bar, 255);
+                fill_rect(col_x, sy + wl->h - 1, col_w, 1, r_div, 255);
+                draw_text_clipped(col_x + 10, sy + 6, wl->target, 0, r_muted, 255, kw - 16);
+                draw_text_clipped(col_x + kw + 10, sy + 6, wl->text, 0, r_txt, 255, col_w - kw - 16);
+                break;
+            }
+            case 10: /* Horizontal rule */
+                fill_rect(col_x, sy + 4, col_w, 1, r_div, 255);
+                break;
+            case 8: { /* Embedded image + caption */
+                if (wl->img_idx < 0 || wl->img_idx >= g_web_img_count) break;
+                WebImg *im = &g_web_imgs[wl->img_idx];
+                if (!im->rgb) break;
+                int max_iw = col_w - 12, max_ih = 248;
+                int dw = im->w, dh = im->h;
+                if (dw > max_iw) { dh = (dh * max_iw) / dw; dw = max_iw; }
+                if (dh > max_ih) { dw = (dw * max_ih) / dh; dh = max_ih; }
+                int ix = col_x + (col_w - dw) / 2;
+                fill_rrect(ix - 4, sy - 2, dw + 8, dh + 8, 8, r_card, 255);
+                blit_rgb_rrect(ix, sy + 2, dw, dh, 6, im->rgb, im->w, im->h);
+                stroke_rrect(ix - 4, sy - 2, dw + 8, dh + 8, 8, 1, r_div, 255);
+                if (wl->text[0]) {
+                    draw_text_centered_sz(SCR_W / 2, sy + dh + 10, wl->text, 0, r_muted, 255, col_w - 8);
+                }
+                break;
+            }
+            case 0: /* Body line */
+                draw_text_sz(col_x, sy, wl->text, body_sidx, r_txt, 255);
+                break;
+            default: break;
+        }
     }
-    if (g_web_line_count > max_vis) {
-        int bh = 370, by = 60;
-        fill_rect(SCR_W - 8, by, 4, bh, th->divider, 140);
-        int thm = (bh * max_vis) / g_web_line_count; if (thm < 24) thm = 24;
-        int ty = by + ((bh - thm) * g_web_line_scroll) / (g_web_line_count - max_vis);
-        fill_rect(SCR_W - 8, ty, 4, thm, th->accent, 255);
+
+    /* Progress computation */
+    int max_sy = g_web_total_h > view_h ? (g_web_total_h - view_h) : 0;
+    int pct = max_sy > 0 ? (g_web_scroll_y * 100) / max_sy : 100;
+    if (pct > 100) pct = 100;
+
+    /* Chrome bars (painted over scrolling content for crisp clipping!) */
+    if (!g_web_reader_full) {
+        fill_rect(0, 0, SCR_W, top_h, r_bar, 255);
+        draw_text_clipped(18, 7, g_web_cur_title, 1, r_txt, 255, 440);
+        char sub[128];
+        snprintf(sub, sizeof sub, "%s%s%s",
+            g_web_cur_site[0] ? g_web_cur_site : g_web_cur_url,
+            g_web_cur_readtime[0] ? "   -   " : "",
+            g_web_cur_readtime);
+        if (sub[0]) draw_text_clipped(18, 29, sub, 0, r_muted, 255, 450);
+        /* Edge-style "Aa" badge pill */
+        fill_rrect(SCR_W - 120, 11, 50, 28, 14, r_card, 255);
+        stroke_rrect(SCR_W - 120, 11, 50, 28, 14, 1, r_acc, 220);
+        draw_text_centered_sz(SCR_W - 95, 16, "Aa", 1, r_acc, 255, 44);
+        char pb[16]; snprintf(pb, sizeof pb, "%d%%", pct);
+        draw_text_sz(SCR_W - 56, 17, pb, 0, r_muted, 255);
+        fill_rect(0, top_h - 3, SCR_W, 3, r_div, 255);
+        fill_rect(0, top_h - 3, (SCR_W * pct) / 100, 3, r_acc, 255);
+
+        /* Thin scrollbar */
+        if (max_sy > 0) {
+            int bh = view_h - 16, by = top_h + 8;
+            fill_rect(SCR_W - 6, by, 3, bh, r_div, 140);
+            int thm = (bh * view_h) / g_web_total_h; if (thm < 22) thm = 22;
+            int ty = by + ((bh - thm) * g_web_scroll_y) / max_sy;
+            fill_rect(SCR_W - 6, ty, 3, thm, r_acc, 255);
+        }
+
+        fill_rect(0, SCR_H - bot_h, SCR_W, bot_h, r_bar, 255);
+        fill_rect(0, SCR_H - bot_h, SCR_W, 1, r_div, 255);
+        draw_text_centered_sz(SCR_W / 2, SCR_H - 25,
+            "Up/Dn Scroll   L1/R1 Page   X Reader (Aa)   Y Full   B Back", 0, r_muted, 255, SCR_W - 24);
+    } else {
+        /* Distraction-free Edge-Mobile fullscreen: only a sleek 4px progress line at top! */
+        fill_rect(0, 0, SCR_W, 4, r_div, 255);
+        fill_rect(0, 0, (SCR_W * pct) / 100, 4, r_acc, 255);
     }
-    draw_footer(th, "Up/Down Scroll   L1/R1 Page   A Link   B Back");
+
+    /* Edge-Mobile "Aa" Reading Mode Bottom Sheet */
+    if (g_web_menu_open) {
+        int sx = 52, sw = SCR_W - 104, sh = 248, sy = SCR_H - sh - (g_web_reader_full ? 18 : 44);
+        fill_rrect(sx - 2, sy - 2, sw + 4, sh + 4, 16, (Color){0, 0, 0}, 90);
+        fill_rrect(sx, sy, sw, sh, 14, r_bar, 255);
+        stroke_rrect(sx, sy, sw, sh, 14, 2, r_acc, 255);
+        draw_text_sz(sx + 20, sy + 12, "Reading Mode  (Aa)", 2, r_txt, 255);
+        draw_text_sz(sx + sw - 120, sy + 18, "L/R Change", 0, r_muted, 255);
+        fill_rect(sx + 16, sy + 44, sw - 32, 1, r_div, 255);
+
+        static const char *theme_names[4] = { "OS Theme", "Paper", "Sepia", "Night" };
+        static const char *size_names[3]  = { "Small", "Medium", "Large" };
+        static const char *sp_names[3]    = { "Compact", "Normal", "Relaxed" };
+        static const char *mg_names[2]    = { "Wide", "Focus" };
+        const char *labels[5] = { "Page Color", "Text Size", "Line Spacing", "Margins", "Images" };
+        const char *vals[5] = {
+            theme_names[g_web_reader_theme],
+            size_names[g_web_reader_size],
+            sp_names[g_web_reader_spacing],
+            mg_names[g_web_reader_margin],
+            g_web_reader_images ? "Show" : "Hide"
+        };
+        for (int r = 0; r < 5; r++) {
+            int ry = sy + 54 + r * 36;
+            if (r == g_web_menu_sel) {
+                fill_rrect(sx + 14, ry, sw - 28, 32, 8, r_card, 255);
+                stroke_rrect(sx + 14, ry, sw - 28, 32, 8, 2, r_acc, 255);
+            }
+            draw_text_sz(sx + 26, ry + 7, labels[r], 0, r_txt, 255);
+            char vb[48]; snprintf(vb, sizeof vb, "<  %s  >", vals[r]);
+            int vw = text_width_sz(vb, 0);
+            draw_text_sz(sx + sw - 28 - vw, ry + 7, vb, 0, r == g_web_menu_sel ? r_acc : r_muted, 255);
+        }
+    }
 }
 
 static void deck_load_defaults_and_ini(void) {
@@ -5508,14 +5876,26 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                     if (g_web_mode == 0 && g_web_count > 0) {
                         web_open_page(g_web_pages[g_web_sel].path, 1);
                     } else if (g_web_mode == 1) {
-                        for (int i = 0; i < 16 && g_web_line_scroll + i < g_web_line_count; i++) {
-                            WebLine *wl = &g_web_lines[g_web_line_scroll + i];
-                            if (wl->kind == 5 && wl->target[0]) {
-                                char tp[320];
-                                snprintf(tp, sizeof tp, "/sdcard/nzeus/games/web/%s", wl->target);
-                                if (access(tp, R_OK) == 0) web_open_page(tp, 1);
-                                else show_toast("Linked page not cached");
-                                break;
+                        if (g_web_menu_open) {
+                            if (g_web_menu_sel == 0) g_web_reader_theme = (g_web_reader_theme + 1) % 4;
+                            else if (g_web_menu_sel == 1) g_web_reader_size = (g_web_reader_size + 1) % 3;
+                            else if (g_web_menu_sel == 2) g_web_reader_spacing = (g_web_reader_spacing + 1) % 3;
+                            else if (g_web_menu_sel == 3) g_web_reader_margin = !g_web_reader_margin;
+                            else if (g_web_menu_sel == 4) g_web_reader_images = !g_web_reader_images;
+                            web_relayout();
+                        } else {
+                            int top_h = g_web_reader_full ? 4 : 52;
+                            int view_h = SCR_H - top_h - (g_web_reader_full ? 0 : 34);
+                            for (int i = 0; i < g_web_line_count; i++) {
+                                WebLine *wl = &g_web_lines[i];
+                                int sy = top_h + wl->y - g_web_scroll_y;
+                                if (wl->kind == 5 && wl->target[0] && sy >= top_h - 4 && sy < top_h + view_h) {
+                                    char tp[320];
+                                    snprintf(tp, sizeof tp, "%s/%s", g_web_cur_dir[0] ? g_web_cur_dir : "/sdcard/nzeus/games/web", wl->target);
+                                    if (access(tp, R_OK) == 0) web_open_page(tp, 1);
+                                    else show_toast("Linked page not cached");
+                                    break;
+                                }
                             }
                         }
                     }
@@ -5591,9 +5971,11 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             else set_screen(SCR_HOME);
         } else if (g_screen == SCR_BROWSER) {
             if (g_web_mode == 1) {
-                if (g_web_hist_idx > 1) { g_web_hist_idx--; web_open_page(g_web_hist[g_web_hist_idx - 1], 0); }
-                else { g_web_hist_idx = 0; g_web_mode = 0; }
-            } else set_screen(SCR_HOME);
+                if (g_web_menu_open) { g_web_menu_open = 0; }
+                else if (g_web_reader_full) { g_web_reader_full = 0; web_relayout(); }
+                else if (g_web_hist_idx > 1) { g_web_hist_idx--; web_open_page(g_web_hist[g_web_hist_idx - 1], 0); }
+                else { web_free_images(); g_web_hist_idx = 0; g_web_mode = 0; }
+            } else { web_free_images(); set_screen(SCR_HOME); }
         } else if (g_screen == SCR_MEDIA) {
             if (g_media_confirm_del) g_media_confirm_del = 0;
             else if (g_media_select_mode) { g_media_select_mode = 0; memset(g_media_marked, 0, sizeof g_media_marked); }
@@ -5787,12 +6169,32 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                 show_toast("Deleted saved page");
                 web_scan_pages();
             }
+        } else if (g_web_menu_open) {
+            if (code == KEY_UP && g_web_menu_sel > 0) g_web_menu_sel--;
+            else if (code == KEY_DOWN && g_web_menu_sel < 4) g_web_menu_sel++;
+            else if (code == KEY_LEFT || code == KEY_RIGHT) {
+                int dir = code == KEY_RIGHT ? 1 : -1;
+                if (g_web_menu_sel == 0) g_web_reader_theme = (g_web_reader_theme + dir + 4) % 4;
+                else if (g_web_menu_sel == 1) g_web_reader_size = (g_web_reader_size + dir + 3) % 3;
+                else if (g_web_menu_sel == 2) g_web_reader_spacing = (g_web_reader_spacing + dir + 3) % 3;
+                else if (g_web_menu_sel == 3) g_web_reader_margin = !g_web_reader_margin;
+                else if (g_web_menu_sel == 4) g_web_reader_images = !g_web_reader_images;
+                web_relayout();
+            } else if (code == KEY_SPACE) {
+                g_web_menu_open = 0;
+            }
         } else {
-            int max_s = g_web_line_count > 14 ? g_web_line_count - 14 : 0;
-            if (code == KEY_UP && g_web_line_scroll > 0) g_web_line_scroll--;
-            else if (code == KEY_DOWN && g_web_line_scroll < max_s) g_web_line_scroll++;
-            else if (code == KEY_TAB) { g_web_line_scroll -= 10; if (g_web_line_scroll < 0) g_web_line_scroll = 0; }
-            else if (code == KEY_BACKSPACE) { g_web_line_scroll += 10; if (g_web_line_scroll > max_s) g_web_line_scroll = max_s; }
+            int top_h = g_web_reader_full ? 4 : 52;
+            int view_h = SCR_H - top_h - (g_web_reader_full ? 0 : 34);
+            int max_sy = g_web_total_h > view_h ? (g_web_total_h - view_h) : 0;
+            if (code == KEY_UP) { g_web_scroll_y -= 48; if (g_web_scroll_y < 0) g_web_scroll_y = 0; }
+            else if (code == KEY_DOWN) { g_web_scroll_y += 48; if (g_web_scroll_y > max_sy) g_web_scroll_y = max_sy; }
+            else if (code == KEY_TAB) { g_web_scroll_y -= (view_h - 48); if (g_web_scroll_y < 0) g_web_scroll_y = 0; }
+            else if (code == KEY_BACKSPACE) { g_web_scroll_y += (view_h - 48); if (g_web_scroll_y > max_sy) g_web_scroll_y = max_sy; }
+            else if (code == KEY_PAGEDOWN) { g_web_scroll_y = 0; }
+            else if (code == KEY_PAGEUP) { g_web_scroll_y = max_sy; }
+            else if (code == KEY_SPACE) { g_web_menu_open = 1; g_web_menu_sel = 0; }
+            else if (code == KEY_LEFTSHIFT) { g_web_reader_full = !g_web_reader_full; web_relayout(); show_toast(g_web_reader_full ? "Fullscreen Reading (B/Y exit)" : "Reader bars shown"); }
         }
         return;
     }
