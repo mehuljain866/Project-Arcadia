@@ -522,9 +522,19 @@ typedef struct {
     char saved[24];
     char readtime[32];
 } WebPage;
+/* Inline rich-text style bitmask per rendered character */
+#define WS_BOLD   0x01
+#define WS_ITALIC 0x02
+#define WS_UNDER  0x04
+#define WS_STRIKE 0x08
+#define WS_CODE   0x10
+#define WS_LINK   0x20
+#define WS_DIM    0x40
+
 typedef struct {
-    uint8_t kind; /* 0=body, 1=h1, 2=h2, 3=bullet, 4=quote, 5=link, 6=blank, 7=h3, 8=img, 9=kv, 10=hr */
+    uint8_t kind; /* 0=body, 1=h1, 2=h2, 3=bullet, 4=quote, 5=link, 6=blank, 7=h3, 8=img, 9=kv, 10=hr, 11=codeblock */
     char text[140];
+    uint8_t style[140];
     char target[128]; /* link file, image rel path, or kv label */
     int16_t y, h;
     int16_t img_idx;
@@ -3898,28 +3908,219 @@ static void web_scan_pages(void) {
     if (g_web_sel < 0) g_web_sel = 0;
 }
 
+/* Parse popular inline markup into plain text + per-char style flags.
+ * Supports:
+ *   Markdown/GFM: **bold**, __bold__, *italic*, _italic_, ***bold+it***, ~~strike~~, ++under++, `code`, [label](url)
+ *   MediaWiki/Wikipedia: '''''bold+it''''', '''bold''', ''italic'', [[Page|label]], [[Page]], [1] citation dim
+ *   BBCode: [b]...[/b], [i]...[/i], [u]...[/u], [s]...[/s], [code]...[/code], [url=...]label[/url]
+ *   HTML-lite: <b>/<strong>, <i>/<em>, <u>/<ins>, <s>/<del>/<strike>, <code>, <a>, <sup>
+ */
+static int web_match_ci(const char *s, const char *lit) {
+    size_t n = strlen(lit);
+    for (size_t i = 0; i < n; i++) {
+        char a = s[i], b = lit[i];
+        if (!a) return 0;
+        if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+        if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static void web_parse_inline(const char *src, char *out, uint8_t *st, size_t max_out) {
+    size_t o = 0;
+    uint8_t cur = 0;
+    const char *p = src ? src : "";
+    while (*p && o + 1 < max_out) {
+        /* Inline code: `...` (no nested parsing inside code) */
+        if (*p == '`') {
+            if (cur & WS_CODE) { cur &= (uint8_t)~WS_CODE; p++; continue; }
+            const char *end = strchr(p + 1, '`');
+            if (end && end > p + 1) {
+                p++;
+                while (p < end && o + 1 < max_out) { out[o] = *p++; st[o] = (uint8_t)(cur | WS_CODE); o++; }
+                if (*p == '`') p++;
+                continue;
+            }
+        }
+        /* MediaWiki quotes: ''''' (bold+italic), ''' (bold), '' (italic) */
+        if (!strncmp(p, "'''''", 5)) { cur ^= (uint8_t)(WS_BOLD | WS_ITALIC); p += 5; continue; }
+        if (!strncmp(p, "'''", 3))   { cur ^= WS_BOLD; p += 3; continue; }
+        if (!strncmp(p, "''", 2))    { cur ^= WS_ITALIC; p += 2; continue; }
+        /* Markdown bold/italic/strike/under */
+        if (!strncmp(p, "***", 3))   { cur ^= (uint8_t)(WS_BOLD | WS_ITALIC); p += 3; continue; }
+        if (!strncmp(p, "**", 2))    { cur ^= WS_BOLD; p += 2; continue; }
+        if (!strncmp(p, "__", 2))    { cur ^= WS_BOLD; p += 2; continue; }
+        if (!strncmp(p, "~~", 2))    { cur ^= WS_STRIKE; p += 2; continue; }
+        if (!strncmp(p, "++", 2))    { cur ^= WS_UNDER; p += 2; continue; }
+        if (*p == '*' && (cur & WS_ITALIC || (p[1] && p[1] != ' '))) {
+            if (cur & WS_ITALIC) { cur &= (uint8_t)~WS_ITALIC; p++; continue; }
+            const char *cl = strchr(p + 1, '*');
+            if (cl && cl > p + 1 && cl[-1] != ' ') { cur |= WS_ITALIC; p++; continue; }
+        }
+        if (*p == '_' && (cur & WS_ITALIC || (p[1] && p[1] != ' ' && (p == src || p[-1] == ' ' || p[-1] == '(')))) {
+            if (cur & WS_ITALIC) { cur &= (uint8_t)~WS_ITALIC; p++; continue; }
+            const char *cl = strchr(p + 1, '_');
+            if (cl && cl > p + 1 && cl[-1] != ' ') { cur |= WS_ITALIC; p++; continue; }
+        }
+        /* MediaWiki [[Page|label]] or [[Page]] */
+        if (!strncmp(p, "[[", 2)) {
+            const char *end = strstr(p + 2, "]]");
+            if (end && end > p + 2 && (size_t)(end - p) < 160) {
+                const char *bar = memchr(p + 2, '|', (size_t)(end - (p + 2)));
+                const char *lp = bar ? bar + 1 : p + 2;
+                while (lp < end && o + 1 < max_out) { out[o] = *lp++; st[o] = (uint8_t)(cur | WS_LINK); o++; }
+                p = end + 2;
+                continue;
+            }
+        }
+        /* Markdown link [label](url) */
+        if (*p == '[') {
+            const char *rb = strchr(p + 1, ']');
+            if (rb && rb[1] == '(') {
+                const char *rp = strchr(rb + 2, ')');
+                if (rp && (size_t)(rp - p) < 280) {
+                    const char *lp = p + 1;
+                    while (lp < rb && o + 1 < max_out) { out[o] = *lp++; st[o] = (uint8_t)(cur | WS_LINK); o++; }
+                    p = rp + 1;
+                    continue;
+                }
+            }
+            /* Wikipedia citation marker [1], [2], [citation needed] */
+            if (rb && rb > p + 1 && (size_t)(rb - p) <= 4) {
+                int alldig = 1;
+                for (const char *q = p + 1; q < rb; q++) if (*q < '0' || *q > '9') alldig = 0;
+                if (alldig) {
+                    while (p <= rb && o + 1 < max_out) { out[o] = *p++; st[o] = (uint8_t)(cur | WS_DIM); o++; }
+                    continue;
+                }
+            }
+            /* BBCode tags */
+            if (web_match_ci(p, "[b]"))      { cur |= WS_BOLD;   p += 3; continue; }
+            if (web_match_ci(p, "[/b]"))     { cur &= (uint8_t)~WS_BOLD;   p += 4; continue; }
+            if (web_match_ci(p, "[i]"))      { cur |= WS_ITALIC; p += 3; continue; }
+            if (web_match_ci(p, "[/i]"))     { cur &= (uint8_t)~WS_ITALIC; p += 4; continue; }
+            if (web_match_ci(p, "[u]"))      { cur |= WS_UNDER;  p += 3; continue; }
+            if (web_match_ci(p, "[/u]"))     { cur &= (uint8_t)~WS_UNDER;  p += 4; continue; }
+            if (web_match_ci(p, "[s]"))      { cur |= WS_STRIKE; p += 3; continue; }
+            if (web_match_ci(p, "[/s]"))     { cur &= (uint8_t)~WS_STRIKE; p += 4; continue; }
+            if (web_match_ci(p, "[code]"))   { cur |= WS_CODE;   p += 6; continue; }
+            if (web_match_ci(p, "[/code]"))  { cur &= (uint8_t)~WS_CODE;   p += 7; continue; }
+            if (web_match_ci(p, "[/url]"))   { cur &= (uint8_t)~WS_LINK;   p += 6; continue; }
+            if (web_match_ci(p, "[url="))    {
+                const char *gt = strchr(p, ']');
+                if (gt && (size_t)(gt - p) < 220) { cur |= WS_LINK; p = gt + 1; continue; }
+            }
+        }
+        /* HTML-lite inline tags */
+        if (*p == '<') {
+            if (web_match_ci(p, "<b>"))           { cur |= WS_BOLD;   p += 3; continue; }
+            if (web_match_ci(p, "</b>"))          { cur &= (uint8_t)~WS_BOLD;   p += 4; continue; }
+            if (web_match_ci(p, "<strong>"))      { cur |= WS_BOLD;   p += 8; continue; }
+            if (web_match_ci(p, "</strong>"))     { cur &= (uint8_t)~WS_BOLD;   p += 9; continue; }
+            if (web_match_ci(p, "<i>"))           { cur |= WS_ITALIC; p += 3; continue; }
+            if (web_match_ci(p, "</i>"))          { cur &= (uint8_t)~WS_ITALIC; p += 4; continue; }
+            if (web_match_ci(p, "<em>"))          { cur |= WS_ITALIC; p += 4; continue; }
+            if (web_match_ci(p, "</em>"))         { cur &= (uint8_t)~WS_ITALIC; p += 5; continue; }
+            if (web_match_ci(p, "<u>"))           { cur |= WS_UNDER;  p += 3; continue; }
+            if (web_match_ci(p, "</u>"))          { cur &= (uint8_t)~WS_UNDER;  p += 4; continue; }
+            if (web_match_ci(p, "<ins>"))         { cur |= WS_UNDER;  p += 5; continue; }
+            if (web_match_ci(p, "</ins>"))        { cur &= (uint8_t)~WS_UNDER;  p += 6; continue; }
+            if (web_match_ci(p, "<s>"))           { cur |= WS_STRIKE; p += 3; continue; }
+            if (web_match_ci(p, "</s>"))          { cur &= (uint8_t)~WS_STRIKE; p += 4; continue; }
+            if (web_match_ci(p, "<del>"))         { cur |= WS_STRIKE; p += 5; continue; }
+            if (web_match_ci(p, "</del>"))        { cur &= (uint8_t)~WS_STRIKE; p += 6; continue; }
+            if (web_match_ci(p, "<strike>"))      { cur |= WS_STRIKE; p += 8; continue; }
+            if (web_match_ci(p, "</strike>"))     { cur &= (uint8_t)~WS_STRIKE; p += 9; continue; }
+            if (web_match_ci(p, "<code>"))        { cur |= WS_CODE;   p += 6; continue; }
+            if (web_match_ci(p, "</code>"))       { cur &= (uint8_t)~WS_CODE;   p += 7; continue; }
+            if (web_match_ci(p, "<sup>"))         { cur |= WS_DIM;    p += 5; continue; }
+            if (web_match_ci(p, "</sup>"))        { cur &= (uint8_t)~WS_DIM;    p += 6; continue; }
+            if (web_match_ci(p, "</a>"))          { cur &= (uint8_t)~WS_LINK;   p += 4; continue; }
+            if (web_match_ci(p, "<a "))           {
+                const char *gt = strchr(p, '>');
+                if (gt && (size_t)(gt - p) < 260) { cur |= WS_LINK; p = gt + 1; continue; }
+            }
+        }
+        out[o] = *p++;
+        st[o] = cur;
+        o++;
+    }
+    out[o] = '\0';
+}
+
+/* Rich text renderer: faux-bold double-stamp, true shear italics, underline, strike, inline code pill, link tint */
+static void draw_text_rich(int x, int y, const char *s, const uint8_t *styles, int sidx, Color base, Color muted, Color acc, Color code_bg, uint8_t alpha) {
+    if (!g_font_ok || !s || alpha == 0) return;
+    int baseline = y + g_ascent[sidx];
+    int cx = x;
+    int lh = (int)FONT_PX[sidx];
+    for (int k = 0; s[k]; k++) {
+        unsigned char ch = (unsigned char)s[k];
+        if (ch < 32 || ch >= 128) continue;
+        const CachedGlyph *cg = &g_glyphs[sidx][ch - 32];
+        uint8_t st = styles ? styles[k] : 0;
+        Color col = (st & WS_LINK) ? acc : ((st & WS_STRIKE) || (st & WS_DIM) ? muted : ((st & WS_CODE) ? acc : base));
+        int adv = cg->adv + ((st & WS_BOLD) ? 1 : 0);
+        if (st & WS_CODE) fill_rect(cx - 1, y - 1, adv + 2, lh + 4, code_bg, 255);
+        if (cg->bmp) {
+            int italic = (st & WS_ITALIC) != 0;
+            int bold = (st & WS_BOLD) != 0;
+            for (int j = 0; j < cg->h; j++) {
+                int py = baseline + cg->yoff + j;
+                int shear = italic ? ((baseline - py) * 2) / 9 : 0;
+                const uint8_t *row = cg->bmp + j * cg->w;
+                for (int i = 0; i < cg->w; i++) {
+                    uint8_t v = (uint8_t)((row[i] * alpha) >> 8);
+                    if (!v) continue;
+                    int px = cx + cg->xoff + i + shear;
+                    put_px(px, py, col, v);
+                    if (bold) put_px(px + 1, py, col, v);
+                }
+            }
+        }
+        if ((st & WS_UNDER) || (st & WS_LINK)) fill_rect(cx, baseline + 2, adv, 1, col, 220);
+        if (st & WS_STRIKE) fill_rect(cx, baseline - (lh / 3), adv, 1, col, 230);
+        cx += adv;
+    }
+}
+
 static void web_push_px_wrapped(uint8_t kind, const char *src, const char *target, int sidx, int max_px, int *cur_y, int line_h) {
     if (!src || !*src) {
         if (g_web_line_count < MAX_WEB_LINES) {
             WebLine *wl = &g_web_lines[g_web_line_count++];
             wl->kind = 6; wl->text[0] = '\0'; wl->target[0] = '\0';
+            memset(wl->style, 0, sizeof wl->style);
             wl->y = (int16_t)(*cur_y); wl->h = (int16_t)(line_h / 2); wl->img_idx = -1;
             *cur_y += wl->h;
         }
         return;
     }
+    char plain[760];
+    uint8_t pstyle[760];
+    memset(pstyle, 0, sizeof pstyle);
+    if (kind == 11) { /* code block: preserve verbatim */
+        snprintf(plain, sizeof plain, "%s", src);
+    } else {
+        web_parse_inline(src, plain, pstyle, sizeof plain);
+    }
     if (max_px < 120) max_px = 120;
-    size_t len = strlen(src), pos = 0;
+    size_t len = strlen(plain), pos = 0;
     while (pos < len && g_web_line_count < MAX_WEB_LINES) {
-        while (pos < len && src[pos] == ' ') pos++;
+        while (pos < len && plain[pos] == ' ') pos++;
         if (pos >= len) break;
         char buf[140];
         size_t take = 0, last_sp = 0;
+        int wpx = 0;
         while (pos + take < len && take < sizeof(buf) - 2) {
-            buf[take] = src[pos + take];
+            unsigned char ch = (unsigned char)plain[pos + take];
+            buf[take] = plain[pos + take];
             buf[take + 1] = '\0';
-            if (buf[take] == ' ') last_sp = take;
-            if (text_width_sz(buf, sidx) > max_px && take > 4) {
+            if (ch == ' ') last_sp = take;
+            int cw = (ch >= 32 && ch < 128 && g_font_ok) ? g_glyphs[sidx][ch - 32].adv : 0;
+            if (pstyle[pos + take] & WS_BOLD) cw += 1;
+            wpx += cw;
+            if (wpx > max_px && take > 4) {
                 if (last_sp > 0) take = last_sp;
                 break;
             }
@@ -3929,6 +4130,10 @@ static void web_push_px_wrapped(uint8_t kind, const char *src, const char *targe
         WebLine *wl = &g_web_lines[g_web_line_count++];
         wl->kind = kind;
         snprintf(wl->text, sizeof wl->text, "%s", buf);
+        memset(wl->style, 0, sizeof wl->style);
+        size_t cp = strlen(wl->text);
+        if (cp > sizeof wl->style) cp = sizeof wl->style;
+        memcpy(wl->style, pstyle + pos, cp);
         snprintf(wl->target, sizeof wl->target, "%s", target ? target : "");
         wl->y = (int16_t)(*cur_y);
         wl->h = (int16_t)line_h;
@@ -3988,6 +4193,9 @@ static void web_relayout(void) {
                 cur_y += 4;
                 web_push_px_wrapped(4, rb->raw, "", body_sidx, col_w - 28, &cur_y, body_lh + 2);
                 cur_y += 6;
+                break;
+            case 11: /* fenced code block */
+                web_push_px_wrapped(11, rb->raw, "", 0, col_w - 24, &cur_y, 20);
                 break;
             case 5: /* link pill */
                 cur_y += 4;
@@ -4058,7 +4266,7 @@ static void web_open_page(const char *path, int push_hist) {
     g_web_cur_url[0] = '\0';
     g_web_cur_readtime[0] = '\0';
 
-    int in_header = 1;
+    int in_header = 1, in_code = 0;
     const char *ext = strrchr(path, '.');
     if (ext && strcasecmp(ext, ".arcweb")) in_header = 0;
     char ln[1024];
@@ -4081,10 +4289,18 @@ static void web_open_page(const char *path, int push_hist) {
             }
             continue;
         }
+        /* Fenced code blocks: ``` or [code]...[/code] */
+        if (!strncmp(ln, "```", 3)) { in_code = !in_code; continue; }
+        if (in_code) {
+            WebRawBlock *rb = &g_web_raw[g_web_raw_count++];
+            rb->kind = 11; rb->target[0] = '\0';
+            snprintf(rb->raw, sizeof rb->raw, "%s", ln);
+            continue;
+        }
         WebRawBlock *rb = &g_web_raw[g_web_raw_count++];
         rb->target[0] = '\0';
         if (!ln[0]) { rb->kind = 6; rb->raw[0] = '\0'; }
-        else if (!strcmp(ln, "---")) { rb->kind = 10; rb->raw[0] = '\0'; }
+        else if (!strcmp(ln, "---") || !strcmp(ln, "----") || !strcmp(ln, "***") || !strcmp(ln, "___")) { rb->kind = 10; rb->raw[0] = '\0'; }
         else if (!strncmp(ln, "@IMG|", 5)) {
             rb->kind = 8;
             char *sep = strchr(ln + 5, '|');
@@ -4118,12 +4334,51 @@ static void web_open_page(const char *path, int push_hist) {
                 memcpy(rb->target, ln + 6, tl); rb->target[tl] = '\0';
                 snprintf(rb->raw, sizeof rb->raw, "%s", sep + 1);
             } else snprintf(rb->raw, sizeof rb->raw, "%s", ln + 6);
-        } else if (!strncmp(ln, "### ", 4)) { rb->kind = 7; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 4); }
-        else if (!strncmp(ln, "## ", 3)) { rb->kind = 2; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 3); }
-        else if (!strncmp(ln, "# ", 2))  { rb->kind = 1; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
-        else if (!strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2)) { rb->kind = 3; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
-        else if (!strncmp(ln, "> ", 2))  { rb->kind = 4; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2); }
-        else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
+        } else if (ln[0] == '=') {
+            /* MediaWiki / Wikipedia headings: = H1 =, == H2 ==, === H3 ===, ==== H4 ====, ===== H5 ===== */
+            int lvl = 0;
+            while (ln[lvl] == '=') lvl++;
+            size_t tlen = strlen(ln);
+            while (tlen > (size_t)lvl && (ln[tlen - 1] == ' ' || ln[tlen - 1] == '=')) tlen--;
+            const char *hs = ln + lvl;
+            while (*hs == ' ') hs++;
+            if (lvl >= 1 && lvl <= 6 && hs < ln + tlen) {
+                char hbuf[256];
+                size_t hl = (size_t)((ln + tlen) - hs);
+                if (hl >= sizeof hbuf) hl = sizeof hbuf - 1;
+                memcpy(hbuf, hs, hl); hbuf[hl] = '\0';
+                rb->kind = (lvl == 1) ? 1 : (lvl == 2 ? 2 : 7);
+                snprintf(rb->raw, sizeof rb->raw, "%s", hbuf);
+            } else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
+        } else if (ln[0] == '#') {
+            /* Markdown / GFM headings: # .. ###### */
+            int lvl = 0;
+            while (ln[lvl] == '#') lvl++;
+            if (lvl >= 1 && lvl <= 6 && ln[lvl] == ' ') {
+                rb->kind = (lvl == 1) ? 1 : (lvl == 2 ? 2 : 7);
+                snprintf(rb->raw, sizeof rb->raw, "%s", ln + lvl + 1);
+            } else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
+        } else if (!strncmp(ln, "** ", 3) || !strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2) || !strncmp(ln, "+ ", 2)) {
+            const char *bp = strchr(ln, ' ');
+            rb->kind = 3; snprintf(rb->raw, sizeof rb->raw, "%s", bp ? bp + 1 : ln);
+        } else if (!strncmp(ln, "> ", 2) || !strncmp(ln, ": ", 2)) {
+            rb->kind = 4; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 2);
+        } else if (web_match_ci(ln, "[h1]")) {
+            rb->kind = 1; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 4);
+            char *cl = strstr(rb->raw, "[/h1]"); if (cl) *cl = '\0';
+            cl = strstr(rb->raw, "[/H1]"); if (cl) *cl = '\0';
+        } else if (web_match_ci(ln, "[h2]")) {
+            rb->kind = 2; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 4);
+            char *cl = strstr(rb->raw, "[/h2]"); if (cl) *cl = '\0';
+            cl = strstr(rb->raw, "[/H2]"); if (cl) *cl = '\0';
+        } else if (web_match_ci(ln, "[h3]")) {
+            rb->kind = 7; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 4);
+            char *cl = strstr(rb->raw, "[/h3]"); if (cl) *cl = '\0';
+            cl = strstr(rb->raw, "[/H3]"); if (cl) *cl = '\0';
+        } else if (web_match_ci(ln, "[quote]")) {
+            rb->kind = 4; snprintf(rb->raw, sizeof rb->raw, "%s", ln + 7);
+            char *cl = strstr(rb->raw, "[/quote]"); if (cl) *cl = '\0';
+        } else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
     }
     fclose(f);
     web_relayout();
@@ -4199,24 +4454,28 @@ static void render_browser(const Theme *th) {
         if (sy + wl->h < 0 || sy > SCR_H) continue;
         switch (wl->kind) {
             case 1: /* H1 */
-                draw_text_sz(col_x, sy, wl->text, 3, r_txt, 255);
+                draw_text_rich(col_x, sy, wl->text, wl->style, 3, r_txt, r_muted, r_acc, r_card, 255);
                 fill_rect(col_x, sy + wl->h - 4, col_w > 180 ? 120 : col_w, 3, r_acc, 255);
                 break;
             case 2: /* H2 */
                 fill_rect(col_x, sy + 4, 4, wl->h - 10, r_acc, 255);
-                draw_text_sz(col_x + 12, sy + 1, wl->text, 2, r_txt, 255);
+                draw_text_rich(col_x + 12, sy + 1, wl->text, wl->style, 2, r_txt, r_muted, r_acc, r_card, 255);
                 break;
-            case 7: /* H3 */
-                draw_text_sz(col_x, sy, wl->text, 1, r_acc, 255);
+            case 7: /* H3 / H4 / Wikipedia === / ==== */
+                draw_text_rich(col_x, sy, wl->text, wl->style, 1, r_acc, r_muted, r_acc, r_card, 255);
                 break;
             case 3: /* Bullet */
                 fill_circle(col_x + 8, sy + (int)FONT_PX[body_sidx] / 2 + 1, 3, r_acc, 255);
-                draw_text_sz(col_x + 20, sy, wl->text, body_sidx, r_txt, 255);
+                draw_text_rich(col_x + 20, sy, wl->text, wl->style, body_sidx, r_txt, r_muted, r_acc, r_card, 255);
                 break;
             case 4: /* Callout / Quote */
                 fill_rect(col_x, sy - 2, col_w, wl->h + 2, r_card, 255);
                 fill_rect(col_x, sy - 2, 4, wl->h + 2, r_acc, 255);
-                draw_text_sz(col_x + 14, sy + 1, wl->text, body_sidx, r_muted, 255);
+                draw_text_rich(col_x + 14, sy + 1, wl->text, wl->style, body_sidx, r_muted, r_muted, r_acc, r_bar, 255);
+                break;
+            case 11: /* Code block */
+                fill_rect(col_x, sy - 1, col_w, wl->h + 2, r_card, 255);
+                draw_text_sz(col_x + 10, sy + 1, wl->text, 0, r_acc, 255);
                 break;
             case 5: /* Link pill */
                 fill_rrect(col_x, sy, col_w, 26, 6, r_card, 255);
@@ -4254,8 +4513,8 @@ static void render_browser(const Theme *th) {
                 }
                 break;
             }
-            case 0: /* Body line */
-                draw_text_sz(col_x, sy, wl->text, body_sidx, r_txt, 255);
+            case 0: /* Body line with rich inline styles */
+                draw_text_rich(col_x, sy, wl->text, wl->style, body_sidx, r_txt, r_muted, r_acc, r_card, 255);
                 break;
             default: break;
         }
