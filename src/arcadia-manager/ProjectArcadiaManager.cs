@@ -126,17 +126,17 @@ namespace ProjectArcadiaManager
             if (string.IsNullOrEmpty(Subtitle))
             {
                 TextRenderer.DrawText(g, Text, Font, bodyRect, InkColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
             else
             {
                 Rectangle topR = new Rectangle(bodyRect.X + 12, bodyRect.Y + 6, bodyRect.Width - 20, 20);
                 Rectangle botR = new Rectangle(bodyRect.X + 12, bodyRect.Y + 25, bodyRect.Width - 20, 16);
-                TextRenderer.DrawText(g, Text, Font, topR, InkColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, Text, Font, topR, InkColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 using (Font subF = new Font("Segoe UI", 7.8f, FontStyle.Regular))
                 {
                     Color sc = Color.FromArgb(200, InkColor);
-                    TextRenderer.DrawText(g, Subtitle, subF, botR, sc, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    TextRenderer.DrawText(g, Subtitle, subF, botR, sc, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 }
             }
         }
