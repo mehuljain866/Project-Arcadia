@@ -69,6 +69,8 @@
 
 #define CONFIG_PATH "/data/arcadia/config.ini"
 #define FAVS_PATH "/data/arcadia/favorites.txt"
+#define PLAYTIME_PATH "/data/arcadia/playtime.txt"
+#define LASTGAME_PATH "/data/arcadia/last_game.txt"
 #define ZRAM_OFF_FILE "/data/nzeus/deck/nzeus/zram-off"
 
 typedef struct { uint8_t r, g, b; } Color;
@@ -312,9 +314,15 @@ typedef struct {
     int console_idx;
     int fav;
     uint32_t size_kb;
+    uint32_t playtime_sec;
     uint8_t *cover; /* TILE_SZ*TILE_SZ*3 RGB */
     int cover_tried;
 } GameEntry;
+
+static char g_last_game_path[256] = "";
+static pid_t g_music_pid = -1;
+static int g_music_idx = -1;
+static int g_music_paused = 0;
 
 static GameEntry g_games[MAX_GAMES];
 static int g_game_count = 0;
@@ -1222,19 +1230,121 @@ static int is_video_ext(const char *name) {
     return !strcasecmp(dot, ".mp4") || !strcasecmp(dot, ".mkv") || !strcasecmp(dot, ".avi") || !strcasecmp(dot, ".webm") || !strcasecmp(dot, ".mov");
 }
 
+static void format_playtime(uint32_t sec, char *out, size_t sz) {
+    if (sec == 0) snprintf(out, sz, "Not played yet");
+    else if (sec < 60) snprintf(out, sz, "< 1 min played");
+    else if (sec < 3600) snprintf(out, sz, "%um played", (unsigned)(sec / 60));
+    else snprintf(out, sz, "%uh %um played", (unsigned)(sec / 3600), (unsigned)((sec % 3600) / 60));
+}
+
+static void load_playtime(void) {
+    FILE *f = fopen(PLAYTIME_PATH, "r");
+    if (f) {
+        char line[320];
+        while (fgets(line, sizeof line, f)) {
+            char *nl = strpbrk(line, "\r\n"); if (nl) *nl = '\0';
+            char *bar = strrchr(line, '|');
+            if (!bar) continue;
+            *bar = '\0';
+            uint32_t sec = (uint32_t)strtoul(bar + 1, NULL, 10);
+            for (int i = 0; i < g_game_count; i++)
+                if (!strcmp(g_games[i].path, line)) { g_games[i].playtime_sec = sec; break; }
+        }
+        fclose(f);
+    }
+    f = fopen(LASTGAME_PATH, "r");
+    if (f) {
+        if (fgets(g_last_game_path, sizeof g_last_game_path, f)) {
+            char *nl = strpbrk(g_last_game_path, "\r\n"); if (nl) *nl = '\0';
+        }
+        fclose(f);
+    }
+}
+
+static void save_playtime(void) {
+    mkdir("/data/arcadia", 0755);
+    FILE *f = fopen(PLAYTIME_PATH, "w");
+    if (f) {
+        for (int i = 0; i < g_game_count; i++)
+            if (g_games[i].playtime_sec > 0)
+                fprintf(f, "%s|%u\n", g_games[i].path, (unsigned)g_games[i].playtime_sec);
+        fclose(f);
+    }
+    if (g_last_game_path[0]) {
+        f = fopen(LASTGAME_PATH, "w");
+        if (f) { fprintf(f, "%s\n", g_last_game_path); fclose(f); }
+    }
+}
+
+static void music_stop(void) {
+    if (g_music_pid > 0) {
+        kill(g_music_pid, SIGCONT);
+        kill(g_music_pid, SIGTERM);
+        for (int i = 0; i < 6; i++) {
+            if (waitpid(g_music_pid, NULL, WNOHANG) > 0) break;
+            usleep(30000);
+        }
+        kill(g_music_pid, SIGKILL);
+        waitpid(g_music_pid, NULL, WNOHANG);
+    }
+    g_music_pid = -1;
+    g_music_idx = -1;
+    g_music_paused = 0;
+}
+
+static void music_play_idx(int idx) {
+    if (idx < 0 || idx >= g_media_count) return;
+    music_stop();
+    if (access("/usr/bin/mplayer", X_OK) != 0) {
+        show_toast("MPlayer not installed");
+        return;
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); close(devnull); }
+        execl("/usr/bin/mplayer", "mplayer", "-novideo", "-ao", "alsa", "-really-quiet", g_media_paths[idx], (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0) {
+        g_music_pid = pid;
+        g_music_idx = idx;
+        g_music_paused = 0;
+    }
+}
+
+static void music_poll_auto_next(void) {
+    if (g_music_pid <= 0 || g_music_paused) return;
+    int st = 0;
+    if (waitpid(g_music_pid, &st, WNOHANG) == g_music_pid) {
+        int nxt = g_music_idx + 1;
+        g_music_pid = -1;
+        if (g_screen == SCR_MEDIA && g_media_tab == 1 && g_media_count > 0) {
+            if (nxt >= g_media_count) nxt = 0;
+            g_media_sel = nxt;
+            music_play_idx(nxt);
+        } else {
+            g_music_idx = -1;
+        }
+    }
+}
+
 static int is_audio_ext(const char *name) {
     const char *dot = strrchr(name, '.');
     if (!dot) return 0;
-    return !strcasecmp(dot, ".mp3") || !strcasecmp(dot, ".wav");
+    return !strcasecmp(dot, ".mp3") || !strcasecmp(dot, ".ogg") || !strcasecmp(dot, ".wav") || !strcasecmp(dot, ".flac");
 }
 
 static void rebuild_filter(void) {
     g_filtered_count = 0;
-    for (int pass = 0; pass < 2; pass++) {
+    for (int pass = 0; pass < 3; pass++) {
         for (int i = 0; i < g_game_count; i++) {
             if (g_console_filter == -1 && !g_games[i].fav) continue;
             if (g_console_filter > 0 && g_games[i].console_idx != g_console_filter) continue;
-            if ((pass == 0) != (g_games[i].fav != 0)) continue;
+            int is_last = (g_last_game_path[0] && !strcmp(g_games[i].path, g_last_game_path));
+            if (pass == 0 && !g_games[i].fav) continue;
+            if (pass == 1 && (g_games[i].fav || !is_last)) continue;
+            if (pass == 2 && (g_games[i].fav || is_last)) continue;
             g_filtered[g_filtered_count++] = i;
         }
     }
@@ -1284,6 +1394,7 @@ static void scan_games(void) {
         }
     }
     load_favorites();
+    load_playtime();
     rebuild_active_consoles();
     rebuild_filter();
 }
@@ -1679,6 +1790,7 @@ static void load_media_tab(int tab) {
         scan_media_dir("/sdcard/nzeus/videos", 1);
         scan_media_dir("/sdcard", 1);
     } else {
+        scan_media_dir("/sdcard/nzeus/games/music", 0);
         scan_media_dir("/sdcard/music", 0);
         scan_media_dir("/sdcard/nzeus/music", 0);
         scan_media_dir("/sdcard", 0);
@@ -2010,7 +2122,13 @@ static void render_home(const Theme *th) {
                 /* Authentic Switch focus border: 3px inner bg gap + 4px pulsing cyan ring */
                 stroke_rrect(x - 3, y - 3, TILE_SZ + 6, TILE_SZ + 6, 4, 3, th->bg, 255);
                 stroke_rrect(x - 7, y - 7, TILE_SZ + 14, TILE_SZ + 14, 6, 4, pulse, 255);
-                draw_text_clipped(x - 2 < 24 ? 24 : x - 2, y - 34, g->title, 2, th->accent, 255, 420);
+                draw_text_clipped(x - 2 < 24 ? 24 : x - 2, y - 34, g->title, 2, th->accent, 255, 360);
+                if (g->playtime_sec > 0 || (g_last_game_path[0] && !strcmp(g->path, g_last_game_path))) {
+                    char pt[48];
+                    if (g->playtime_sec > 0) format_playtime(g->playtime_sec, pt, sizeof pt);
+                    else snprintf(pt, sizeof pt, "Last played");
+                    draw_text_clipped(x - 2 < 24 ? 24 : x - 2, y + TILE_SZ + 12, pt, 0, th->muted, 255, 220);
+                }
             }
         }
     }
@@ -2044,7 +2162,7 @@ static void render_home(const Theme *th) {
         }
     }
 
-    draw_footer(th, "L1/R1 Console     Hold A Options     A Start");
+    draw_footer(th, g_last_game_path[0] ? "L1/R1 Console   Y Resume   Hold A Options   A Start" : "L1/R1 Console     Hold A Options     A Start");
 }
 
 /* ---------- Switch Software Options Modal (Hold A / Start) ---------- */
@@ -2075,8 +2193,11 @@ static void render_options_modal(const Theme *th) {
     draw_text_clipped(lx, ly + 174, g->title, 1, th->text, 255, 175);
     char meta[64];
     snprintf(meta, sizeof meta, "%s  |  %u.%u MB", CONSOLES[g->console_idx].label, g->size_kb / 1024, (g->size_kb % 1024) / 103);
-    fill_rrect(lx, ly + 202, 140, 24, 12, th->chip_bg, 255);
-    draw_text_centered_sz(lx + 70, ly + 205, meta, 0, th->text, 255, 128);
+    fill_rrect(lx, ly + 202, 160, 24, 12, th->chip_bg, 255);
+    draw_text_centered_sz(lx + 80, ly + 205, meta, 0, th->text, 255, 148);
+    char pt[48];
+    format_playtime(g->playtime_sec, pt, sizeof pt);
+    draw_text_clipped(lx, ly + 232, pt, 0, th->muted, 255, 175);
 
     /* Vertical divider */
     fill_rect(mx + 208, my + 20, 1, mh - 40, th->divider, 255);
@@ -2592,9 +2713,10 @@ static void render_media(const Theme *th) {
     }
     if (g_media_count == 0) {
         draw_text_centered_sz(SCR_W / 2, 220, g_media_tab == 0 ? "No videos found." : "No music found.", 1, th->muted, 255, 360);
-        draw_text_centered_sz(SCR_W / 2, 252, g_media_tab == 0 ? "Drop MP4s in MTP > Videos." : "Drop MP3/WAV in /sdcard/music.", 0, th->muted, 255, 380);
+        draw_text_centered_sz(SCR_W / 2, 252, g_media_tab == 0 ? "Drop MP4s in MTP > Videos." : "Drop MP3/OGG/WAV in Games\\music.", 0, th->muted, 255, 420);
     } else {
-        int vis = 7, sy0 = (g_media_tab == 0 && !g_has_mplayer) ? 142 : 70;
+        int vis = (g_media_tab == 1 && g_music_pid > 0) ? 6 : 7;
+        int sy0 = (g_media_tab == 0 && !g_has_mplayer) ? 142 : 70;
         for (int i = 0; i < vis && g_media_scroll + i < g_media_count; i++) {
             int idx = g_media_scroll + i;
             const char *base = strrchr(g_media_paths[idx], '/');
@@ -2618,10 +2740,23 @@ static void render_media(const Theme *th) {
             }
         }
     }
+    if (g_media_tab == 1 && g_music_pid > 0 && g_music_idx >= 0 && g_music_idx < g_media_count) {
+        const char *np = strrchr(g_media_paths[g_music_idx], '/');
+        np = np ? np + 1 : g_media_paths[g_music_idx];
+        fill_rrect(22, 376, SCR_W - 44, 52, 10, th->modal_bg, 255);
+        stroke_rrect(22, 376, SCR_W - 44, 52, 10, 2, th->accent, 255);
+        fill_rrect(36, 390, 74, 24, 12, g_music_paused ? (Color){234, 168, 28} : (Color){34, 184, 112}, 255);
+        draw_text_centered_sz(73, 393, g_music_paused ? "PAUSED" : "PLAYING", 0, (Color){255, 255, 255}, 255, 68);
+        draw_text_clipped(122, 391, np, 1, th->text, 255, 420);
+        char tr[24]; snprintf(tr, sizeof tr, "%d / %d", g_music_idx + 1, g_media_count);
+        draw_text_sz(SCR_W - 92, 393, tr, 0, th->muted, 255);
+    }
     if (g_media_select_mode) {
         char ftr[80];
         snprintf(ftr, sizeof ftr, "%d selected   A Toggle   X Delete   B Cancel", media_marked_count());
         draw_footer(th, ftr);
+    } else if (g_media_tab == 1 && g_music_pid > 0) {
+        draw_footer(th, "A Pause/Play   L/R Track   L1/R1 Tab   B Stop/Home");
     } else {
         draw_footer(th, "L1/R1 Tab   A Play   X Del (Hold: Multi)   B Home");
     }
@@ -3004,14 +3139,19 @@ static void launch_game_path(const char *path, int cidx) {
     if (!path || !path[0]) return;
     /* Record active game title so SELECT+L1 screenshots save into /sdcard/pictures/<Game>/ */
     int matched = 0;
+    int matched_idx = -1;
     for (int i = 0; i < g_game_count; i++) {
         if (!strcmp(g_games[i].path, path)) {
             snprintf(g_active_game_title, sizeof g_active_game_title, "%s", g_games[i].title);
             matched = 1;
+            matched_idx = i;
             break;
         }
     }
     if (!matched) snprintf(g_active_game_title, sizeof g_active_game_title, "%s", CONSOLES[cidx].full_name);
+    music_stop();
+    uint64_t play_start_sec = now_ms() / 1000ULL;
+    snprintf(g_last_game_path, sizeof g_last_game_path, "%s", path);
 
     const char *cid = CONSOLES[cidx].id;
     const char *ext = strrchr(path, '.');
@@ -3161,6 +3301,14 @@ static void launch_game_path(const char *path, int cidx) {
         }
     }
 game_done:
+    {
+        uint64_t elapsed = (now_ms() / 1000ULL) - play_start_sec;
+        if (matched_idx >= 0 && elapsed >= 3 && elapsed < 86400ULL) {
+            g_games[matched_idx].playtime_sec += (uint32_t)elapsed;
+        }
+        save_playtime();
+        rebuild_filter();
+    }
     snprintf(g_active_game_title, sizeof g_active_game_title, "Screenshots");
     g_a_held = 0;
     g_a_long_fired = 0;
@@ -3323,11 +3471,13 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         set_screen(SCR_HOME);
                     } else if (g_opt_sel == 2) {
                         snprintf(g_info_title, sizeof g_info_title, "%s", g->title);
-                        g_info_count = 4;
+                        g_info_count = 5;
                         snprintf(g_info_lines[0], 96, "System: %s", CONSOLES[g->console_idx].label);
                         snprintf(g_info_lines[1], 96, "Size: %u KB", g->size_kb);
-                        snprintf(g_info_lines[2], 96, "Cover: %s", g->cover ? "Loaded" : "Missing (run OPEN-CARD.bat)");
-                        snprintf(g_info_lines[3], 96, "ROM: %s", g->path);
+                        char ptbuf[48]; format_playtime(g->playtime_sec, ptbuf, sizeof ptbuf);
+                        snprintf(g_info_lines[2], 96, "Playtime: %s", ptbuf);
+                        snprintf(g_info_lines[3], 96, "Cover: %s", g->cover ? "Loaded" : "Missing (run sync-covers)");
+                        snprintf(g_info_lines[4], 96, "ROM: %s", g->path);
                         set_screen(SCR_INFO);
                     } else set_screen(SCR_HOME);
                 } else if (g_screen == SCR_SETTINGS) {
@@ -3476,11 +3626,19 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                     } else if (g_media_select_mode) {
                         g_media_marked[g_media_sel] = !g_media_marked[g_media_sel];
                     } else if (g_media_tab == 0 && g_has_mplayer) {
+                        music_stop();
                         char cmd[360];
                         snprintf(cmd, sizeof cmd, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", g_media_paths[g_media_sel]);
                         if (system(cmd) != 0) {}
+                    } else if (g_media_tab == 1) {
+                        if (g_music_pid > 0 && g_music_idx == g_media_sel) {
+                            g_music_paused = !g_music_paused;
+                            kill(g_music_pid, g_music_paused ? SIGSTOP : SIGCONT);
+                        } else {
+                            music_play_idx(g_media_sel);
+                        }
                     } else {
-                        show_toast(g_media_tab == 0 ? "Install MPlayer to play videos" : "Audio playback coming soon");
+                        show_toast("Install MPlayer to play videos");
                     }
                 } else if (g_screen == SCR_CONFIRM) {
                     if (g_confirm_sel == 0) exec_confirm();
@@ -3523,7 +3681,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         } else if (g_screen == SCR_MEDIA) {
             if (g_media_confirm_del) g_media_confirm_del = 0;
             else if (g_media_select_mode) { g_media_select_mode = 0; memset(g_media_marked, 0, sizeof g_media_marked); }
-            else set_screen(SCR_HOME);
+            else { music_stop(); set_screen(SCR_HOME); }
         } else if (g_screen == SCR_FILES && strcmp(g_file_dir, "/") != 0 && strcmp(g_file_dir, "/sdcard") != 0) {
             char parent[256];
             snprintf(parent, sizeof parent, "%s", g_file_dir);
@@ -3663,12 +3821,25 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             g_media_select_mode = 0;
             memset(g_media_marked, 0, sizeof g_media_marked);
             load_media_tab(!g_media_tab);
+        } else if (g_media_tab == 1 && g_music_pid > 0 && (code == KEY_LEFT || code == KEY_RIGHT)) {
+            int dir = (code == KEY_RIGHT) ? 1 : -1;
+            int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
+            g_media_sel = nxt;
+            music_play_idx(nxt);
         } else if (code == KEY_UP && g_media_sel > 0) g_media_sel--;
         else if (code == KEY_DOWN && g_media_sel + 1 < g_media_count) g_media_sel++;
         return;
     }
 
     /* HOME menu navigation */
+    if (code == KEY_LEFTSHIFT && g_last_game_path[0]) { /* Y = Quick Resume last played game */
+        for (int i = 0; i < g_game_count; i++) {
+            if (!strcmp(g_games[i].path, g_last_game_path)) {
+                launch_game_path(g_games[i].path, g_games[i].console_idx);
+                return;
+            }
+        }
+    }
     if (code == KEY_ENTER && g_zone == 0 && g_filtered_count > 0) {
         g_opt_sel = 0; set_screen(SCR_OPTIONS);
     } else if ((code == KEY_TAB && g_r1_held_ui) || (code == KEY_BACKSPACE && g_l1_held_ui)) { /* L1+R1 -> Favorites */
@@ -3823,6 +3994,7 @@ int main(int argc, char **argv) {
             continue;
         }
         update_status(frame_start);
+        music_poll_auto_next();
 
         struct input_event ev;
         for (int i = 0; i < g_ev_n; i++) {

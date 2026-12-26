@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -252,11 +253,27 @@ namespace ProjectArcadiaManager
 
         private Panel _pageActions;
         private Panel _pageStore;
+        private Panel _pageTools;
         private Panel _pageGuide;
         private Panel _pageAbout;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
+        private NeoCard _cardVideoConv, _cardWpMaker;
         private NeoCard _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo;
+
+        // Tools state (Video Converter + Wallpaper Maker)
+        private string _vidSrcPath = "";
+        private string _ffmpegPath = "";
+        private Label _vidFileLbl, _vidStatusLbl, _vidFfmpegLbl;
+        private CheckBox _vidSendChk;
+        private NeoButton _vidPickBtn, _vidConvBtn;
+        private string _wpSrcPath = "";
+        private Bitmap _wpOriginal = null;
+        private Bitmap _wpPreview = null;
+        private PictureBox _wpPic;
+        private TrackBar _wpBlurBar, _wpDimBar;
+        private Label _wpStatusLbl, _wpBlurLbl, _wpDimLbl;
+        private NeoButton _wpPickBtn, _wpSaveBtn, _wpSendBtn;
         private NeoButton[] _actionBtns;
         private NeoButton[] _accentBtns;
         private RichTextBox _logBox, _guideKeysBox, _guideStepsBox, _guideSysBox, _aboutBox;
@@ -437,28 +454,32 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(110, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(102, 38), Location = new Point(136, 10) };
-            NeoButton t2 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(134, 38), Location = new Point(246, 10) };
-            NeoButton t3 = new NeoButton { Text = "ABOUT", Size = new Size(100, 38), Location = new Point(388, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(98, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(86, 38), Location = new Point(124, 10) };
+            NeoButton t2 = new NeoButton { Text = "TOOLS", Size = new Size(86, 38), Location = new Point(218, 10) };
+            NeoButton t3 = new NeoButton { Text = "GUIDE & KEYS", Size = new Size(122, 38), Location = new Point(312, 10) };
+            NeoButton t4 = new NeoButton { Text = "ABOUT", Size = new Size(86, 38), Location = new Point(442, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
-            t2.Click += (s, e) => SwitchTab(2);
+            t2.Click += (s, e) => { SwitchTab(2); DetectFfmpeg(); DetectTargetAsync(); };
             t3.Click += (s, e) => SwitchTab(3);
-            _tabBtns = new[] { t0, t1, t2, t3 };
+            t4.Click += (s, e) => SwitchTab(4);
+            _tabBtns = new[] { t0, t1, t2, t3, t4 };
 
-            _statusLocal = new Label { Location = new Point(504, 12), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(504, 30), AutoSize = true, Font = new Font("Segoe UI", 8.1f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(544, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(544, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
             _pageStore = BuildStorePage();
+            _pageTools = BuildToolsPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
             host.Controls.Add(_pageActions);
             host.Controls.Add(_pageStore);
+            host.Controls.Add(_pageTools);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
 
@@ -874,6 +895,368 @@ namespace ProjectArcadiaManager
             }
         }
 
+        private Panel BuildToolsPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
+
+            // Card A: Video Converter (640x480 R36S-ready MP4)
+            _cardVideoConv = new NeoCard { Dock = DockStyle.Fill, HeaderText = "VIDEO CONVERTER  (640x480 R36S MP4)", Margin = new Padding(2, 0, 6, 4) };
+            _cardVideoConv.AllowDrop = true;
+            _cardVideoConv.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+            _cardVideoConv.DragDrop += (s, e) => { string[] fs = (string[])e.Data.GetData(DataFormats.FileDrop); if (fs.Length > 0) SetVideoSource(fs[0]); };
+
+            Label vHint = new Label
+            {
+                Text = "Drop any MP4, MKV, AVI, MOV, or WebM here, or click Pick Video.\r\nConverts to crisp 640x480 H.264 baseline @ 30fps so it plays smoothly on the R36S clone.",
+                Location = new Point(16, 42), Size = new Size(368, 52), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular)
+            };
+            _vidFfmpegLbl = new Label { Location = new Point(16, 102), Size = new Size(368, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "FFmpeg: checking..." };
+            _vidFileLbl = new Label { Location = new Point(16, 132), Size = new Size(368, 38), Font = new Font("Consolas", 8.3f, FontStyle.Regular), Text = "Selected: (none)" };
+            _vidSendChk = new CheckBox
+            {
+                Text = "Copy straight to SD / USB Videos when done",
+                Checked = true, Location = new Point(16, 178), Size = new Size(368, 24), Font = new Font("Segoe UI", 8.6f, FontStyle.Bold)
+            };
+            _vidPickBtn = new NeoButton { Text = "PICK VIDEO", Size = new Size(168, 44), Location = new Point(16, 214), ShadowOffset = 3 };
+            _vidPickBtn.Click += (s, e) =>
+            {
+                using (OpenFileDialog ofd = new OpenFileDialog { Filter = "Videos|*.mp4;*.mkv;*.avi;*.mov;*.webm|All Files|*.*" })
+                    if (ofd.ShowDialog() == DialogResult.OK) SetVideoSource(ofd.FileName);
+            };
+            _vidConvBtn = new NeoButton { Text = "CONVERT TO 640x480", Size = new Size(192, 44), Location = new Point(194, 214), ShadowOffset = 3 };
+            _vidConvBtn.Click += (s, e) => ConvertVideoAsync();
+            _vidStatusLbl = new Label { Location = new Point(16, 276), Size = new Size(368, 120), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular), Text = "Tip: If FFmpeg is not installed yet, run:\r\nwinget install Gyan.FFmpeg" };
+
+            _cardVideoConv.Controls.AddRange(new Control[] { vHint, _vidFfmpegLbl, _vidFileLbl, _vidSendChk, _vidPickBtn, _vidConvBtn, _vidStatusLbl });
+
+            // Card B: Wallpaper Maker (pure C#, 640x480 + blur + dim + live preview)
+            _cardWpMaker = new NeoCard { Dock = DockStyle.Fill, HeaderText = "WALLPAPER MAKER  (640x480 LIVE PREVIEW)", Margin = new Padding(6, 0, 2, 4) };
+            _cardWpMaker.AllowDrop = true;
+            _cardWpMaker.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+            _cardWpMaker.DragDrop += (s, e) => { string[] fs = (string[])e.Data.GetData(DataFormats.FileDrop); if (fs.Length > 0) LoadWallpaperSource(fs[0]); };
+
+            _wpPic = new PictureBox
+            {
+                Location = new Point(16, 40), Size = new Size(384, 288),
+                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle
+            };
+            _wpBlurLbl = new Label { Text = "Blur: 1", Location = new Point(16, 336), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _wpBlurBar = new TrackBar { Location = new Point(78, 332), Size = new Size(116, 30), Minimum = 0, Maximum = 5, Value = 1, TickStyle = TickStyle.None };
+            _wpBlurBar.Scroll += (s, e) => { _wpBlurLbl.Text = "Blur: " + _wpBlurBar.Value; RenderWallpaperPreview(); };
+
+            _wpDimLbl = new Label { Text = "Dim: 15%", Location = new Point(204, 336), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _wpDimBar = new TrackBar { Location = new Point(272, 332), Size = new Size(128, 30), Minimum = 0, Maximum = 60, Value = 15, TickStyle = TickStyle.None };
+            _wpDimBar.Scroll += (s, e) => { _wpDimLbl.Text = "Dim: " + _wpDimBar.Value + "%"; RenderWallpaperPreview(); };
+
+            _wpPickBtn = new NeoButton { Text = "PICK PHOTO", Size = new Size(120, 42), Location = new Point(16, 372), ShadowOffset = 3 };
+            _wpPickBtn.Click += (s, e) =>
+            {
+                using (OpenFileDialog ofd = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp|All Files|*.*" })
+                    if (ofd.ShowDialog() == DialogResult.OK) LoadWallpaperSource(ofd.FileName);
+            };
+            _wpSaveBtn = new NeoButton { Text = "SAVE JPG", Size = new Size(112, 42), Location = new Point(144, 372), ShadowOffset = 3 };
+            _wpSaveBtn.Click += (s, e) => SaveWallpaperLocal();
+            _wpSendBtn = new NeoButton { Text = "SEND TO SD", Size = new Size(134, 42), Location = new Point(264, 372), ShadowOffset = 3 };
+            _wpSendBtn.Click += (s, e) => SendWallpaperToSd();
+
+            _wpStatusLbl = new Label { Location = new Point(16, 424), Size = new Size(384, 50), Font = new Font("Segoe UI", 8.3f, FontStyle.Regular), Text = "Drop a photo onto this card or click Pick Photo.\r\nCenter-crops cleanly to 640x480 with optional blur & dim." };
+
+            _cardWpMaker.Controls.AddRange(new Control[] { _wpPic, _wpBlurLbl, _wpBlurBar, _wpDimLbl, _wpDimBar, _wpPickBtn, _wpSaveBtn, _wpSendBtn, _wpStatusLbl });
+
+            grid.Controls.Add(_cardVideoConv, 0, 0);
+            grid.Controls.Add(_cardWpMaker, 1, 0);
+            p.Controls.Add(grid);
+            return p;
+        }
+
+        private void DetectFfmpeg()
+        {
+            string found = "";
+            string local = Path.Combine(_exeDir, "ffmpeg.exe");
+            if (File.Exists(local)) found = local;
+            if (string.IsNullOrEmpty(found))
+            {
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo("where.exe", "ffmpeg") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                    using (Process pr = Process.Start(psi))
+                    {
+                        string line = pr.StandardOutput.ReadLine();
+                        pr.WaitForExit();
+                        if (!string.IsNullOrWhiteSpace(line) && File.Exists(line.Trim())) found = line.Trim();
+                    }
+                }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(found))
+            {
+                try
+                {
+                    string wg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages");
+                    if (Directory.Exists(wg))
+                    {
+                        string[] hits = Directory.GetFiles(wg, "ffmpeg.exe", SearchOption.AllDirectories);
+                        if (hits.Length > 0) found = hits[0];
+                    }
+                }
+                catch { }
+            }
+            _ffmpegPath = found;
+            if (_vidFfmpegLbl != null)
+            {
+                if (!string.IsNullOrEmpty(found))
+                {
+                    _vidFfmpegLbl.Text = "FFmpeg: READY";
+                    _vidFfmpegLbl.ForeColor = _th.Dark ? _th.Lime : Color.FromArgb(20, 110, 40);
+                }
+                else
+                {
+                    _vidFfmpegLbl.Text = "FFmpeg: NOT FOUND (install Gyan.FFmpeg)";
+                    _vidFfmpegLbl.ForeColor = _th.Coral;
+                }
+            }
+        }
+
+        private void SetVideoSource(string path)
+        {
+            _vidSrcPath = path;
+            _vidFileLbl.Text = "Selected:\r\n" + Path.GetFileName(path);
+            _vidStatusLbl.Text = "Ready to convert to 640x480 R36S MP4.";
+        }
+
+        private void ConvertVideoAsync()
+        {
+            if (string.IsNullOrEmpty(_ffmpegPath)) DetectFfmpeg();
+            if (string.IsNullOrEmpty(_ffmpegPath))
+            {
+                MessageBox.Show("FFmpeg was not found on this PC.\r\n\r\nOpen Terminal/PowerShell and run:\r\nwinget install Gyan.FFmpeg\r\nor place ffmpeg.exe beside Project Arcadia Manager.exe.", "FFmpeg Missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (string.IsNullOrEmpty(_vidSrcPath) || !File.Exists(_vidSrcPath))
+            {
+                MessageBox.Show("Pick a video file first.", "No Video Selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string src = _vidSrcPath;
+            string outName = Path.GetFileNameWithoutExtension(src) + "_r36s.mp4";
+            string outPath = Path.Combine(Path.GetDirectoryName(src), outName);
+            bool sendToDev = _vidSendChk.Checked;
+            _vidConvBtn.Enabled = false;
+            _vidConvBtn.Text = "CONVERTING...";
+            _vidStatusLbl.Text = "Converting to 640x480 H.264 baseline... please wait.";
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    string args = "-y -i \"" + src + "\" -vf \"scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,fps=30\" " +
+                                  "-c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p -b:v 700k -maxrate 900k -bufsize 1200k " +
+                                  "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + outPath + "\"";
+                    ProcessStartInfo psi = new ProcessStartInfo(_ffmpegPath, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                    using (Process pr = Process.Start(psi))
+                    {
+                        pr.StandardError.ReadToEnd();
+                        pr.WaitForExit();
+                        if (pr.ExitCode != 0 || !File.Exists(outPath)) throw new Exception("FFmpeg exited with code " + pr.ExitCode);
+                    }
+
+                    string doneMsg = "Saved: " + outPath;
+                    if (sendToDev)
+                    {
+                        if (!string.IsNullOrEmpty(_detectedSdRoot))
+                        {
+                            string vidDir = Path.Combine(Path.GetDirectoryName(_detectedSdRoot), "videos");
+                            Directory.CreateDirectory(vidDir);
+                            File.Copy(outPath, Path.Combine(vidDir, outName), true);
+                            doneMsg = "Converted & copied to SD:\\nzeus\\videos\\" + outName;
+                        }
+                        else if (_detectedMtp)
+                        {
+                            CopyFileToMtpStorage(outPath, "Videos", "");
+                            doneMsg = "Converted & sent to Arcadia OS\\Videos\\" + outName;
+                        }
+                    }
+
+                    Invoke((Action)(() =>
+                    {
+                        _vidConvBtn.Enabled = true;
+                        _vidConvBtn.Text = "CONVERT TO 640x480";
+                        _vidStatusLbl.Text = doneMsg;
+                        Log("[Video] " + doneMsg);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        _vidConvBtn.Enabled = true;
+                        _vidConvBtn.Text = "CONVERT TO 640x480";
+                        _vidStatusLbl.Text = "Error: " + ex.Message;
+                        Log("[Video] Error: " + ex.Message);
+                    }));
+                }
+            });
+        }
+
+        private void CopyFileToMtpStorage(string localFile, string storageName, string relDir)
+        {
+            string rel = (relDir ?? "").Replace('/', '\\').Trim('\\');
+            string ps =
+                "$sh = New-Object -ComObject Shell.Application; " +
+                "$pc = $sh.NameSpace(17); " +
+                "$dev = $pc.Items() | Where-Object { $_.Name -like '*Arcadia*' } | Select-Object -First 1; " +
+                "if (-not $dev) { throw 'Arcadia OS USB device disconnected.' }; " +
+                "$st = $dev.GetFolder.Items() | Where-Object { $_.Name -eq '" + storageName + "' } | Select-Object -First 1; " +
+                "if (-not $st) { throw '" + storageName + " storage not found.' }; " +
+                "$cur = $st.GetFolder; " +
+                "foreach ($part in ('" + rel.Replace("'", "''") + "' -split '\\\\')) { " +
+                "  if (-not $part) { continue }; " +
+                "  $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1; " +
+                "  if (-not $nxt) { $cur.NewFolder($part); Start-Sleep -Milliseconds 350; $nxt = $cur.Items() | Where-Object { $_.Name -ieq $part } | Select-Object -First 1 }; " +
+                "  if (-not $nxt) { throw ('Could not open MTP folder: ' + $part) }; " +
+                "  $cur = $nxt.GetFolder; " +
+                "}; " +
+                "$cur.CopyHere('" + localFile.Replace("'", "''") + "', 16); Start-Sleep -Seconds 2;";
+
+            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+            using (Process pr = Process.Start(psi))
+            {
+                string err = pr.StandardError.ReadToEnd();
+                pr.WaitForExit();
+                if (pr.ExitCode != 0) throw new Exception(string.IsNullOrWhiteSpace(err) ? "MTP copy failed." : err.Trim());
+            }
+        }
+
+        private void LoadWallpaperSource(string path)
+        {
+            try
+            {
+                if (_wpOriginal != null) _wpOriginal.Dispose();
+                using (Image raw = Image.FromFile(path))
+                {
+                    Bitmap cropped = new Bitmap(640, 480, PixelFormat.Format24bppRgb);
+                    using (Graphics g = Graphics.FromImage(cropped))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        double srcR = (double)raw.Width / raw.Height;
+                        double dstR = 640.0 / 480.0;
+                        Rectangle srcRect;
+                        if (srcR > dstR)
+                        {
+                            int nw = (int)(raw.Height * dstR);
+                            srcRect = new Rectangle((raw.Width - nw) / 2, 0, nw, raw.Height);
+                        }
+                        else
+                        {
+                            int nh = (int)(raw.Width / dstR);
+                            srcRect = new Rectangle(0, (raw.Height - nh) / 2, raw.Width, nh);
+                        }
+                        g.DrawImage(raw, new Rectangle(0, 0, 640, 480), srcRect, GraphicsUnit.Pixel);
+                    }
+                    _wpOriginal = cropped;
+                }
+                _wpSrcPath = path;
+                RenderWallpaperPreview();
+                _wpStatusLbl.Text = "Loaded: " + Path.GetFileName(path) + "  (cropped to 640x480)";
+            }
+            catch (Exception ex)
+            {
+                _wpStatusLbl.Text = "Could not load image: " + ex.Message;
+            }
+        }
+
+        private void RenderWallpaperPreview()
+        {
+            if (_wpOriginal == null) return;
+            Bitmap work = new Bitmap(_wpOriginal);
+            int blurPasses = _wpBlurBar.Value;
+            if (blurPasses > 0)
+            {
+                // Fast downscale-upscale soft blur (pure managed GDI+, instant!)
+                int dw = Math.Max(40, 640 / (1 + blurPasses * 2));
+                int dh = Math.Max(30, 480 / (1 + blurPasses * 2));
+                using (Bitmap small = new Bitmap(dw, dh))
+                {
+                    using (Graphics gs = Graphics.FromImage(small))
+                    {
+                        gs.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                        gs.DrawImage(work, 0, 0, dw, dh);
+                    }
+                    using (Graphics gb = Graphics.FromImage(work))
+                    {
+                        gb.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        gb.DrawImage(small, 0, 0, 640, 480);
+                    }
+                }
+            }
+            int dimPct = _wpDimBar.Value;
+            if (dimPct > 0)
+            {
+                int alpha = Math.Min(200, (int)(dimPct * 2.55));
+                using (Graphics gd = Graphics.FromImage(work))
+                using (Brush b = new SolidBrush(Color.FromArgb(alpha, 0, 0, 0)))
+                    gd.FillRectangle(b, 0, 0, 640, 480);
+            }
+            if (_wpPreview != null) _wpPreview.Dispose();
+            _wpPreview = work;
+            _wpPic.Image = _wpPreview;
+        }
+
+        private void SaveJpeg92(Bitmap bmp, string path)
+        {
+            ImageCodecInfo jpgEnc = null;
+            foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())
+                if (c.MimeType == "image/jpeg") { jpgEnc = c; break; }
+            if (jpgEnc == null) { bmp.Save(path, ImageFormat.Jpeg); return; }
+            EncoderParameters eps = new EncoderParameters(1);
+            eps.Param[0] = new EncoderParameter(Encoder.Quality, 92L);
+            bmp.Save(path, jpgEnc, eps);
+        }
+
+        private void SaveWallpaperLocal()
+        {
+            if (_wpPreview == null) { MessageBox.Show("Pick a photo first.", "No Photo", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            using (SaveFileDialog sfd = new SaveFileDialog { Filter = "JPEG Image|*.jpg", FileName = Path.GetFileNameWithoutExtension(_wpSrcPath) + "_arcadia_wp.jpg" })
+            {
+                if (sfd.ShowDialog() == DialogResult.OK)
+                {
+                    SaveJpeg92(_wpPreview, sfd.FileName);
+                    _wpStatusLbl.Text = "Saved: " + sfd.FileName;
+                    Log("[Wallpaper] Saved " + sfd.FileName);
+                }
+            }
+        }
+
+        private void SendWallpaperToSd()
+        {
+            if (_wpPreview == null) { MessageBox.Show("Pick a photo first.", "No Photo", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (string.IsNullOrEmpty(_detectedSdRoot))
+            {
+                MessageBox.Show("Mount your SD card with [Open Card (Mount)] on the ACTIONS tab first.\r\n\r\n(The SD card pictures\\ folder is read-only over USB MTP, so use a card reader or click SAVE JPG.)", "SD Card Required", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try
+            {
+                string cardRoot = Directory.GetParent(Directory.GetParent(_detectedSdRoot).FullName).FullName;
+                string wpDir = Path.Combine(cardRoot, "pictures", "Wallpapers");
+                Directory.CreateDirectory(wpDir);
+                string fname = Path.GetFileNameWithoutExtension(_wpSrcPath) + "_arcadia_wp.jpg";
+                string full = Path.Combine(wpDir, fname);
+                SaveJpeg92(_wpPreview, full);
+                _wpStatusLbl.Text = "Sent to SD:\\pictures\\Wallpapers\\" + fname + "\r\nSelect it in Settings > Wallpaper > Pick Media!";
+                Log("[Wallpaper] Installed to " + full);
+            }
+            catch (Exception ex)
+            {
+                _wpStatusLbl.Text = "Error: " + ex.Message;
+            }
+        }
+
         private Panel BuildGuidePage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -1004,14 +1387,15 @@ namespace ProjectArcadiaManager
             _activeTab = idx;
             _pageActions.Visible = (idx == 0);
             _pageStore.Visible = (idx == 1);
-            _pageGuide.Visible = (idx == 2);
-            _pageAbout.Visible = (idx == 3);
+            _pageTools.Visible = (idx == 2);
+            _pageGuide.Visible = (idx == 3);
+            _pageAbout.Visible = (idx == 4);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Violet };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Sky, _th.Mint, _th.Violet };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -1037,8 +1421,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardVideoConv, _cardWpMaker, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -1074,6 +1458,22 @@ namespace ProjectArcadiaManager
                 _storeStatusLbl.ForeColor = _th.Muted;
                 StyleStoreFilters();
                 RenderStoreList();
+            }
+            if (_vidPickBtn != null)
+            {
+                foreach (NeoButton tb in new[] { _vidPickBtn, _wpPickBtn, _wpSaveBtn })
+                {
+                    tb.FillColor = _th.NeutralBtn; tb.InkColor = _th.Text;
+                    tb.BorderColor = _th.Border; tb.ShadowColor = _th.Shadow; tb.Invalidate();
+                }
+                _vidConvBtn.FillColor = _th.Coral; _vidConvBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _vidConvBtn.BorderColor = _th.Border; _vidConvBtn.ShadowColor = _th.Shadow; _vidConvBtn.Invalidate();
+                _wpSendBtn.FillColor = _th.Mint; _wpSendBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _wpSendBtn.BorderColor = _th.Border; _wpSendBtn.ShadowColor = _th.Shadow; _wpSendBtn.Invalidate();
+                foreach (Label lb in new[] { _vidFileLbl, _vidStatusLbl, _vidFfmpegLbl, _wpStatusLbl, _wpBlurLbl, _wpDimLbl })
+                    lb.ForeColor = _th.Text;
+                _vidSendChk.ForeColor = _th.Text;
+                _wpPic.BackColor = _th.LogBg;
             }
 
             StyleTabs();

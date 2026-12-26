@@ -23,7 +23,7 @@
 | **Interface** | Switch-style Basic White and Basic Black themes, custom wallpapers, and Favorites tabs |
 | **Safe updates** | `Project Arcadia Manager.exe` and `update.bat` update the OS while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
-| **Daily use** | Real sleep on Power tap (brightness kept across wakes), slide to power off, PNG screenshots, and working video playback |
+| **Daily use** | Real sleep on Power tap, slide to power off, PNG screenshots, video & music player (MP3/OGG/WAV/FLAC), playtime tracker & `Y` quick resume |
 | **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
@@ -50,7 +50,7 @@
 
 ### Easiest: Project Arcadia Manager (Windows 10/11)
 
-Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** (portable Windows 10/11 GUI). It includes light and dark mode, a built-in **STORE** tab (native pure-C MIPS games and extra Libretro cores), a guide, button diagrams, and every card tool in one file:
+Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** (portable Windows 10/11 GUI). It includes light and dark mode, a **STORE** tab (native pure-C MIPS games and extra Libretro cores), a **TOOLS** tab (640x480 Video Converter and live-preview Wallpaper Maker), a guide, button diagrams, and every card tool in one file:
 
 - **Already running Arcadia OS:** click **Update OS (Keep Data)**. It checks your installed version, downloads `nzroot.img.gz`, checks SHA-256, and updates without touching ROMs, saves, save states, videos, or photos.
 - **Fresh SD card:** download `nzroot.img.gz` and `nzdata.img` from [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) into `card\nzeus\` (extract `nzroot.img.gz` first for full installs), then click **New Blank SD Card** or **Install / Reinstall OS**.
@@ -87,7 +87,8 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 | Context | Input | Action |
 | :--- | :--- | :--- |
 | **HOME** | `D-Pad` / `Stick` | Navigate games and dock (hold to repeat) |
-| **HOME** | `A` / `Hold A` / `START` | Launch game / Software Options (`Play`, `Favorite`, `Info`) |
+| **HOME** | `A` / `Hold A` / `START` | Launch game / Software Options (`Play`, `Favorite`, `Info` with playtime) |
+| **HOME** | `Y` | Quick Resume last played game |
 | **HOME** | `L1` / `R1` | Cycle active consoles and Favorites (hides empty systems) |
 | **HOME** | `L1 + R1` | Jump directly to Favorites |
 | **In-Game** | `SELECT + START` | Save and exit back to HOME |
@@ -97,6 +98,7 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 | **Global** | `FN + Vol+` / `Vol-` | Screen brightness ±10% (hold to repeat) |
 | **Power** | `Power` tap / `Hold 0.4s` | Real sleep / slide to power off |
 | **Album / Media** | `Hold X` → `A` → `X` | Multi-select delete (`B` cancels) |
+| **Media (Music)** | `A` / `L` / `R` / `B` | Play/Pause, previous/next track, stop and return (drop MP3/OGG/WAV/FLAC in `Games\music\`) |
 
 <p align="center">
   <img src="docs/screenshots/charging.png" width="32%" alt="One UI-style animated charging ring overlay">
