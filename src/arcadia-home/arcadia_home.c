@@ -1182,7 +1182,7 @@ static void load_config(void) {
     if (!f) return;
     char line[128];
     while (fgets(line, sizeof line, f)) {
-        if (!strncmp(line, "dark=", 5)) g_dark = atoi(line + 5);
+        if (!strncmp(line, "dark=", 5)) { g_dark = atoi(line + 5); if (g_dark < 0 || g_dark > 2) g_dark = 0; }
         else if (!strncmp(line, "glow=", 5)) g_theme_glow = atoi(line + 5) ? 1 : 0;
         else if (!strncmp(line, "brightness=", 11)) g_brightness = atoi(line + 11);
         else if (!strncmp(line, "volume=", 7)) g_volume = atoi(line + 7);
@@ -1848,30 +1848,30 @@ static void compute_cover_glow(GameEntry *g) {
 }
 
 static void draw_tile_ambilight(int x, int y, int sz, const Color glow[4], int focused) {
-    /* Smooth bilinear 4-corner ambilight bloom with quadratic radial falloff (zero banding, zero notches!) */
+    /* Smooth bilinear 4-corner ambilight bloom using squared-distance (zero sqrtf = fast 60 FPS on MIPS!) */
     int pad = focused ? 22 : 17;
+    int pad2 = pad * pad;
     int peak = g_dark ? (focused ? 138 : 106) : (focused ? 92 : 68);
     int x0 = x - pad, y0 = y - pad, x1 = x + sz + pad, y1 = y + sz + pad;
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
     if (x1 > SCR_W) x1 = SCR_W; if (y1 > SCR_H) y1 = SCR_H;
-    float inv_pad = 1.0f / (float)pad;
+    float inv_pad2 = 1.0f / (float)pad2;
     float inv_sz = 1.0f / (float)sz;
     for (int py = y0; py < y1; py++) {
         int dy = 0;
         if (py < y) dy = y - py;
         else if (py >= y + sz) dy = py - (y + sz - 1);
+        int dy2 = dy * dy;
         float v = (float)(py - y) * inv_sz;
         if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
-        float top_r = glow[0].r + (glow[1].r - glow[0].r);
-        (void)top_r;
         for (int px = x0; px < x1; px++) {
             int dx = 0;
             if (px < x) dx = x - px;
             else if (px >= x + sz) dx = px - (x + sz - 1);
             if (dx == 0 && dy == 0) continue; /* inside solid cover tile */
-            float d2 = (float)(dx * dx + dy * dy);
-            if (d2 >= (float)(pad * pad)) continue;
-            float t = 1.0f - sqrtf(d2) * inv_pad;
+            int d2 = dx * dx + dy2;
+            if (d2 >= pad2) continue;
+            float t = 1.0f - (float)d2 * inv_pad2;
             uint8_t a = (uint8_t)(peak * t * t);
             if (a < 2) continue;
             float u = (float)(px - x) * inv_sz;
@@ -1893,26 +1893,24 @@ static void draw_tile_ambilight(int x, int y, int sz, const Color glow[4], int f
 }
 
 static void draw_dock_glow_halo(int cx, int cy, int r, Color gc, int focused) {
-    /* Silky-smooth radial LED halo around circular dock icon (zero stepped rings!) */
+    /* Silky-smooth radial LED halo using squared-distance (zero sqrtf, zero banding!) */
     int pad = focused ? 22 : 18;
     int maxr = r + pad;
     int peak = g_dark ? (focused ? 132 : 108) : (focused ? 88 : 66);
     int x0 = cx - maxr, y0 = cy - maxr, x1 = cx + maxr, y1 = cy + maxr;
     if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
     if (x1 > SCR_W) x1 = SCR_W; if (y1 > SCR_H) y1 = SCR_H;
-    float r2_in = (float)((r - 2) * (r - 2));
-    float r2_out = (float)(maxr * maxr);
-    float inv_pad = 1.0f / (float)pad;
+    int r2_in = (r - 2) * (r - 2);
+    int r2_out = maxr * maxr;
+    float inv_span = 1.0f / (float)(r2_out - r2_in);
     for (int py = y0; py < y1; py++) {
         int dy = py - cy;
+        int dy2 = dy * dy;
         for (int px = x0; px < x1; px++) {
             int dx = px - cx;
-            float d2 = (float)(dx * dx + dy * dy);
+            int d2 = dx * dx + dy2;
             if (d2 <= r2_in || d2 >= r2_out) continue;
-            float dist = sqrtf(d2) - (float)(r - 1);
-            if (dist < 0.0f) dist = 0.0f;
-            float t = 1.0f - dist * inv_pad;
-            if (t <= 0.0f) continue;
+            float t = 1.0f - (float)(d2 - r2_in) * inv_span;
             uint8_t a = (uint8_t)(peak * t * t);
             if (a >= 2) put_px(px, py, gc, a);
         }
