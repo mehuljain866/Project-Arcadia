@@ -153,18 +153,40 @@ try {
     Write-Host ""
     Write-Host ("Card found:       {0}, {1:N1} GB ({2})" -f $card.FriendlyName, ($card.SizeBytes / 1GB), $drive)
     Write-Host ("Installed OS:     {0}" -f $curVer)
-    Write-Host ("Update target:    {0}" -f $targetVersion)
+    Write-Host ("Latest release:   {0}" -f $targetVersion)
     Write-Host ("Source:           {0}" -f $(if ($downloadUrl) { "GitHub Release download" } else { "Local card\nzeus\nzroot.img" }))
-    Write-Host ""
-    Write-Host "KEPT SAFE (never touched):"
-    Write-Host "  - Games, ROMs, and cover art (nzeus\games\)"
-    Write-Host "  - Saves, save states, emulators, settings (nzeus\nzdata.img)"
-    Write-Host "  - Videos (nzeus\videos\)"
-    Write-Host "  - Photos and screenshots (pictures\)"
-    Write-Host ""
-    $ok = Read-Host "Type Y and press Enter to update ONLY the OS (nzroot.img)"
-    if ($ok -ne "Y" -and $ok -ne "y") {
-        Finish "Cancelled. Nothing on your SD card was changed."
+
+    # Compare installed version AND checksum (when published) so we skip unnecessary downloads!
+    $alreadyCurrent = $false
+    if ($expectedSha) {
+        Write-Host "Checking installed OS checksum on SD card..."
+        $installedSha = Get-FileSha256 $cardImg
+        if ($installedSha -eq $expectedSha) {
+            $alreadyCurrent = $true
+        }
+    } elseif ($curVer -and $targetVersion -and ($curVer -eq $targetVersion)) {
+        $alreadyCurrent = $true
+    }
+
+    if ($alreadyCurrent) {
+        Write-Host ""
+        Write-Host ("Your Arcadia OS is already up to date ({0})!" -f $curVer)
+        $force = Read-Host "Press Enter to close, or type R to re-download and repair the OS (keeps all data)"
+        if ($force -ne "R" -and $force -ne "r") {
+            Finish "No update needed. All games, saves, videos, and photos remain untouched."
+        }
+    } else {
+        Write-Host ""
+        Write-Host "KEPT SAFE (never touched):"
+        Write-Host "  - Games, ROMs, and cover art (nzeus\games\)"
+        Write-Host "  - Saves, save states, emulators, settings (nzeus\nzdata.img)"
+        Write-Host "  - Videos (nzeus\videos\)"
+        Write-Host "  - Photos and screenshots (pictures\)"
+        Write-Host ""
+        $ok = Read-Host "Type Y and press Enter to update ONLY the OS (nzroot.img)"
+        if ($ok -ne "Y" -and $ok -ne "y") {
+            Finish "Cancelled. Nothing on your SD card was changed."
+        }
     }
 
     # 4. Download nzroot.img (or nzroot.img.gz) into temp folder
