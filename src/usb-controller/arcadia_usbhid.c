@@ -2,15 +2,16 @@
  * over Linux FunctionFS (ffs.hid). Zero kernel rebuild, zero PC drivers required!
  *
  * Single interrupt IN endpoint (ep1) using 3 HID Report IDs:
- *   Report ID 1 (8 bytes): Standard Gamepad (16 buttons + 8-way hat + LX/LY/RX/RY)
- *   Report ID 2 (9 bytes): Standard Keyboard (modifier byte + reserved + 6 keycodes)
- *   Report ID 3 (3 bytes): Consumer Control (16-bit media usage: Play/Pause, Next, Prev, Mute, Vol)
+ *   Report ID 1 (10 bytes): Xbox/8BitDo-style Gamepad (16 btns + 8-way hat + LX/LY/RX/RY + LT(Z)/RT(Rz))
+ *   Report ID 2 (9 bytes):  Standard Keyboard (modifier byte + reserved + 6 keycodes)
+ *   Report ID 3 (3 bytes):  Consumer Control (16-bit media usage: Play/Pause, Next, Prev, Mute, Vol)
  *
  * Reads live command FIFO /run/arcadia-pad/cmd:
- *   MODE PAD            -> resume gamepad reports
- *   MODE DECK           -> pause gamepad reports (sends neutral pad) for Stream Deck mode
- *   KEY <mod> <hidcode> -> tap keyboard shortcut (e.g. KEY 0x0A 0x16 = Win+Shift+S)
- *   MEDIA <usage16>     -> tap media/consumer key (e.g. MEDIA 0x00CD = Play/Pause)
+ *   MODE PAD                 -> resume gamepad reports
+ *   MODE DECK                -> pause gamepad reports (sends neutral pad) for Stream Deck mode
+ *   DPADMODE STICK|HAT|BOTH  -> control how digital D-Pad maps on clone hardware without EV_ABS sticks
+ *   KEY <mod> <hidcode>      -> tap keyboard shortcut (e.g. KEY 0x0A 0x16 = Win+Shift+S)
+ *   MEDIA <usage16>          -> tap media/consumer key (e.g. MEDIA 0x00CD = Play/Pause)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -60,14 +61,21 @@ static const uint8_t HID_REPORT_DESC[] = {
       0x75, 0x04,     /*   Report Size (4) */
       0x95, 0x01,     /*   Report Count (1) */
       0x81, 0x03,     /*   Input (Const, Var, Abs) */
-      0x09, 0x30,     /*   Usage (X) */
-      0x09, 0x31,     /*   Usage (Y) */
-      0x09, 0x32,     /*   Usage (Z / RX) */
-      0x09, 0x35,     /*   Usage (Rz / RY) */
+      0x09, 0x30,     /*   Usage (X)  - Left Stick X (-127..127) */
+      0x09, 0x31,     /*   Usage (Y)  - Left Stick Y (-127..127) */
+      0x09, 0x33,     /*   Usage (Rx) - Right Stick X (-127..127) */
+      0x09, 0x34,     /*   Usage (Ry) - Right Stick Y (-127..127) */
       0x15, 0x81,     /*   Logical Minimum (-127) */
       0x25, 0x7F,     /*   Logical Maximum (127) */
       0x75, 0x08,     /*   Report Size (8) */
       0x95, 0x04,     /*   Report Count (4) */
+      0x81, 0x02,     /*   Input (Data, Var, Abs) */
+      0x09, 0x32,     /*   Usage (Z)  - Left Trigger LT (0..255) */
+      0x09, 0x35,     /*   Usage (Rz) - Right Trigger RT (0..255) */
+      0x15, 0x00,     /*   Logical Minimum (0) */
+      0x26, 0xFF, 0x00, /* Logical Maximum (255) */
+      0x75, 0x08,     /*   Report Size (8) */
+      0x95, 0x02,     /*   Report Count (2) */
       0x81, 0x02,     /*   Input (Data, Var, Abs) */
     0xC0,             /* End Collection */
 
@@ -195,7 +203,21 @@ static int write_descriptors(int ep0) {
     return 0;
 }
 
-typedef struct { int fd, ax_min, ax_max, ay_min, ay_max, rx_min, rx_max, ry_min, ry_max; } EvDev;
+typedef struct {
+    int fd;
+    int ax_min, ax_max, ay_min, ay_max;
+    int rx_min, rx_max, ry_min, ry_max;
+    int z_min, z_max, rz_min, rz_max;
+} EvDev;
+
+static void init_abs_range(int fd, int code, int *mn, int *mx, int def_min, int def_max) {
+    struct input_absinfo ai;
+    if (ioctl(fd, EVIOCGABS(code), &ai) == 0 && ai.maximum > ai.minimum) {
+        *mn = ai.minimum; *mx = ai.maximum;
+    } else {
+        *mn = def_min; *mx = def_max;
+    }
+}
 
 static int open_inputs(EvDev *evs, int max_n) {
     int n = 0; glob_t gl;
@@ -204,19 +226,24 @@ static int open_inputs(EvDev *evs, int max_n) {
         int fd = open(gl.gl_pathv[i], O_RDONLY | O_NONBLOCK);
         if (fd < 0) continue;
         evs[n].fd = fd;
-        struct input_absinfo ai;
-        if (ioctl(fd, EVIOCGABS(ABS_X), &ai) == 0 && ai.maximum > ai.minimum) { evs[n].ax_min = ai.minimum; evs[n].ax_max = ai.maximum; }
-        else { evs[n].ax_min = 0; evs[n].ax_max = 255; }
-        if (ioctl(fd, EVIOCGABS(ABS_Y), &ai) == 0 && ai.maximum > ai.minimum) { evs[n].ay_min = ai.minimum; evs[n].ay_max = ai.maximum; }
-        else { evs[n].ay_min = 0; evs[n].ay_max = 255; }
-        if (ioctl(fd, EVIOCGABS(ABS_RX), &ai) == 0 && ai.maximum > ai.minimum) { evs[n].rx_min = ai.minimum; evs[n].rx_max = ai.maximum; }
-        else { evs[n].rx_min = 0; evs[n].rx_max = 255; }
-        if (ioctl(fd, EVIOCGABS(ABS_RY), &ai) == 0 && ai.maximum > ai.minimum) { evs[n].ry_min = ai.minimum; evs[n].ry_max = ai.maximum; }
-        else { evs[n].ry_min = 0; evs[n].ry_max = 255; }
+        init_abs_range(fd, ABS_X,  &evs[n].ax_min, &evs[n].ax_max, 0, 255);
+        init_abs_range(fd, ABS_Y,  &evs[n].ay_min, &evs[n].ay_max, 0, 255);
+        init_abs_range(fd, ABS_RX, &evs[n].rx_min, &evs[n].rx_max, 0, 255);
+        init_abs_range(fd, ABS_RY, &evs[n].ry_min, &evs[n].ry_max, 0, 255);
+        init_abs_range(fd, ABS_Z,  &evs[n].z_min,  &evs[n].z_max,  0, 255);
+        init_abs_range(fd, ABS_RZ, &evs[n].rz_min, &evs[n].rz_max, 0, 255);
         n++;
     }
     globfree(&gl);
     return n;
+}
+
+static uint8_t norm_trig(int val, int mn, int mx) {
+    if (mx <= mn) return 0;
+    double n = (double)(val - mn) / (double)(mx - mn);
+    if (n < 0.04) return 0;
+    if (n > 1.0) n = 1.0;
+    return (uint8_t)(n * 255.0);
 }
 
 static int8_t norm_axis(int val, int mn, int mx) {
@@ -293,7 +320,7 @@ static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8
                 size_t n = sizeof m0; if (wlen < n) n = wlen;
                 if (write(ep0, m0, n) < 0) {}
             } else {
-                size_t n = 8; if (wlen < n) n = wlen;
+                size_t n = 10; if (wlen < n) n = wlen;
                 if (write(ep0, cur_pad, n) < 0) {}
             }
             return;
@@ -339,9 +366,16 @@ int main(int argc, char **argv) {
 
     uint16_t btns = 0;
     int up = 0, dn = 0, lt = 0, rt = 0;
+    int hat_up = 0, hat_dn = 0, hat_lt = 0, hat_rt = 0;
+    int l2_btn = 0, r2_btn = 0;
+    int fn_held = 0, sel_held = 0, dpad_combo_fired = 0;
+    int has_real_abs_xy = 0, has_real_abs_trig = 0;
+    /* dpad_mode: 0 = Left Stick (default: Rocket League / modern PC games), 1 = Hat D-Pad, 2 = Both */
+    int dpad_mode = 0;
     int8_t lx = 0, ly = 0, rx = 0, ry = 0;
-    uint8_t pad_rep[8] = { 0x01, 0, 0, 8, 0, 0, 0, 0 };
-    uint8_t last_pad[8] = { 0xFF, 0, 0, 0, 0, 0, 0, 0 };
+    uint8_t trig_l = 0, trig_r = 0;
+    uint8_t pad_rep[10] = { 0x01, 0, 0, 8, 0, 0, 0, 0, 0, 0 };
+    uint8_t last_pad[10] = { 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     int enabled = 0, deck_mode = 0;
     char cbuf[256];
     int clen = 0;
@@ -371,12 +405,18 @@ int main(int argc, char **argv) {
                     if (!strcmp(line, "MODE DECK")) {
                         deck_mode = 1;
                         if (enabled) {
-                            uint8_t neut[8] = { 0x01, 0, 0, 8, 0, 0, 0, 0 };
+                            uint8_t neut[10] = { 0x01, 0, 0, 8, 0, 0, 0, 0, 0, 0 };
                             write_ep1_retry(ep1, neut, sizeof neut);
                         }
                     } else if (!strcmp(line, "MODE PAD")) {
                         deck_mode = 0;
                         last_pad[0] = 0xFF;
+                    } else if (!strcmp(line, "DPADMODE STICK")) {
+                        dpad_mode = 0; last_pad[0] = 0xFF;
+                    } else if (!strcmp(line, "DPADMODE HAT")) {
+                        dpad_mode = 1; last_pad[0] = 0xFF;
+                    } else if (!strcmp(line, "DPADMODE BOTH")) {
+                        dpad_mode = 2; last_pad[0] = 0xFF;
                     } else if (!strncmp(line, "KEY ", 4) && enabled) {
                         unsigned int mod = 0, code = 0;
                         if (sscanf(line + 4, "%x %x", &mod, &code) == 2)
@@ -401,39 +441,75 @@ int main(int argc, char **argv) {
                     switch (ie.code) {
                         case KEY_UP:        up = v; break; case KEY_DOWN:  dn = v; break;
                         case KEY_LEFT:      lt = v; break; case KEY_RIGHT: rt = v; break;
-                        case KEY_LEFTCTRL:  case BTN_EAST:   bit = 0; break;
-                        case KEY_LEFTALT:   case BTN_SOUTH:  bit = 1; break;
-                        case KEY_SPACE:     case BTN_NORTH:  bit = 2; break;
-                        case KEY_LEFTSHIFT: case BTN_WEST:   bit = 3; break;
-                        case KEY_TAB:       case BTN_TL:     bit = 4; break;
-                        case KEY_BACKSPACE: case BTN_TR:     bit = 5; break;
-                        case KEY_PAGEDOWN:  case BTN_TL2:    bit = 6; break;
-                        case KEY_PAGEUP:    case BTN_TR2:    bit = 7; break;
-                        case KEY_ESC:       case BTN_SELECT: bit = 8; break;
+                        /* Standard Xbox / 8BitDo DirectInput button order:
+                         * 1=A, 2=B, 3=X, 4=Y, 5=LB(L1), 6=RB(R1), 7=LT(L2), 8=RT(R2),
+                         * 9=Back/Select, 10=Start/Menu, 11=Guide/FN, 12=L3, 13=R3 */
+                        case KEY_LEFTCTRL:  case BTN_SOUTH:  bit = 0; break; /* A */
+                        case KEY_LEFTALT:   case BTN_EAST:   bit = 1; break; /* B */
+                        case KEY_SPACE:     case BTN_WEST:   bit = 2; break; /* X */
+                        case KEY_LEFTSHIFT: case BTN_NORTH:  bit = 3; break; /* Y */
+                        case KEY_TAB:       case BTN_TL:     bit = 4; break; /* L1 / LB */
+                        case KEY_BACKSPACE: case BTN_TR:     bit = 5; break; /* R1 / RB */
+                        case KEY_PAGEDOWN:  case BTN_TL2:    bit = 6; l2_btn = v; break; /* L2 / LT */
+                        case KEY_PAGEUP:    case BTN_TR2:    bit = 7; r2_btn = v; break; /* R2 / RT */
+                        case KEY_ESC:       case BTN_SELECT: bit = 8; sel_held = v; break;
                         case KEY_ENTER:     case BTN_START:  bit = 9; break;
-                        case KEY_MENU:      case BTN_MODE:   bit = 10; break;
+                        case KEY_MENU:      case BTN_MODE:   bit = 10; fn_held = v; break;
                         case BTN_THUMBL:                     bit = 11; break;
                         case BTN_THUMBR:                     bit = 12; break;
+                    }
+                    if (!fn_held || !sel_held) dpad_combo_fired = 0;
+                    if (fn_held && sel_held && !dpad_combo_fired && !deck_mode) {
+                        dpad_mode = (dpad_mode + 1) % 3;
+                        dpad_combo_fired = 1;
+                        fprintf(stderr, "arcadia-usbhid: dpad_mode=%d\n", dpad_mode);
+                        fflush(stderr);
                     }
                     if (bit >= 0) {
                         if (v) btns |= (uint16_t)(1u << bit);
                         else   btns &= (uint16_t)~(1u << bit);
                     }
                 } else if (ie.type == EV_ABS) {
-                    if (ie.code == ABS_X)  lx = norm_axis(ie.value, evs[i].ax_min, evs[i].ax_max);
-                    if (ie.code == ABS_Y)  ly = norm_axis(ie.value, evs[i].ay_min, evs[i].ay_max);
+                    if (ie.code == ABS_X)  { has_real_abs_xy = 1; lx = norm_axis(ie.value, evs[i].ax_min, evs[i].ax_max); }
+                    if (ie.code == ABS_Y)  { has_real_abs_xy = 1; ly = norm_axis(ie.value, evs[i].ay_min, evs[i].ay_max); }
                     if (ie.code == ABS_RX) rx = norm_axis(ie.value, evs[i].rx_min, evs[i].rx_max);
                     if (ie.code == ABS_RY) ry = norm_axis(ie.value, evs[i].ry_min, evs[i].ry_max);
+                    if (ie.code == ABS_Z)  { has_real_abs_trig = 1; trig_l = norm_trig(ie.value, evs[i].z_min, evs[i].z_max); }
+                    if (ie.code == ABS_RZ) { has_real_abs_trig = 1; trig_r = norm_trig(ie.value, evs[i].rz_min, evs[i].rz_max); }
+                    if (ie.code == ABS_HAT0X) { hat_lt = (ie.value < 0); hat_rt = (ie.value > 0); }
+                    if (ie.code == ABS_HAT0Y) { hat_up = (ie.value < 0); hat_dn = (ie.value > 0); }
                 }
             }
         }
 
         if (!deck_mode) {
+            int8_t out_lx = lx, out_ly = ly;
+            uint8_t out_hat = 8;
+            if (has_real_abs_xy) {
+                /* Genuine analog stick hardware: keep sticks and D-Pad Hat completely separate! */
+                out_hat = dpad_to_hat(up || hat_up, dn || hat_dn, lt || hat_lt, rt || hat_rt);
+            } else {
+                /* Digital-only clone PCB (no EV_ABS): route D-Pad cleanly without conflicting Hat+Stick! */
+                if (dpad_mode == 0 || dpad_mode == 2) {
+                    out_lx = (int8_t)((rt - lt) * 127);
+                    out_ly = (int8_t)((dn - up) * 127);
+                }
+                if (dpad_mode == 1 || dpad_mode == 2) {
+                    out_hat = dpad_to_hat(up || hat_up, dn || hat_dn, lt || hat_lt, rt || hat_rt);
+                }
+            }
+            uint8_t out_lt = has_real_abs_trig ? trig_l : (l2_btn ? 255 : 0);
+            uint8_t out_rt = has_real_abs_trig ? trig_r : (r2_btn ? 255 : 0);
+
             pad_rep[1] = (uint8_t)(btns & 0xFF);
             pad_rep[2] = (uint8_t)((btns >> 8) & 0xFF);
-            pad_rep[3] = dpad_to_hat(up, dn, lt, rt);
-            pad_rep[4] = (uint8_t)lx; pad_rep[5] = (uint8_t)ly;
-            pad_rep[6] = (uint8_t)rx; pad_rep[7] = (uint8_t)ry;
+            pad_rep[3] = out_hat;
+            pad_rep[4] = (uint8_t)out_lx;
+            pad_rep[5] = (uint8_t)out_ly;
+            pad_rep[6] = (uint8_t)rx;
+            pad_rep[7] = (uint8_t)ry;
+            pad_rep[8] = out_lt;
+            pad_rep[9] = out_rt;
             if (enabled && memcmp(pad_rep, last_pad, sizeof pad_rep) != 0) {
                 if (write(ep1, pad_rep, sizeof pad_rep) == (ssize_t)sizeof pad_rep)
                     memcpy(last_pad, pad_rep, sizeof pad_rep);

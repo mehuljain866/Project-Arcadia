@@ -346,7 +346,19 @@ static int g_music_cmd_fd = -1;
 static int g_music_out_fd = -1;
 static int g_music_idx = -1;
 static int g_music_paused = 0;
-static int g_music_view = 0; /* 0 = list, 1 = iPod Classic Now Playing, 2 = Full Lyrics */
+static int g_music_view = 0; /* 0 = list, 1 = iPod Classic Now Playing, 2 = Full Lyrics, 3 = Cover Flow */
+static int g_swap_lr_music = 1; /* 1 = flip L1/R1 & L2/R2 in Music for R36S V2.7 clone shoulder polarity */
+static int g_bat_adc_raw = -1, g_bat_ref_raw = -1, g_bat_chg_raw = -1;
+static char g_bat_status_str[24] = "";
+
+#define MAX_CF_CACHE 16
+#define CF_SZ 128
+typedef struct {
+    int media_idx;
+    uint8_t *rgb; /* CF_SZ x CF_SZ x 3 */
+} CfThumb;
+static CfThumb g_cf_cache[MAX_CF_CACHE];
+static int g_cf_count = 0;
 static float g_music_pos_sec = 0.0f;
 static float g_music_dur_sec = 0.0f;
 static uint64_t g_music_poll_ms = 0;
@@ -1277,6 +1289,7 @@ static void load_config(void) {
         else if (!strncmp(line, "brightness=", 11)) g_brightness = atoi(line + 11);
         else if (!strncmp(line, "volume=", 7)) g_volume = atoi(line + 7);
         else if (!strncmp(line, "speaker=", 8)) g_speaker_on = atoi(line + 8);
+        else if (!strncmp(line, "swap_lr_music=", 14)) g_swap_lr_music = atoi(line + 14) ? 1 : 0;
         else if (!strncmp(line, "tz=", 3)) g_tz_offset = atoi(line + 3);
         else if (!strncmp(line, "screen_off=", 11)) g_screen_off_sec = atoi(line + 11);
         else if (!strncmp(line, "sleep_off=", 10)) g_sleep_off_min = atoi(line + 10);
@@ -1298,8 +1311,8 @@ static void save_config(void) {
     mkdir("/data/arcadia", 0755);
     FILE *f = fopen(CONFIG_PATH, "w");
     if (!f) return;
-    fprintf(f, "dark=%d\nglow=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_fit=%d\nwp_col=%d\nwallpaper=%s\n",
-            g_dark, g_theme_glow, g_brightness, g_volume, g_speaker_on, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_fit, g_wallpaper_color_idx, g_wallpaper_path);
+    fprintf(f, "dark=%d\nglow=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\nswap_lr_music=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_fit=%d\nwp_col=%d\nwallpaper=%s\n",
+            g_dark, g_theme_glow, g_brightness, g_volume, g_speaker_on, g_swap_lr_music, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_fit, g_wallpaper_color_idx, g_wallpaper_path);
     fclose(f);
 }
 
@@ -2084,8 +2097,130 @@ static void music_stop(void) {
     if (was_running) usleep(50000); /* Ensure /dev/snd/pcmC0D0p is fully released before next player opens ALSA */
 }
 
+static void media_sync_scroll(void) {
+    int vis = (g_media_tab == 1 && g_music_pid > 0) ? 6 : 7;
+    if (g_media_sel < 0) g_media_sel = 0;
+    if (g_media_count > 0 && g_media_sel >= g_media_count) g_media_sel = g_media_count - 1;
+    if (g_media_sel < g_media_scroll) g_media_scroll = g_media_sel;
+    if (g_media_sel >= g_media_scroll + vis) g_media_scroll = g_media_sel - vis + 1;
+    if (g_media_scroll < 0) g_media_scroll = 0;
+}
+
+static void cf_free_cache(void) {
+    for (int i = 0; i < g_cf_count; i++) {
+        free(g_cf_cache[i].rgb);
+        g_cf_cache[i].rgb = NULL;
+        g_cf_cache[i].media_idx = -1;
+    }
+    g_cf_count = 0;
+}
+
+static void cf_make_procedural(uint8_t *rgb, const char *name) {
+    uint32_t h = 2166136261u;
+    for (const char *p = name ? name : "A"; *p; p++) { h ^= (uint8_t)*p; h *= 16777619u; }
+    static const uint8_t pals[6][2][3] = {
+        { { 24,  74, 162 }, { 245, 166,  35 } },
+        { { 18,  42,  66 }, { 232,  96, 108 } },
+        { { 30,  96,  88 }, { 142, 224, 178 } },
+        { { 72,  42, 128 }, { 255, 122, 186 } },
+        { { 156, 48,  42 }, { 248, 210,  92 } },
+        { { 34,  40,  54 }, {  68, 174, 248 } },
+    };
+    const uint8_t *c0 = pals[h % 6][0];
+    const uint8_t *c1 = pals[h % 6][1];
+    for (int y = 0; y < CF_SZ; y++) {
+        float t = (float)y / (float)(CF_SZ - 1);
+        for (int x = 0; x < CF_SZ; x++) {
+            float dx = (float)(x - CF_SZ / 2) / (float)(CF_SZ / 2);
+            float dy = (float)(y - CF_SZ / 2) / (float)(CF_SZ / 2);
+            float d = sqrtf(dx * dx + dy * dy);
+            float m = t * 0.65f + (float)x / (float)CF_SZ * 0.35f;
+            if (d < 0.56f && d > 0.22f) m = 1.0f - m;
+            uint8_t *px = rgb + (y * CF_SZ + x) * 3;
+            px[0] = (uint8_t)(c0[0] + (c1[0] - c0[0]) * m);
+            px[1] = (uint8_t)(c0[1] + (c1[1] - c0[1]) * m);
+            px[2] = (uint8_t)(c0[2] + (c1[2] - c0[2]) * m);
+            if (d < 0.14f) { px[0] = 242; px[1] = 244; px[2] = 248; }
+            else if (x < 4 || x >= CF_SZ - 4 || y < 4 || y >= CF_SZ - 4) { px[0] = 246; px[1] = 242; px[2] = 232; }
+        }
+    }
+}
+
+static const uint8_t *cf_get_thumb(int idx) {
+    if (idx < 0 || idx >= g_media_count) return NULL;
+    for (int i = 0; i < g_cf_count; i++) {
+        if (g_cf_cache[i].media_idx == idx) return g_cf_cache[i].rgb;
+    }
+    int slot = g_cf_count < MAX_CF_CACHE ? g_cf_count++ : (idx % MAX_CF_CACHE);
+    free(g_cf_cache[slot].rgb);
+    uint8_t *rgb = (uint8_t *)malloc(CF_SZ * CF_SZ * 3);
+    if (!rgb) return NULL;
+    g_cf_cache[slot].media_idx = idx;
+    g_cf_cache[slot].rgb = rgb;
+
+    /* Fast folder art check: cover.jpg / folder.jpg / <stem>.jpg */
+    char dir[256], stem[160], cp[384];
+    snprintf(dir, sizeof dir, "%s", g_media_paths[idx]);
+    char *sl = strrchr(dir, '/');
+    const char *base = sl ? sl + 1 : g_media_paths[idx];
+    if (sl) *sl = '\0'; else strcpy(dir, ".");
+    snprintf(stem, sizeof stem, "%s", base);
+    char *dot = strrchr(stem, '.'); if (dot) *dot = '\0';
+    int loaded = 0;
+    const char *cands[4] = { "jpg", "png", "jpeg", NULL };
+    for (int k = 0; cands[k] && !loaded; k++) {
+        snprintf(cp, sizeof cp, "%s/%s.%s", dir, stem, cands[k]);
+        int w = 0, h = 0, ch = 0;
+        unsigned char *src = stbi_load(cp, &w, &h, &ch, 3);
+        if (src && w > 0 && h > 0) {
+            for (int y = 0; y < CF_SZ; y++) {
+                int sy = (y * h) / CF_SZ;
+                for (int x = 0; x < CF_SZ; x++) {
+                    int sx = (x * w) / CF_SZ;
+                    memcpy(rgb + (y * CF_SZ + x) * 3, src + (sy * w + sx) * 3, 3);
+                }
+            }
+            stbi_image_free(src);
+            loaded = 1;
+        }
+    }
+    if (!loaded) {
+        const char *fnames[3] = { "cover.jpg", "folder.jpg", "cover.png" };
+        for (int k = 0; k < 3 && !loaded; k++) {
+            snprintf(cp, sizeof cp, "%s/%s", dir, fnames[k]);
+            int w = 0, h = 0, ch = 0;
+            unsigned char *src = stbi_load(cp, &w, &h, &ch, 3);
+            if (src && w > 0 && h > 0) {
+                for (int y = 0; y < CF_SZ; y++) {
+                    int sy = (y * h) / CF_SZ;
+                    for (int x = 0; x < CF_SZ; x++) {
+                        int sx = (x * w) / CF_SZ;
+                        memcpy(rgb + (y * CF_SZ + x) * 3, src + (sy * w + sx) * 3, 3);
+                    }
+                }
+                stbi_image_free(src);
+                loaded = 1;
+            }
+        }
+    }
+    if (!loaded && idx == g_music_idx && g_music_cover) {
+        for (int y = 0; y < CF_SZ; y++) {
+            int sy = (y * MUSIC_COV_SZ) / CF_SZ;
+            for (int x = 0; x < CF_SZ; x++) {
+                int sx = (x * MUSIC_COV_SZ) / CF_SZ;
+                memcpy(rgb + (y * CF_SZ + x) * 3, g_music_cover + (sy * MUSIC_COV_SZ + sx) * 3, 3);
+            }
+        }
+        loaded = 1;
+    }
+    if (!loaded) cf_make_procedural(rgb, stem);
+    return rgb;
+}
+
 static void music_play_idx(int idx) {
     if (idx < 0 || idx >= g_media_count) return;
+    g_media_sel = idx;
+    media_sync_scroll();
     music_stop();
     hw_apply_speaker(g_speaker_on);
     hw_apply_volume(g_volume);
@@ -2816,21 +2951,55 @@ static void update_status(uint64_t cur_ms) {
     if (g_status_last_ms != 0 && cur_ms - g_status_last_ms < 3000) return;
     g_status_last_ms = cur_ms;
 
+    /* Read raw HiChip stock_levels if available for live diagnostics in About screen */
+    {
+        DIR *pd = opendir("/sys/bus/platform/devices");
+        if (pd) {
+            struct dirent *de;
+            while ((de = readdir(pd))) {
+                if (!strstr(de->d_name, ".power")) continue;
+                char sp[256], ln[128] = "";
+                snprintf(sp, sizeof sp, "/sys/bus/platform/devices/%s/stock_levels", de->d_name);
+                FILE *sf = fopen(sp, "r");
+                if (sf && fgets(ln, sizeof ln, sf)) {
+                    int rv = -1, bv = -1, cv = -1;
+                    if (sscanf(ln, "ref=%d battery=%d charger=%d", &rv, &bv, &cv) >= 2) {
+                        g_bat_ref_raw = rv; g_bat_adc_raw = bv; g_bat_chg_raw = cv;
+                    }
+                }
+                if (sf) fclose(sf);
+                break;
+            }
+            closedir(pd);
+        }
+    }
+    {
+        FILE *sf = fopen("/sys/class/power_supply/battery/status", "r");
+        if (sf) {
+            if (fgets(g_bat_status_str, sizeof g_bat_status_str, sf)) {
+                char *nl = strpbrk(g_bat_status_str, "\r\n"); if (nl) *nl = '\0';
+            }
+            fclose(sf);
+        }
+    }
+
     int raw = read_int_file("/sys/class/power_supply/battery/capacity");
     if (raw < 0) raw = read_int_file("/sys/class/power_supply/BAT0/capacity");
     if (raw < 0) {
         /* HiChip fallback: stock_levels (~128 empty .. ~175 full) */
-        int adc = stock_level_val("battery");
+        int adc = (g_bat_adc_raw >= 100) ? g_bat_adc_raw : stock_level_val("battery");
         if (adc >= 100 && adc <= 255) {
             raw = ((adc - 128) * 100) / (175 - 128);
             if (raw < 0) raw = 0;
             if (raw > 100) raw = 100;
         }
     }
+    if (!strcasecmp(g_bat_status_str, "Full")) raw = 100;
     if (raw >= 0 && raw <= 100) {
+        /* 4-sample smoothing (12s window instead of 48s lag so 100% displays promptly!) */
         g_bat_samples[g_bat_idx] = raw;
-        g_bat_idx = (g_bat_idx + 1) % 16;
-        if (g_bat_filled < 16) g_bat_filled++;
+        g_bat_idx = (g_bat_idx + 1) % 4;
+        if (g_bat_filled < 4) g_bat_filled++;
         int sum = 0;
         for (int i = 0; i < g_bat_filled; i++) sum += g_bat_samples[i];
         g_bat_smooth = sum / g_bat_filled;
@@ -3574,10 +3743,14 @@ static void render_settings(const Theme *th) {
         draw_text_sz(tx, 134, "Arcadia R36S", 3, th->text, 255);
         int cov = 0;
         for (int i = 0; i < g_game_count; i++) if (g_games[i].cover) cov++;
-        char games_s[48];
+        char games_s[48], bat_s[64];
         snprintf(games_s, sizeof games_s, "%d ROMs (%d art)", g_game_count, cov);
-        const char *klabels[5] = { "Product", "Model", "OS", "Chipset", "Games" };
-        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1", "MIPS 74Kc", games_s };
+        if (g_bat_adc_raw >= 0)
+            snprintf(bat_s, sizeof bat_s, "%d%% (ADC %d/%d)", g_bat_smooth, g_bat_adc_raw, g_bat_ref_raw);
+        else
+            snprintf(bat_s, sizeof bat_s, "%d%% %s", g_bat_smooth, g_charging ? "(Chg)" : "");
+        const char *klabels[5] = { "Product", "Model", "OS", "Battery", "Games" };
+        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1", bat_s, games_s };
         for (int i = 0; i < 5; i++) {
             int rowy = 174 + i * 30;
             draw_text_sz(tx, rowy, klabels[i], 0, th->muted, 255);
@@ -4783,12 +4956,35 @@ static void render_controller(const Theme *th) {
     Color dim = (Color){26, 28, 34};
 
     /* Shoulders L1/L2 R2/R1 */
-    fill_rrect(bx + 8,  by - 12, 42, 16, 4, g_pad_btns[4] ? lit : dim, 255);
-    fill_rrect(bx + 56, by - 10, 30, 13, 3, g_pad_btns[6] ? lit : dim, 255);
-    fill_rrect(bx + 114, by - 10, 30, 13, 3, g_pad_btns[7] ? lit : dim, 255);
-    fill_rrect(bx + 150, by - 12, 42, 16, 4, g_pad_btns[5] ? lit : dim, 255);
-    draw_text_centered_sz(bx + 29, by - 11, "L1", 0, (Color){255,255,255}, 255, 36);
-    draw_text_centered_sz(bx + 171, by - 11, "R1", 0, (Color){255,255,255}, 255, 36);
+    fill_rrect(bx + 8,  by - 18, 42, 18, 4, g_pad_btns[4] ? lit : dim, 255);
+    fill_rrect(bx + 54, by - 16, 32, 16, 3, g_pad_btns[6] ? lit : dim, 255);
+    fill_rrect(bx + 114, by - 16, 32, 16, 3, g_pad_btns[7] ? lit : dim, 255);
+    fill_rrect(bx + 150, by - 18, 42, 18, 4, g_pad_btns[5] ? lit : dim, 255);
+    draw_text_centered_sz(bx + 29, by - 17, "L1", 0, (Color){255,255,255}, 255, 36);
+    draw_text_centered_sz(bx + 70, by - 16, "L2", 0, (Color){255,255,255}, 255, 28);
+    draw_text_centered_sz(bx + 130, by - 16, "R2", 0, (Color){255,255,255}, 255, 28);
+    draw_text_centered_sz(bx + 171, by - 17, "R1", 0, (Color){255,255,255}, 255, 36);
+
+    /* Side Xbox / 8BitDo mapping legends */
+    draw_text_sz(22, 146, "XBOX / 8BITDO MAP", 0, badge, 255);
+    draw_text_sz(22, 174, "L1 -> LB (Btn 5)", 0, th->text, 255);
+    draw_text_sz(22, 198, "L2 -> LT (Btn 7 + Z)", 0, th->text, 255);
+    draw_text_sz(22, 228, "D-Pad -> Left Stick", 0, th->accent, 255);
+    draw_text_sz(22, 250, "FN+SEL -> Stick / Hat", 0, th->muted, 255);
+    draw_text_sz(22, 272, "         / Both", 0, th->muted, 255);
+    draw_text_sz(22, 310, "Note: R36S V2.7 clone", 0, th->muted, 255);
+    draw_text_sz(22, 330, "sticks share PCB traces", 0, th->muted, 255);
+    draw_text_sz(22, 350, "with D-Pad & ABXY.", 0, th->muted, 255);
+
+    draw_text_sz(446, 146, "RIGHT SIDE", 0, badge, 255);
+    draw_text_sz(446, 174, "R1 -> RB (Btn 6)", 0, th->text, 255);
+    draw_text_sz(446, 198, "R2 -> RT (Btn 8 + Rz)", 0, th->text, 255);
+    draw_text_sz(446, 228, "A -> Btn 1   B -> Btn 2", 0, th->text, 255);
+    draw_text_sz(446, 250, "X -> Btn 3   Y -> Btn 4", 0, th->text, 255);
+    draw_text_sz(446, 286, "Rocket League Ready:", 0, th->accent, 255);
+    draw_text_sz(446, 308, "R2 = Drive (RT)", 0, th->muted, 255);
+    draw_text_sz(446, 330, "L2 = Brake (LT)", 0, th->muted, 255);
+    draw_text_sz(446, 352, "L-Pad = Steer (X/Y)", 0, th->muted, 255);
 
     fill_rrect(bx, by, bw, bh, 22, body, 255);
     fill_rrect(bx + 18, by + 18, bw - 36, 108, 8, (Color){18, 20, 24}, 255);
@@ -4866,156 +5062,253 @@ static void music_wheel_update(float lx, float ly) {
     while (g_wheel_accum <= -step) { g_wheel_accum += step; music_seek_rel(-5); }
 }
 
-static void render_ipod_now_playing(const Theme *th) {
-    int is_dark = (g_dark != 0);
-    int is_glow = (g_dark == 2 || g_theme_glow);
-    Color bg     = (g_dark == 2) ? (Color){14, 16, 22} : (is_dark ? (Color){18, 19, 24} : (Color){245, 246, 248});
-    Color bar_bg = is_dark ? (Color){32, 34, 42} : (Color){228, 232, 238};
-    Color bar_hi = is_dark ? (Color){48, 52, 64} : (Color){244, 246, 250};
-    Color fg     = is_dark ? (Color){248, 250, 255} : (Color){22, 24, 30};
-    Color sub    = is_dark ? (Color){168, 174, 190} : (Color){96, 102, 114};
-    Color line_c = is_dark ? (Color){54, 58, 70} : (Color){202, 208, 218};
-    Color prog_bg= is_dark ? (Color){48, 52, 64} : (Color){212, 218, 228};
-    Color prog_a = (Color){46, 146, 255};
-    Color prog_hi= (Color){132, 198, 255};
-
-    fill_screen(bg);
-
-    /* Classic horizontal iPod status header bar */
-    fill_rect(0, 0, SCR_W, 20, bar_hi, 255);
-    fill_rect(0, 20, SCR_W, 22, bar_bg, 255);
-    fill_rect(0, 42, SCR_W, 1, line_c, 255);
-
-    /* Play / Pause glyph on left */
-    if (g_music_paused) {
-        fill_rect(22, 14, 4, 14, fg, 255);
-        fill_rect(30, 14, 4, 14, fg, 255);
-    } else {
-        for (int dy = 0; dy < 14; dy++) {
-            int w = (dy <= 6) ? (dy * 2 + 1) : ((13 - dy) * 2 + 1);
-            fill_rect(22, 14 + dy, w > 12 ? 12 : w, 1, fg, 255);
+static void draw_cover_quad(int cx, int cy, int qw, int h_left, int h_right, const uint8_t *rgb, float shade, int with_refl, Color floor_bg) {
+    if (!rgb || qw < 4) return;
+    int x0 = cx - qw / 2;
+    for (int dx = 0; dx < qw; dx++) {
+        int px = x0 + dx;
+        if (px < 0 || px >= SCR_W) continue;
+        float u = (float)dx / (float)(qw - 1);
+        int ch = h_left + (int)((h_right - h_left) * u);
+        int top = cy - ch / 2;
+        int sx = (dx * CF_SZ) / qw;
+        if (sx >= CF_SZ) sx = CF_SZ - 1;
+        for (int dy = 0; dy < ch; dy++) {
+            int py = top + dy;
+            if ((unsigned)py >= SCR_H) continue;
+            int sy = (dy * CF_SZ) / ch;
+            const uint8_t *p = rgb + (sy * CF_SZ + sx) * 3;
+            Color c = { (uint8_t)(p[0] * shade), (uint8_t)(p[1] * shade), (uint8_t)(p[2] * shade) };
+            put_px(px, py, c, 255);
+        }
+        /* Glossy floor reflection underneath Cover Flow card */
+        if (with_refl) {
+            int rh = ch / 2;
+            if (rh > 58) rh = 58;
+            int bot = top + ch;
+            for (int ry = 0; ry < rh; ry++) {
+                int py = bot + 2 + ry;
+                if ((unsigned)py >= SCR_H) break;
+                int sy = CF_SZ - 1 - (ry * CF_SZ) / ch;
+                if (sy < 0) sy = 0;
+                float a = (1.0f - (float)ry / (float)rh) * 0.42f * shade;
+                const uint8_t *p = rgb + (sy * CF_SZ + sx) * 3;
+                Color rc = {
+                    (uint8_t)(floor_bg.r + (p[0] - floor_bg.r) * a),
+                    (uint8_t)(floor_bg.g + (p[1] - floor_bg.g) * a),
+                    (uint8_t)(floor_bg.b + (p[2] - floor_bg.b) * a)
+                };
+                put_px(px, py, rc, 255);
+            }
         }
     }
-    char hdr_t[48];
-    snprintf(hdr_t, sizeof hdr_t, g_music_view == 2 ? "Lyrics" : "Now Playing");
-    draw_text_centered_sz(SCR_W / 2, 11, hdr_t, 1, fg, 255, 240);
+}
 
-    /* Audio output badge (HP / SPK) + Track count + mini battery on right */
-    const char *out_b = g_speaker_on ? "SPK" : "HP";
-    fill_rrect(SCR_W - 196, 11, 38, 20, 10, g_speaker_on ? (is_dark ? (Color){44, 48, 60} : (Color){212, 218, 228}) : prog_a, 255);
-    draw_text_centered_sz(SCR_W - 177, 13, out_b, 0, g_speaker_on ? sub : (Color){255, 255, 255}, 255, 34);
-    char tr[24];
-    snprintf(tr, sizeof tr, "%d of %d", g_music_idx >= 0 ? g_music_idx + 1 : 1, g_media_count > 0 ? g_media_count : 1);
-    draw_text_sz(SCR_W - 148, 12, tr, 0, sub, 255);
-    stroke_rrect(SCR_W - 56, 13, 30, 16, 3, 1, fg, 255);
-    fill_rect(SCR_W - 26, 18, 3, 6, fg, 255);
-    int bw = (24 * g_bat_smooth) / 100;
+static void draw_ipod_gloss_bar(const char *title, int is_dark, int paused, int show_out) {
+    /* Authentic iPod Classic 6th/7th Gen brushed metallic vertical gradient header */
+    for (int y = 0; y < 44; y++) {
+        float t = (float)y / 43.0f;
+        uint8_t r, g, b;
+        if (is_dark) {
+            r = (uint8_t)(82 - 44 * t); g = (uint8_t)(86 - 46 * t); b = (uint8_t)(94 - 48 * t);
+        } else {
+            r = (uint8_t)(242 - 58 * t); g = (uint8_t)(245 - 56 * t); b = (uint8_t)(250 - 52 * t);
+        }
+        fill_rect(0, y, SCR_W, 1, (Color){ r, g, b }, 255);
+    }
+    fill_rect(0, 43, SCR_W, 1, is_dark ? (Color){22, 24, 28} : (Color){142, 148, 158}, 255);
+
+    Color fg = is_dark ? (Color){248, 250, 255} : (Color){24, 28, 36};
+    Color sub = is_dark ? (Color){188, 194, 206} : (Color){82, 88, 98};
+    Color blue = (Color){42, 148, 248};
+    if (paused) {
+        fill_rect(22, 14, 4, 15, blue, 255);
+        fill_rect(30, 14, 4, 15, blue, 255);
+    } else {
+        for (int dy = 0; dy < 15; dy++) {
+            int w = (dy <= 7) ? (dy * 2 + 1) : ((14 - dy) * 2 + 1);
+            fill_rect(22, 14 + dy, w > 13 ? 13 : w, 1, blue, 255);
+        }
+    }
+    draw_text_centered_sz(SCR_W / 2, 11, title, 1, fg, 255, 240);
+
+    if (show_out) {
+        const char *out_b = g_speaker_on ? "SPK" : "HP";
+        fill_rrect(SCR_W - 144, 11, 38, 20, 10, g_speaker_on ? (is_dark ? (Color){44, 48, 56} : (Color){206, 212, 222}) : blue, 255);
+        draw_text_centered_sz(SCR_W - 125, 13, out_b, 0, g_speaker_on ? sub : (Color){255, 255, 255}, 255, 34);
+    }
+    /* Iconic glossy green iPod Classic battery pill */
+    int bx = SCR_W - 58, by = 13;
+    fill_rrect(bx, by, 34, 17, 3, is_dark ? (Color){32, 34, 38} : (Color){222, 226, 232}, 255);
+    stroke_rrect(bx, by, 34, 17, 3, 1, is_dark ? (Color){168, 174, 184} : (Color){108, 114, 124}, 255);
+    fill_rect(bx + 34, by + 5, 3, 7, is_dark ? (Color){168, 174, 184} : (Color){108, 114, 124}, 255);
+    int bw = (28 * g_bat_smooth) / 100;
     if (bw < 2) bw = 2;
-    fill_rect(SCR_W - 53, 16, bw, 10, g_charging ? (Color){44, 198, 120} : fg, 255);
+    Color btop = g_bat_smooth < 20 ? (Color){255, 120, 110} : (Color){132, 232, 92};
+    Color bbot = g_bat_smooth < 20 ? (Color){210, 44, 44} : (Color){48, 174, 36};
+    fill_rect(bx + 3, by + 3, bw, 5, btop, 255);
+    fill_rect(bx + 3, by + 8, bw, 6, bbot, 255);
+}
+
+static void render_ipod_cover_flow(const Theme *th) {
+    (void)th;
+    /* Authentic glossy dark Cover Flow stage */
+    Color floor_c = (Color){12, 14, 18};
+    for (int y = 0; y < SCR_H; y++) {
+        uint8_t v = (y < 290) ? (uint8_t)(28 - (y * 16) / 290) : (uint8_t)(12 + ((y - 290) * 18) / (SCR_H - 290));
+        fill_rect(0, y, SCR_W, 1, (Color){ v, (uint8_t)(v + 2), (uint8_t)(v + 5) }, 255);
+    }
+    draw_ipod_gloss_bar("Cover Flow", 1, g_music_pid <= 0 || g_music_paused, 1);
+
+    if (g_media_count == 0) {
+        draw_text_centered_sz(SCR_W / 2, 220, "No music found.", 1, (Color){190, 196, 206}, 255, 360);
+        return;
+    }
+
+    int cur = g_media_sel;
+    int cy = 204;
+    /* Back-to-front painter's order for 3 flanking albums on each side + center focal cover */
+    for (int d = 3; d >= 1; d--) {
+        int li = (cur - d + g_media_count * 4) % g_media_count;
+        int ri = (cur + d + g_media_count * 4) % g_media_count;
+        float sh = d == 1 ? 0.72f : (d == 2 ? 0.48f : 0.28f);
+        int qw = d == 1 ? 66 : (d == 2 ? 52 : 42);
+        int h_in = d == 1 ? 148 : (d == 2 ? 128 : 112);
+        int h_out = d == 1 ? 174 : (d == 2 ? 150 : 130);
+        int dx = 128 + d * 48;
+        if (g_media_count > d * 2 || d == 1) {
+            draw_cover_quad(SCR_W / 2 - dx, cy, qw, h_out, h_in, cf_get_thumb(li), sh, 1, floor_c);
+            draw_cover_quad(SCR_W / 2 + dx, cy, qw, h_in, h_out, cf_get_thumb(ri), sh, 1, floor_c);
+        }
+    }
+    /* Crisp front-facing center album cover + reflection */
+    const uint8_t *center_art = cf_get_thumb(cur);
+    if (center_art) {
+        int asz = 192, ax = (SCR_W - asz) / 2, ay = cy - asz / 2;
+        fill_rect(ax - 3, ay - 3, asz + 6, asz + 6, (Color){248, 250, 255}, 255);
+        draw_cover_quad(SCR_W / 2, cy, asz, asz, asz, center_art, 1.0f, 1, floor_c);
+    }
+
+    /* Centered song title + muted track number below Cover Flow stage */
+    const char *base = strrchr(g_media_paths[cur], '/');
+    base = base ? base + 1 : g_media_paths[cur];
+    char title_buf[128];
+    snprintf(title_buf, sizeof title_buf, "%s", base);
+    char *dot = strrchr(title_buf, '.'); if (dot) *dot = '\0';
+    draw_text_centered_sz(SCR_W / 2, 378, title_buf, 2, (Color){252, 252, 255}, 255, SCR_W - 60);
+    char sub[64];
+    snprintf(sub, sizeof sub, "Track %d of %d%s", cur + 1, g_media_count, (g_music_idx == cur && g_music_pid > 0 && !g_music_paused) ? "   -   Playing" : "");
+    draw_text_centered_sz(SCR_W / 2, 408, sub, 0, (Color){168, 174, 188}, 255, 360);
+
+    fill_rect(18, 438, SCR_W - 36, 1, (Color){44, 48, 58}, 255);
+    draw_text_centered_sz(SCR_W / 2, 449, "L / Left Prev   R / Right Next   A Play   Y Now Playing   B List", 0, (Color){168, 174, 188}, 255, SCR_W - 24);
+}
+
+static void render_ipod_now_playing(const Theme *th) {
+    if (g_music_view == 3) {
+        render_ipod_cover_flow(th);
+        return;
+    }
+    int is_dark = (g_dark != 0);
+    int is_glow = (g_dark == 2 || g_theme_glow);
+    Color bg     = (g_dark == 2) ? (Color){12, 14, 18} : (is_dark ? (Color){16, 18, 22} : (Color){252, 252, 254});
+    Color fg     = is_dark ? (Color){250, 250, 255} : (Color){20, 22, 28};
+    Color sub    = is_dark ? (Color){166, 172, 186} : (Color){108, 114, 124};
+    Color line_c = is_dark ? (Color){52, 56, 68} : (Color){202, 208, 218};
+    Color prog_bg= is_dark ? (Color){42, 46, 56} : (Color){228, 232, 238};
+    Color prog_a = (Color){62, 162, 255};
+    Color prog_hi= (Color){158, 214, 255};
+
+    fill_screen(bg);
+    draw_ipod_gloss_bar(g_music_view == 2 ? "Lyrics" : "Now Playing", is_dark, g_music_paused, 1);
 
     int cur_lrc = lrc_current_index();
 
-    if (g_music_view == 2) {
-        /* Full-screen synced .lrc Lyrics view */
-        int tx = 28, ty = 56;
-        if (g_music_cover) blit_rgb_rrect(tx, ty, 52, 52, 6, g_music_cover, MUSIC_COV_SZ, MUSIC_COV_SZ);
-        else {
-            fill_rrect(tx, ty, 52, 52, 6, is_dark ? (Color){38, 42, 54} : (Color){222, 226, 234}, 255);
-            fill_circle(tx + 22, ty + 34, 6, prog_a, 255);
-            fill_rect(tx + 26, ty + 14, 3, 20, prog_a, 255);
-            fill_rect(tx + 26, ty + 14, 10, 4, prog_a, 255);
-        }
+    if (g_music_view == 2 && g_lrc_count > 0) {
+        /* Full-screen synced .lrc Lyrics view (only reachable when .lrc exists!) */
+        int tx = 28, ty = 58;
+        const uint8_t *art = g_music_cover ? g_music_cover : cf_get_thumb(g_music_idx);
+        int asz = g_music_cover ? MUSIC_COV_SZ : CF_SZ;
+        if (art) blit_rgb_rrect(tx, ty, 52, 52, 6, art, asz, asz);
         draw_text_clipped(tx + 66, ty + 6, g_music_title[0] ? g_music_title : "Untitled", 2, fg, 255, 480);
         draw_text_clipped(tx + 66, ty + 32, g_music_artist[0] ? g_music_artist : "Arcadia Music", 0, sub, 255, 480);
-        fill_rect(28, 118, SCR_W - 56, 1, line_c, 255);
+        fill_rect(28, 120, SCR_W - 56, 1, line_c, 255);
 
-        if (g_lrc_count == 0) {
-            draw_text_centered_sz(SCR_W / 2, 220, "No .lrc lyrics found for this track.", 1, sub, 255, 500);
-            draw_text_centered_sz(SCR_W / 2, 250, "Put a matching SongName.lrc beside your audio file.", 0, sub, 255, 520);
-        } else {
-            for (int off = -3; off <= 3; off++) {
-                int li = cur_lrc + off;
-                if (li < 0 || li >= g_lrc_count) continue;
-                int ly = 236 + off * 32;
-                if (off == 0) {
-                    fill_rrect(36, ly - 5, SCR_W - 72, 30, 6, is_dark ? (Color){34, 46, 68} : (Color){222, 236, 255}, 255);
-                    draw_text_centered_sz(SCR_W / 2, ly + 2, g_lrc[li].text, 1, prog_a, 255, SCR_W - 96);
-                } else {
-                    uint8_t a = (abs(off) == 1) ? 210 : (abs(off) == 2 ? 140 : 88);
-                    draw_text_centered_sz(SCR_W / 2, ly + 4, g_lrc[li].text, 0, sub, a, SCR_W - 96);
-                }
+        for (int off = -3; off <= 3; off++) {
+            int li = cur_lrc + off;
+            if (li < 0 || li >= g_lrc_count) continue;
+            int ly = 236 + off * 32;
+            if (off == 0) {
+                fill_rrect(36, ly - 5, SCR_W - 72, 30, 6, is_dark ? (Color){34, 46, 68} : (Color){222, 238, 255}, 255);
+                draw_text_centered_sz(SCR_W / 2, ly + 2, g_lrc[li].text, 1, prog_a, 255, SCR_W - 96);
+            } else {
+                uint8_t a = (abs(off) == 1) ? 210 : (abs(off) == 2 ? 140 : 88);
+                draw_text_centered_sz(SCR_W / 2, ly + 4, g_lrc[li].text, 0, sub, a, SCR_W - 96);
             }
         }
     } else {
-        /* Authentic horizontal iPod Classic split view */
-        int ax = 36, ay = 82, asz = MUSIC_COV_SZ;
+        /* Authentic horizontal iPod Classic 6th/7th Gen Split Now Playing */
+        int ax = 40, ay = 80, asz = MUSIC_COV_SZ;
+        const uint8_t *art = g_music_cover ? g_music_cover : cf_get_thumb(g_music_idx);
+        int art_src_sz = g_music_cover ? MUSIC_COV_SZ : CF_SZ;
         if (is_glow) {
             Color g4[4] = { g_music_glow, g_music_glow, g_music_glow, g_music_glow };
             draw_tile_ambilight(ax, ay, asz, g4, 1);
         }
-        /* Subtle card drop shadow */
-        fill_rrect(ax + 2, ay + 4, asz, asz, 8, (Color){0, 0, 0}, is_dark ? 110 : 48);
-        if (g_music_cover) {
-            blit_rgb_rrect(ax, ay, asz, asz, 8, g_music_cover, MUSIC_COV_SZ, MUSIC_COV_SZ);
-            /* Subtle iPod Classic glossy floor reflection strip */
-            for (int ry = 0; ry < 32; ry++) {
-                int sy = asz - 1 - ry;
-                uint8_t alpha = (uint8_t)((32 - ry) * (is_dark ? 75 : 52) / 32);
+        fill_rrect(ax + 2, ay + 4, asz, asz, 4, (Color){0, 0, 0}, is_dark ? 110 : 38);
+        if (art) {
+            blit_rgb_rrect(ax, ay, asz, asz, 4, art, art_src_sz, art_src_sz);
+            /* Authentic glossy mirror floor reflection underneath album cover */
+            for (int ry = 0; ry < 48; ry++) {
+                int sy = art_src_sz - 1 - (ry * art_src_sz) / asz;
+                if (sy < 0) sy = 0;
+                uint8_t alpha = (uint8_t)((48 - ry) * (is_dark ? 82 : 64) / 48);
                 for (int rx = 0; rx < asz; rx += 2) {
-                    const uint8_t *p = g_music_cover + (sy * asz + rx) * 3;
+                    int sx = (art_src_sz == asz) ? rx : (rx * art_src_sz) / asz;
+                    const uint8_t *p = art + (sy * art_src_sz + sx) * 3;
                     Color rc = { p[0], p[1], p[2] };
-                    put_px(ax + rx, ay + asz + 3 + ry, rc, alpha);
-                    put_px(ax + rx + 1, ay + asz + 3 + ry, rc, alpha);
+                    put_px(ax + rx, ay + asz + 2 + ry, rc, alpha);
+                    put_px(ax + rx + 1, ay + asz + 2 + ry, rc, alpha);
                 }
             }
-        } else {
-            fill_rrect(ax, ay, asz, asz, 8, is_dark ? (Color){34, 38, 48} : (Color){224, 228, 236}, 255);
-            stroke_rrect(ax, ay, asz, asz, 8, 1, line_c, 255);
-            fill_circle(ax + asz / 2, ay + asz / 2, 54, is_dark ? (Color){20, 22, 28} : (Color){196, 202, 214}, 255);
-            fill_circle(ax + asz / 2, ay + asz / 2, 16, prog_a, 255);
-            fill_circle(ax + asz / 2, ay + asz / 2, 5, bg, 255);
         }
 
-        /* Right pane: Title, Artist, Album, live synced .lrc lyrics */
-        int rx = 282, rw = SCR_W - rx - 28;
-        draw_text_clipped(rx, 86, g_music_title[0] ? g_music_title : "Untitled", 2, fg, 255, rw);
-        draw_text_clipped(rx, 120, g_music_artist[0] ? g_music_artist : "Arcadia Music", 1, sub, 255, rw);
-        if (g_music_album[0]) draw_text_clipped(rx, 146, g_music_album, 0, sub, 210, rw);
-        fill_rect(rx, 174, rw, 1, line_c, 255);
+        /* Right pane: spacious iPod Classic Title / Artist / Album (+ lyrics ONLY if .lrc exists!) */
+        int rx = 286, rw = SCR_W - rx - 30;
+        int meta_y = (g_lrc_count > 0 && cur_lrc >= 0) ? 88 : 134;
+        draw_text_clipped(rx, meta_y, g_music_title[0] ? g_music_title : "Untitled", 3, fg, 255, rw);
+        draw_text_clipped(rx, meta_y + 38, g_music_artist[0] ? g_music_artist : "Arcadia Music", 2, sub, 255, rw);
+        if (g_music_album[0]) draw_text_clipped(rx, meta_y + 70, g_music_album, 1, sub, 200, rw);
+        if (g_lrc_count <= 0 || cur_lrc < 0) {
+            char tr[32];
+            snprintf(tr, sizeof tr, "%d of %d", g_music_idx >= 0 ? g_music_idx + 1 : 1, g_media_count > 0 ? g_media_count : 1);
+            draw_text_sz(rx, meta_y + (g_music_album[0] ? 104 : 76), tr, 0, sub, 165);
+        }
 
-        /* Synced 3-line lyrics window */
         if (g_lrc_count > 0 && cur_lrc >= 0) {
-            for (int off = -1; off <= 2; off++) {
+            fill_rect(rx, 198, rw, 1, line_c, 255);
+            for (int off = 0; off <= 2; off++) {
                 int li = cur_lrc + off;
                 if (li < 0 || li >= g_lrc_count) continue;
                 int ly = 216 + off * 32;
                 if (off == 0) {
-                    fill_rrect(rx - 8, ly - 5, rw + 12, 29, 6, is_dark ? (Color){32, 46, 68} : (Color){222, 236, 255}, 255);
+                    fill_rrect(rx - 8, ly - 5, rw + 12, 29, 6, is_dark ? (Color){32, 46, 68} : (Color){222, 238, 255}, 255);
                     draw_text_clipped(rx, ly + 2, g_lrc[li].text, 1, prog_a, 255, rw - 6);
                 } else {
                     draw_text_clipped(rx, ly + 4, g_lrc[li].text, 0, sub, off == 1 ? 190 : 120, rw - 6);
                 }
             }
-        } else {
-            draw_text_clipped(rx, 218, "No synced .lrc lyrics yet", 0, sub, 190, rw);
-            draw_text_clipped(rx, 240, "Add SongName.lrc beside audio", 0, sub, 130, rw);
         }
 
-        /* Mini iPod Click-Wheel hint + live seek badge */
         if (g_music_seek_badge_t > 0.01f && g_music_seek_badge != 0) {
             char sb[24];
             snprintf(sb, sizeof sb, g_music_seek_badge > 0 ? ">> +%ds" : "<< %ds", g_music_seek_badge);
-            fill_rrect(rx, 316, 98, 26, 13, prog_a, 255);
-            draw_text_centered_sz(rx + 49, 320, sb, 0, (Color){255, 255, 255}, 255, 88);
-        } else {
-            /* Subtle wheel glyph */
-            stroke_circle(rx + 12, 329, 10, 2.0f, sub, 150);
-            fill_circle(rx + 12, 329, 3, sub, 150);
-            draw_text_sz(rx + 28, 321, "L-Stick L/R or L2/R2: Seek +/-10s", 0, sub, 175);
+            fill_rrect(rx, 318, 98, 26, 13, prog_a, 255);
+            draw_text_centered_sz(rx + 49, 322, sb, 0, (Color){255, 255, 255}, 255, 88);
         }
     }
 
-    /* Bottom horizontal glossy iPod Classic scrubber bar */
+    /* Bottom horizontal glossy iPod Classic aqua scrubber bar */
     int bx = 86, by = 398, bw_bar = SCR_W - 172, bh_bar = 14;
     float frac = (g_music_dur_sec > 0.1f) ? (g_music_pos_sec / g_music_dur_sec) : 0.0f;
     if (frac < 0.0f) frac = 0.0f; if (frac > 1.0f) frac = 1.0f;
@@ -5033,25 +5326,19 @@ static void render_ipod_now_playing(const Theme *th) {
     int fw = (int)(bw_bar * frac);
     if (fw > 4) {
         fill_rrect(bx, by, fw, bh_bar, 7, prog_a, 255);
-        fill_rrect(bx + 2, by + 2, fw - 4 > 0 ? fw - 4 : 1, 5, 3, prog_hi, 195);
+        fill_rrect(bx + 2, by + 1, fw - 4 > 0 ? fw - 4 : 1, 6, 3, prog_hi, 215);
     }
-    stroke_rrect(bx, by, bw_bar, bh_bar, 7, 1, line_c, 200);
-    /* Playhead thumb */
-    int px_thumb = bx + fw;
-    fill_circle(px_thumb, by + bh_bar / 2, 7, fg, 255);
-    fill_circle(px_thumb, by + bh_bar / 2, 4, prog_a, 255);
+    stroke_rrect(bx, by, bw_bar, bh_bar, 7, 1, line_c, 220);
 
-    /* Footer */
     fill_rect(18, 438, SCR_W - 36, 1, line_c, 255);
     draw_text_centered_sz(SCR_W / 2, 449,
-        g_music_view == 2 ? "L-Stick / L2 R2 Seek  L1/R1 Track  A Play  X HP/Spk  Y Cover"
-                          : "L-Stick / L2 R2 Seek  L1/R1 Track  A Play  X HP/Spk  Y Lyrics",
+        g_lrc_count > 0 ? "L/R Track   L2/R2 Seek   A Play   X HP/Spk   Y Cover Flow/Lyrics"
+                        : "L/R Track   L2/R2 Seek   A Play   X HP/Spk   Y Cover Flow",
         0, sub, 255, SCR_W - 24);
-    (void)th;
 }
 
 static void render_media(const Theme *th) {
-    if (g_media_tab == 1 && g_music_view > 0 && g_music_idx >= 0) {
+    if (g_media_tab == 1 && (g_music_view == 3 || (g_music_view > 0 && g_music_idx >= 0))) {
         render_ipod_now_playing(th);
         return;
     }
@@ -5119,7 +5406,9 @@ static void render_media(const Theme *th) {
     } else if (g_media_tab == 1 && g_music_pid > 0) {
         draw_footer(th, "A Pause/Play   L/R Track   L1/R1 Tab   B Stop/Home");
     } else {
-        draw_footer(th, "L1/R1 Tab   A Play   X Del (Hold: Multi)   B Home");
+        draw_footer(th, g_media_tab == 1 && g_media_count > 0
+            ? "L1/R1 Tab   A Play   Y Cover Flow   X Del (Hold: Multi)   B Home"
+            : "L1/R1 Tab   A Play   X Del (Hold: Multi)   B Home");
     }
     if (g_media_confirm_del) {
         fill_rect(0, 0, SCR_W, SCR_H, (Color){0, 0, 0}, 160);
@@ -6183,7 +6472,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         if (system(cmd) != 0) {}
                     } else if (g_media_tab == 1) {
                         if (g_music_pid > 0 && g_music_idx == g_media_sel) {
-                            if (g_music_view == 0) g_music_view = 1;
+                            if (g_music_view == 0 || g_music_view == 3) g_music_view = 1;
                             else music_toggle_pause();
                         } else {
                             music_play_idx(g_media_sel);
@@ -6243,8 +6532,8 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         } else if (g_screen == SCR_MEDIA) {
             if (g_media_confirm_del) g_media_confirm_del = 0;
             else if (g_media_select_mode) { g_media_select_mode = 0; memset(g_media_marked, 0, sizeof g_media_marked); }
-            else if (g_media_tab == 1 && g_music_view > 0) { g_music_view = 0; }
-            else { music_stop(); set_screen(SCR_HOME); }
+            else if (g_media_tab == 1 && g_music_view > 0) { g_music_view = 0; media_sync_scroll(); }
+            else { music_stop(); cf_free_cache(); set_screen(SCR_HOME); }
         } else if (g_screen == SCR_FILES && strcmp(g_file_dir, "/") != 0 && strcmp(g_file_dir, "/sdcard") != 0) {
             char parent[256];
             snprintf(parent, sizeof parent, "%s", g_file_dir);
@@ -6485,34 +6774,51 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         }
         if (g_media_tab == 1 && g_music_view > 0 && g_music_pid > 0 && (code == KEY_PAGEDOWN || code == KEY_PAGEUP)) {
             int dir = (code == KEY_PAGEUP) ? 1 : -1;
+            if (g_swap_lr_music) dir = -dir;
             music_seek_rel(dir * 10);
             g_music_seek_key_held = code;
             g_music_seek_key_next_ms = now_ms() + 300;
             return;
         }
-        if (code == KEY_LEFTSHIFT && g_media_tab == 1 && g_music_pid > 0) {
-            if (g_music_view == 1) g_music_view = 2;
-            else g_music_view = 1;
+        if (code == KEY_LEFTSHIFT && g_media_tab == 1 && g_media_count > 0) {
+            if (g_music_view == 0) g_music_view = 3;
+            else if (g_music_view == 1) g_music_view = 3;
+            else if (g_music_view == 3) g_music_view = (g_lrc_count > 0 && g_music_pid > 0) ? 2 : (g_music_pid > 0 ? 1 : 0);
+            else g_music_view = (g_music_pid > 0) ? 1 : 0;
             return;
         }
         if (code == KEY_TAB || code == KEY_BACKSPACE) {
             if (g_media_tab == 1 && g_music_view > 0 && g_media_count > 1) {
                 int dir = (code == KEY_BACKSPACE) ? 1 : -1;
-                int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
-                g_media_sel = nxt;
-                music_play_idx(nxt);
+                if (g_swap_lr_music) dir = -dir;
+                if (g_music_view == 3) {
+                    g_media_sel = (g_media_sel + dir + g_media_count) % g_media_count;
+                    media_sync_scroll();
+                } else {
+                    int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
+                    music_play_idx(nxt);
+                }
             } else {
                 g_media_select_mode = 0;
                 memset(g_media_marked, 0, sizeof g_media_marked);
                 load_media_tab(!g_media_tab);
             }
-        } else if (g_media_tab == 1 && g_music_pid > 0 && (code == KEY_LEFT || code == KEY_RIGHT)) {
+        } else if (g_media_tab == 1 && (g_music_view == 3 || g_music_pid > 0) && (code == KEY_LEFT || code == KEY_RIGHT)) {
             int dir = (code == KEY_RIGHT) ? 1 : -1;
-            int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
-            g_media_sel = nxt;
-            music_play_idx(nxt);
-        } else if (code == KEY_UP && g_media_sel > 0) g_media_sel--;
-        else if (code == KEY_DOWN && g_media_sel + 1 < g_media_count) g_media_sel++;
+            if (g_music_view == 3) {
+                g_media_sel = (g_media_sel + dir + g_media_count) % g_media_count;
+                media_sync_scroll();
+            } else {
+                int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
+                music_play_idx(nxt);
+            }
+        } else if (code == KEY_UP && g_media_sel > 0) {
+            g_media_sel--;
+            media_sync_scroll();
+        } else if (code == KEY_DOWN && g_media_sel + 1 < g_media_count) {
+            g_media_sel++;
+            media_sync_scroll();
+        }
         return;
     }
 
@@ -6806,7 +7112,9 @@ int main(int argc, char **argv) {
                 g_music_tilt_next_ms = tnow + 240;
                 g_need_full_redraw = 1;
             } else if (g_music_seek_key_held && tnow >= g_music_seek_key_next_ms) {
-                music_seek_rel(g_music_seek_key_held == KEY_PAGEUP ? 10 : -10);
+                int sdir = (g_music_seek_key_held == KEY_PAGEUP) ? 1 : -1;
+                if (g_swap_lr_music) sdir = -sdir;
+                music_seek_rel(sdir * 10);
                 g_music_seek_key_next_ms = tnow + 240;
                 g_need_full_redraw = 1;
             }
