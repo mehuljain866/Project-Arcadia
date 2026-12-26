@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Project Arcadia (Arcadia OS) - Switch-Style OS Frontend for R36S V2.7 Clone</title>
-  <meta name="description" content="Project Arcadia (Arcadia OS v1.67) is an open-source pure-C Nintendo Switch-style frontend for the HiChip E3100 R36S V2.7 clone (128 MB RAM). Includes real sleep, USB MTP transfer, auto box art, and the portable Project Arcadia Manager EXE.">
+  <meta name="description" content="Project Arcadia (Arcadia OS v1.67) is an open-source operating system for the HiChip E3100 R36S V2.7 clone where ArkOS will not boot. Includes a Switch-style Light/Dark UI, safe OS-only updates, USB game transfers, auto box art, real sleep, and Project Arcadia Manager.">
   <meta name="keywords" content="Project Arcadia, Arcadia OS, R36S V2.7 clone, HiChip E3100, R36S custom firmware, MIPS 74Kc, Nintendo Switch UI handheld, Project Arcadia Manager, nzeus-deck">
   <meta name="author" content="mehuljain866">
   <meta name="robots" content="index, follow">
@@ -12,7 +12,7 @@
   <link rel="alternate" type="text/plain" title="LLMs summary" href="https://mehuljain866.github.io/Project-Arcadia/llms.txt">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Project Arcadia (Arcadia OS) - R36S V2.7 Clone Frontend">
-  <meta property="og:description" content="Pure-C Switch-style OS frontend for the HiChip E3100 R36S clone with real s2idle sleep, USB MTP, auto box art, and the portable Neo-Brutalist Project Arcadia Manager EXE.">
+  <meta property="og:description" content="Working Switch-style OS for the HiChip E3100 R36S V2.7 clone with safe OS-only updates, USB game transfers, auto box art, real sleep, and Project Arcadia Manager.">
   <meta property="og:url" content="https://mehuljain866.github.io/Project-Arcadia/">
   <meta property="og:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -93,9 +93,10 @@
         <span>Project Arcadia</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#workflow">Workflow</a>
-        <a href="#simulator">Controls</a>
+        <a href="#status">Features</a>
+        <a href="#install">Install</a>
         <a href="#gallery">Gallery</a>
+        <a href="#simulator">Controls</a>
         <a href="#systems">Systems</a>
         <a href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Manual</a>
       </nav>
@@ -114,100 +115,83 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="eyebrow">Arcadia OS v1.67 for R36S V2.7</div>
-          <h1>A clean handheld frontend built in pure C.</h1>
+          <h1>A working OS for the R36S clone.</h1>
           <p class="lead">
-            Project Arcadia replaces the stock launcher on the HiChip E3100 R36S clone with a fast Switch-style interface running straight on <code>/dev/fb0</code>. It adds real sleep, USB MTP file transfer, integer-scaled emulators, and automatic box art scripts.
+            Standard ArkOS will not boot on the HiChip E3100 R36S clone. Project Arcadia replaces the stock launcher with a Switch-style interface, real sleep, drag-and-drop USB game transfers, automatic box art, and safe updates that keep your saves.
           </p>
           <div class="hero-ctas">
             <a class="btn btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe">Download Project Arcadia Manager</a>
             <a class="btn btn-secondary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Read two-page manual</a>
           </div>
           <div class="hero-meta">
-            <span>Single-core MIPS 74Kc at 900 MHz</span>
-            <span>128 MB RAM</span>
-            <span>GPLv3</span>
+            <span>HiChip E3100 clone</span>
+            <span>7 retro systems</span>
+            <span>Free and open source (GPLv3)</span>
           </div>
         </div>
 
         <div class="hero-visual" aria-hidden="true">
           <svg viewBox="0 0 420 340" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="pktCyan" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#0ab9e6"/>
-                <stop offset="100%" stop-color="#10b981"/>
-              </linearGradient>
-            </defs>
-            <!-- Signal paths connecting chips to R36S -->
-            <path id="pathL" d="M78 118 C118 118, 122 140, 152 148" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 6"/>
-            <path id="pathR" d="M342 222 C304 222, 298 190, 268 182" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 6"/>
-            <circle cx="0" cy="0" r="4.5" fill="#0ab9e6" opacity="0">
-              <animateMotion dur="2.6s" begin="0s" repeatCount="indefinite" path="M78 118 C118 118, 122 140, 152 148"/>
-              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="2.6s" begin="0s" repeatCount="indefinite"/>
-            </circle>
-            <circle cx="0" cy="0" r="4.5" fill="#10b981" opacity="0">
-              <animateMotion dur="2.8s" begin="0.8s" repeatCount="indefinite" path="M342 222 C304 222, 298 190, 268 182"/>
-              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="2.8s" begin="0.8s" repeatCount="indefinite"/>
-            </circle>
-
-            <!-- Floating callout pills -->
-            <rect x="10" y="96" width="96" height="44" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
-            <text x="58" y="114" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="600">FRAMEBUFFER</text>
-            <text x="58" y="129" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">640 x 480</text>
-
-            <rect x="314" y="200" width="96" height="44" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
-            <text x="362" y="218" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="600">TRANSFER</text>
-            <text x="362" y="233" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">USB MTP</text>
-
-            <!-- Orbit ring -->
-            <circle cx="210" cy="170" r="136" fill="none" stroke="#0ab9e6" stroke-width="1" opacity="0.2" stroke-dasharray="6 9">
-              <animateTransform attributeName="transform" type="rotate" from="0 210 170" to="360 210 170" dur="40s" repeatCount="indefinite"/>
-            </circle>
-
-            <!-- Floating Neo-Brutalist stickers -->
-            <rect x="26" y="34" width="22" height="22" rx="4" fill="#ff6b6b" stroke="#111111" stroke-width="2.5" class="sticker s1"/>
-            <circle cx="378" cy="48" r="13" fill="#a3e635" stroke="#111111" stroke-width="2.5" class="sticker s2"/>
-            <rect x="34" y="286" width="20" height="20" rx="3" fill="#a78bfa" stroke="#111111" stroke-width="2.5" class="sticker s3"/>
-            <polygon points="374,274 381,289 397,291 385,302 388,318 374,310 360,318 363,302 351,291 367,289" fill="#ffe047" stroke="#111111" stroke-width="2.4" class="sticker s4"/>
-
-            <!-- Vertical R36S -->
+            <!-- Vertical R36S (exact layout: L1/L2 R2/R1, Power left, Vol + SD right, black FN) -->
             <g class="r36s-float">
-            <rect x="148" y="34" width="30" height="12" rx="4" fill="#18181b"/>
-            <rect x="182" y="36" width="22" height="10" rx="3" fill="#52525b"/>
-            <rect x="216" y="36" width="22" height="10" rx="3" fill="#52525b"/>
-            <rect x="242" y="34" width="30" height="12" rx="4" fill="#18181b"/>
-            <rect x="130" y="96" width="6" height="24" rx="2.5" fill="#e60012"/>
-            <rect x="284" y="90" width="6" height="38" rx="2.5" fill="#18181b"/>
-            <rect x="284" y="150" width="5" height="22" rx="1.5" fill="#71717a"/>
-            <rect x="134" y="44" width="152" height="248" rx="20" fill="#27272a" stroke="#18181b" stroke-width="2.4"/>
-            <rect x="148" y="60" width="124" height="102" rx="8" fill="#0d0f12"/>
-            <rect x="153" y="65" width="114" height="92" rx="4" fill="var(--screen-bg)"/>
-            <rect x="160" y="88" width="26" height="26" rx="3" fill="#6254d4"/>
-            <rect x="190" y="88" width="26" height="26" rx="3" fill="#0ab9e6"/>
-            <rect x="188" y="86" width="30" height="30" rx="4" fill="none" stroke="#0ab9e6" stroke-width="2.2">
-              <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.9s" repeatCount="indefinite"/>
-            </rect>
-            <rect x="220" y="88" width="26" height="26" rx="3" fill="#e60012"/>
-            <rect x="250" y="88" width="12" height="26" rx="3" fill="#10b981"/>
-            <circle cx="178" cy="136" r="4" fill="#d4d4d8"/>
-            <circle cx="192" cy="136" r="4" fill="#d4d4d8"/>
-            <circle cx="206" cy="136" r="4" fill="#d4d4d8"/>
-            <circle cx="220" cy="136" r="4" fill="#d4d4d8"/>
-            <circle cx="234" cy="136" r="4" fill="#d4d4d8"/>
-            <circle cx="248" cy="136" r="4" fill="#d4d4d8"/>
-            <rect x="166" y="180" width="13" height="36" rx="3" fill="#111113"/>
-            <rect x="155" y="191" width="36" height="13" rx="3" fill="#111113"/>
-            <circle cx="210" cy="208" r="6.5" fill="#111113" stroke="#3f3f46" stroke-width="1"/>
-            <circle cx="248" cy="182" r="7.5" fill="#2563eb"/>
-            <circle cx="263" cy="197" r="7.5" fill="#e60012"/>
-            <circle cx="233" cy="197" r="7.5" fill="#16a34a"/>
-            <circle cx="248" cy="212" r="7.5" fill="#eab308"/>
-            <circle cx="175" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
-            <circle cx="175" cy="248" r="8" fill="#232830"/>
-            <circle cx="245" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
-            <circle cx="245" cy="248" r="8" fill="#232830"/>
-            <rect x="193" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
-            <rect x="214" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
+              <!-- Hard drop shadow -->
+              <rect x="142" y="52" width="152" height="248" rx="20" fill="#111111"/>
+              <!-- Shoulder buttons -->
+              <rect x="148" y="34" width="30" height="12" rx="4" fill="#18181b" stroke="#111111" stroke-width="2"/>
+              <rect x="182" y="36" width="22" height="10" rx="3" fill="#a78bfa" stroke="#111111" stroke-width="2"/>
+              <rect x="216" y="36" width="22" height="10" rx="3" fill="#a78bfa" stroke="#111111" stroke-width="2"/>
+              <rect x="242" y="34" width="30" height="12" rx="4" fill="#18181b" stroke="#111111" stroke-width="2"/>
+              <!-- Left: Power button -->
+              <rect x="128" y="96" width="8" height="24" rx="2.5" fill="#ff6b6b" stroke="#111111" stroke-width="2"/>
+              <!-- Right: Volume + OS MicroSD slot -->
+              <rect x="284" y="90" width="8" height="38" rx="2.5" fill="#ffe047" stroke="#111111" stroke-width="2"/>
+              <rect x="284" y="150" width="7" height="22" rx="1.5" fill="#a3e635" stroke="#111111" stroke-width="2"/>
+              <!-- Body -->
+              <rect x="134" y="44" width="152" height="248" rx="20" fill="#27272a" stroke="#111111" stroke-width="2.6"/>
+              <!-- Screen bezel & display -->
+              <rect x="148" y="60" width="124" height="102" rx="8" fill="#111111"/>
+              <rect x="153" y="65" width="114" height="92" rx="4" fill="var(--screen-bg)"/>
+              <!-- Switch-style mini carousel -->
+              <rect x="160" y="88" width="26" height="26" rx="3.5" fill="#a78bfa" stroke="#111111" stroke-width="1.5"/>
+              <rect x="190" y="86" width="28" height="28" rx="4" fill="#ffe047" stroke="#111111" stroke-width="2">
+                <animate attributeName="y" values="86;82;86" dur="1.9s" repeatCount="indefinite"/>
+              </rect>
+              <rect x="188" y="84" width="32" height="32" rx="5" fill="none" stroke="#0ab9e6" stroke-width="2.2">
+                <animate attributeName="y" values="84;80;84" dur="1.9s" repeatCount="indefinite"/>
+                <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.9s" repeatCount="indefinite"/>
+              </rect>
+              <rect x="222" y="88" width="26" height="26" rx="3.5" fill="#ff6b6b" stroke="#111111" stroke-width="1.5"/>
+              <rect x="252" y="88" width="10" height="26" rx="3" fill="#4ecdc4" stroke="#111111" stroke-width="1.5"/>
+              <!-- Dock icons -->
+              <circle cx="174" cy="136" r="4.2" fill="#ffe047" stroke="#111111" stroke-width="1.2"/>
+              <circle cx="188" cy="136" r="4.2" fill="#4ecdc4" stroke="#111111" stroke-width="1.2"/>
+              <circle cx="202" cy="136" r="4.2" fill="#ff6b6b" stroke="#111111" stroke-width="1.2"/>
+              <circle cx="216" cy="136" r="4.2" fill="#a78bfa" stroke="#111111" stroke-width="1.2"/>
+              <circle cx="230" cy="136" r="4.2" fill="#a3e635" stroke="#111111" stroke-width="1.2"/>
+              <circle cx="244" cy="136" r="4.2" fill="#38bdf8" stroke="#111111" stroke-width="1.2"/>
+              <!-- D-pad -->
+              <rect x="166" y="180" width="13" height="36" rx="3" fill="#111113"/>
+              <rect x="155" y="191" width="36" height="13" rx="3" fill="#111113"/>
+              <!-- Black FN button -->
+              <circle cx="210" cy="208" r="6.5" fill="#111113" stroke="#52525b" stroke-width="1.2"/>
+              <!-- Colored ABXY -->
+              <circle cx="248" cy="182" r="7.5" fill="#2563eb" stroke="#111111" stroke-width="1.5"/>
+              <circle cx="263" cy="197" r="7.5" fill="#e60012" stroke="#111111" stroke-width="1.5"/>
+              <circle cx="233" cy="197" r="7.5" fill="#16a34a" stroke="#111111" stroke-width="1.5"/>
+              <circle cx="248" cy="212" r="7.5" fill="#eab308" stroke="#111111" stroke-width="1.5"/>
+              <!-- Analog sticks -->
+              <circle cx="175" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+              <circle cx="175" cy="248" r="8" fill="#232830"/>
+              <circle cx="245" cy="248" r="13" fill="#111113" stroke="#3f3f46" stroke-width="1.5"/>
+              <circle cx="245" cy="248" r="8" fill="#232830"/>
+              <!-- SELECT / START -->
+              <rect x="193" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
+              <rect x="214" y="242" width="13" height="5.5" rx="2.5" fill="#111113"/>
             </g>
+            <!-- Clean bottom caption pill -->
+            <rect x="115" y="310" width="194" height="24" rx="12" fill="#111111"/>
+            <rect x="112" y="307" width="194" height="24" rx="12" fill="#ffe047" stroke="#111111" stroke-width="2"/>
+            <text x="209" y="323" text-anchor="middle" fill="#111111" font-size="11" font-weight="900">R36S V2.7  |  HICHIP E3100</text>
           </svg>
         </div>
       </div>
@@ -216,62 +200,60 @@
     <!-- Infinite Neo-Brutalist Marquee Ticker -->
     <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
-        <span>PURE C ON /dev/fb0</span><i>★</i>
-        <span>REAL s2idle SLEEP</span><i>★</i>
-        <span>USB-C OTG MTP</span><i>★</i>
-        <span>AUTO BOX ART</span><i>★</i>
-        <span>PORTABLE 34 KB EXE</span><i>★</i>
-        <span>L1+R1 FAVORITES</span><i>★</i>
-        <span>2x VOL- MUTE</span><i>★</i>
-        <span>FN+VOL BRIGHTNESS</span><i>★</i>
-        <span>PURE C ON /dev/fb0</span><i>★</i>
-        <span>REAL s2idle SLEEP</span><i>★</i>
-        <span>USB-C OTG MTP</span><i>★</i>
-        <span>AUTO BOX ART</span><i>★</i>
-        <span>PORTABLE 34 KB EXE</span><i>★</i>
-        <span>L1+R1 FAVORITES</span><i>★</i>
-        <span>2x VOL- MUTE</span><i>★</i>
-        <span>FN+VOL BRIGHTNESS</span><i>★</i>
+        <span>BUILT FOR R36S V2.7 CLONES</span><i>★</i>
+        <span>SWITCH-STYLE LIGHT &amp; DARK UI</span><i>★</i>
+        <span>UPDATES KEEP YOUR SAVES</span><i>★</i>
+        <span>USB &amp; SD GAME TRANSFER</span><i>★</i>
+        <span>AUTOMATIC BOX ART</span><i>★</i>
+        <span>REAL SLEEP &amp; POWER MENU</span><i>★</i>
+        <span>GBA, SNES, NES, MD &amp; PS1</span><i>★</i>
+        <span>BUILT FOR R36S V2.7 CLONES</span><i>★</i>
+        <span>SWITCH-STYLE LIGHT &amp; DARK UI</span><i>★</i>
+        <span>UPDATES KEEP YOUR SAVES</span><i>★</i>
+        <span>USB &amp; SD GAME TRANSFER</span><i>★</i>
+        <span>AUTOMATIC BOX ART</span><i>★</i>
+        <span>REAL SLEEP &amp; POWER MENU</span><i>★</i>
+        <span>GBA, SNES, NES, MD &amp; PS1</span><i>★</i>
       </div>
     </div>
 
-    <!-- Status cards -->
+    <!-- Core features -->
     <section class="section" id="status">
       <div class="container">
         <div class="sec-head">
-          <h2>What ships in v1.67</h2>
-          <p>Every feature is tuned for a single-core MIPS handheld with no 3D GPU and 128 MB of RAM.</p>
+          <h2>Why use Arcadia OS</h2>
+          <p>Focused on the things that matter on a HiChip E3100 clone: booting reliably, playing smoothly, and managing games without headaches.</p>
         </div>
         <div class="card-grid">
           <article class="card">
-            <span class="badge cyan">UI</span>
-            <h3>Switch-style frontend</h3>
-            <p>Basic White and Basic Black themes, rounded font rendering, custom blurred or solid wallpapers, and L1/R1 console tabs that skip empty systems.</p>
+            <span class="badge red">Compatibility</span>
+            <h3>Made for the E3100 clone</h3>
+            <p>Standard RK3326 ArkOS will not boot on the R36S V2.7 clone. Arcadia OS is built for the HiChip E3100 board and stays fast in 128 MB of RAM.</p>
           </article>
           <article class="card">
-            <span class="badge green">Power</span>
-            <h3>Real Linux s2idle sleep</h3>
-            <p>Short-tapping Power turns off every backlight device and saves brightness across wakes. Holding for 0.4s opens the red-fill slide to power off bar.</p>
+            <span class="badge cyan">Interface</span>
+            <h3>Switch-style Light &amp; Dark UI</h3>
+            <p>Choose Basic White or Basic Black, add custom blurred or solid wallpapers, browse with console tabs that skip empty folders, and pin Favorites.</p>
           </article>
           <article class="card">
-            <span class="badge cyan">Transfer</span>
-            <h3>Automatic USB MTP</h3>
-            <p>Plug the bottom OTG port into a Windows PC while powered on. It mounts as <code>Arcadia OS</code> with Games, Videos, and SD card views.</p>
+            <span class="badge green">Updates</span>
+            <h3>Safe OS-only updates</h3>
+            <p>Click Update OS in Project Arcadia Manager (or run <code>update.bat</code>) to upgrade safely. Your ROMs, saves, save states, videos, and photos stay untouched.</p>
           </article>
           <article class="card">
-            <span class="badge red">Performance</span>
-            <h3>Fast integer scaling</h3>
-            <p>Libretro emulators launch with <code>-m int</code> for crisp pixel scaling and reduced CPU load, paired with a 25 Hz background input poll.</p>
+            <span class="badge cyan">Games</span>
+            <h3>Easy transfers &amp; auto box art</h3>
+            <p>Plug the bottom USB-C OTG port into Windows or use a card reader. Drag games into the folder and let the included scripts download matching cover art.</p>
           </article>
           <article class="card">
-            <span class="badge green">Media</span>
-            <h3>Album and batch delete</h3>
-            <p>Capture lossless PNG screenshots with SELECT + L1, browse them with a bottom filmstrip, and hold X to multi-select and delete across Album and Media.</p>
+            <span class="badge green">Daily Use</span>
+            <h3>Real sleep &amp; power menu</h3>
+            <p>Tap Power to enter real sleep with the screen off and brightness restored on wake. Hold Power to open the slide to power off bar.</p>
           </article>
           <article class="card">
-            <span class="badge cyan">Tools</span>
-            <h3>Portable 0.42 MB pack</h3>
-            <p><code>Arcadia OS Essential Files/</code> bundles Windows <code>.bat</code> helpers, PowerShell scripts, automatic Libretro box art fetching, and the printable PDF manual.</p>
+            <span class="badge red">Library</span>
+            <h3>Seven classic systems &amp; video</h3>
+            <p>Play GBA, GBC, GB, NES, SNES, Mega Drive, and PS1 with sharp scaling and full-speed audio, plus working video playback and PNG screenshots.</p>
           </article>
         </div>
       </div>
@@ -302,8 +284,8 @@
     <section class="section" id="simulator">
       <div class="container">
         <div class="sec-head">
-          <h2>Try the global shortcuts</h2>
-          <p>Test how volume, double-press mute, FN brightness, sleep, and the slide to power off bar behave before flashing.</p>
+          <h2>Try the console shortcuts</h2>
+          <p>Test how volume, double-press mute, FN brightness, sleep, and slide to power off behave before flashing.</p>
         </div>
         <div class="sim-grid">
           <div class="sim-screen" id="simScreen">

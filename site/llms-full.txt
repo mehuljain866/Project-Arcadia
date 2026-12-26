@@ -1,6 +1,6 @@
-# Project Arcadia (Arcadia OS v1.67) — Full Documentation for AI & Search
+# Project Arcadia (Arcadia OS v1.67) Full Documentation
 
-Project Arcadia is an open-source, lightweight Nintendo Switch-style operating system frontend and portable Windows toolchain for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU).
+Project Arcadia is an open-source operating system for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU). Standard RK3326 ArkOS will not boot on this board.
 
 Website: https://mehuljain866.github.io/Project-Arcadia/
 Repository: https://github.com/mehuljain866/Project-Arcadia
@@ -10,28 +10,23 @@ License: GNU GPLv3 (based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
 ## Hardware Compatibility
 - Supported: R36S V2.7 clone with HiChip E3100 (`HC16E3100V20`) single-core MIPS 74Kc CPU and 128 MB RAM.
 - Not supported: Standard RK3326 R36S handhelds.
-- Known hardware limits: No RTC/CMOS battery (clock hidden by default, toggleable in Settings -> Date & Time). Nintendo DS emulation is not practical on this single-core MIPS CPU without an ARM JIT.
+- Known hardware limits: No RTC/CMOS battery (clock hidden by default, toggleable in Settings -> Date & Time). Nintendo DS emulation is not playable at usable speeds on this single-core MIPS CPU.
 
-## Core Features
-- Pure-C frontend (`arcadia-home`) rendering directly to `/dev/fb0` (640x480) on top of Debian 12 (mipsel), avoiding desktop RAM overhead.
-- Light (Basic White) and Dark (Basic Black) Switch-style themes with rounded MPLUSRounded1c font and custom blurred/solid wallpapers with frosted empty slots.
-- L1/R1 console tab cycling (skips empty consoles) plus Favorites tab (press L1 from All Games or L1+R1 anytime).
-- Software auto-repeat scrolling on D-pad and analog sticks, plus repeating Volume and FN+Volume brightness controls.
-- Double-press Vol- to mute audio immediately (0%), working both on the UI and in-game.
-- Real Linux s2idle sleep on short Power tap (all backlights off, brightness restored on wake) and hold Power (0.4s) for an iOS-style red-fill slide to power off bar.
-- Lossless PNG screenshots via SELECT+L1 saved to `/sdcard/pictures/Screenshots/`.
-- Album viewer with Samsung Gallery-style bottom filmstrip, favorites, wallpaper picker, and hold-X multi-select batch delete (supported in both Album and Media).
-- Improved MPlayer video playback (`src/system/nzeus-video`): skips software scaling and full-canvas expand when video is <= 640x480, adds read cache, autosync, nonref frame skipping, and hardframedrop so videos do not freeze behind audio.
-- Stabilized USB-C OTG MTP (`src/system/usb-mtp.sh`, `src/system/nzeus-usbnet-boot`): mounts automatically on Windows as `Arcadia OS` (Games, Videos, SD card) with `loop_on_disconnect=1`, `sync_when_close=0`, `nice -n -5`, and `gba` included in system folders.
-- Fast integer scaling (`-m int`) for libretro emulators and a 25 Hz background input poll inside `arcadia-home`.
+## What Matters Most
+- Runs on the HiChip E3100 R36S V2.7 clone where ArkOS will not boot, using a lean pure-C frontend (`arcadia-home`) on Debian 12 (mipsel) with no desktop overhead.
+- Switch-style Light (Basic White) and Dark (Basic Black) themes with custom blurred or solid wallpapers, console tabs that hide empty folders, and a Favorites tab.
+- Safe OS-only updates via `Project Arcadia Manager.exe` or `update.bat`. Downloads and decompresses `nzroot.img.gz`, checks SHA-256, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
+- Drag-and-drop game transfers over USB-C OTG MTP (`This PC\Arcadia OS`) or card reader (`OPEN-CARD.bat` / `CLOSE-CARD.bat`), with automatic 200x200 PNG cover art from Libretro Thumbnails (`sync-covers.bat` / `CLOSE-CARD.bat`).
+- Real Linux `s2idle` sleep on short Power tap (brightness kept across wakes) and hold Power (0.4s) for a red-fill slide to power off bar.
+- Seven classic systems with crisp integer scaling (`-m int`), hardware-tuned video playback (`src/system/nzeus-video`), and PNG screenshots.
 
 ## Installation and Updating
-1. Easiest option: Download `Project Arcadia Manager.exe` (34 KB, portable Windows 10/11 GUI in Neo-Brutalist light/dark theme) from https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe. It includes all actions (Update OS, Install/Reinstall, New Blank Card, Open/Close Card, Sync Covers, Add Games, Fix Card, Collect Logs, Restore Stock OS) and built-in documentation.
-2. Safe OS-only update: Run `update.bat` or click Update OS (Keep Data) in Project Arcadia Manager. Downloads and decompresses `nzroot.img.gz` from GitHub Releases, verifies SHA-256 on an atomic `.part` copy, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
-3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click Install / Reinstall OS or New Blank SD Card in `Project Arcadia Manager.exe`.
+1. Easiest option: Download `Project Arcadia Manager.exe` (34 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest or https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe.
+2. Updating an existing Arcadia OS card: Click **Update OS (Keep Data)** in Project Arcadia Manager or run `update.bat`. It checks the installed version, downloads and verifies `nzroot.img.gz`, and keeps all games, saves, videos, and photos.
+3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click **Install / Reinstall OS** or **New Blank SD Card**.
 
 ## Supported Systems and ROM Paths
-ROMs live under `<SD>\nzeus\games\roms\<system>\` (shown as `D:\nzeus\games\roms\<system>\` on Windows after OPEN-CARD.bat, or `This PC\Arcadia OS\Games\roms\<system>\` via USB MTP).
+ROMs live under `<SD>\nzeus\games\roms\<system>\` (`D:\nzeus\games\roms\<system>\` on Windows after OPEN-CARD.bat, or `This PC\Arcadia OS\Games\roms\<system>\` via USB MTP).
 - Game Boy Advance (`gba\`): `.gba` (gpSP libretro)
 - Game Boy Color (`gbc\`): `.gbc`, `.gb` (Gambatte libretro)
 - Game Boy (`gb\`): `.gb` (Gambatte libretro)
@@ -43,22 +38,19 @@ ROMs live under `<SD>\nzeus\games\roms\<system>\` (shown as `D:\nzeus\games\roms
 ## Controls Quick Reference
 - D-Pad / Analog Stick: Navigate (hold to auto-repeat)
 - A / Hold A / START: Launch game / Software Options
-- L1 / R1: Cycle consoles + Favorites (L1 from All Games goes to Favorites)
+- L1 / R1: Cycle consoles and Favorites (hides empty systems)
 - L1 + R1: Jump directly to Favorites
-- SELECT + L1: Take PNG screenshot
 - SELECT + START: Save and exit game to HOME
+- SELECT + L1: Take PNG screenshot
 - Vol+ / Vol-: Volume +-10% (hold to repeat)
 - Quick Vol- x 2: Mute (0%)
 - FN + Vol+ / Vol-: Brightness +-10% (hold to repeat)
-- Power tap / Hold 0.4s: Real s2idle sleep / red slide to power off
-- Album & Media Hold X: Multi-select batch delete (A toggle, X delete, B cancel)
+- Power tap / Hold 0.4s: Real sleep / red slide to power off
+- Album & Media Hold X: Multi-select delete (A toggle, X delete, B cancel)
 
 ## Frequently Asked Questions
-Q: What is Project Arcadia?
-A: Project Arcadia (Arcadia OS) is a custom pure-C Nintendo Switch-style frontend and portable Windows toolchain for the HiChip E3100 R36S V2.7 clone handheld.
-
 Q: I have a clone of the R36S (HiChip E3100). What operating system should I try?
-A: Standard RK3326 ArkOS will not boot on the R36S V2.7 clone (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc, 128 MB RAM). Project Arcadia (Arcadia OS) is a free, open-source Debian 12 + pure-C Switch-style OS built specifically for that clone.
+A: Standard RK3326 ArkOS will not boot on the R36S V2.7 clone (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc, 128 MB RAM). Project Arcadia (Arcadia OS) is a free, open-source Debian 12 + pure-C Switch-style OS built for that clone.
 
 Q: I have a HiChip E3100 R36S clone. How do I load games onto it?
 A: Plug the powered-on console's bottom USB-C OTG port into a Windows PC (mounts as `Arcadia OS` via MTP), drag ROMs into `Games\roms\<system>\`, and run `sync-covers.bat`. Or use `Open Card` in `Project Arcadia Manager.exe` (`OPEN-CARD.bat`), copy ROMs to `D:\nzeus\games\roms\<system>\`, and run `Close Card + Covers`. For PS1, include the `.cue` alongside `.bin`.
@@ -67,13 +59,7 @@ Q: My R36S SD card is not working or not showing up on my computer. What do I do
 A: R36S clone cards use a scrambled boot sector that Windows cannot read normally. Run `Open Card` in `Project Arcadia Manager.exe` (`OPEN-CARD.bat`) to unlock and mount it, and `Close Card` before unplugging. If the boot sector is damaged, run `Fix Card` (`FIX-CARD.bat`) or switch to a USB card reader instead of a built-in laptop SD slot.
 
 Q: Is Arcadia OS the same as ArkOS or Emerson Arcadia 2001?
-A: No. ArkOS is for RK3326 handhelds and Emerson Arcadia 2001 is a 1982 console. Arcadia OS (Project Arcadia) is a distinct open-source Switch-style OS frontend for the HiChip E3100 R36S V2.7 clone.
+A: No. ArkOS is for RK3326 handhelds and Emerson Arcadia 2001 is a 1982 console. Arcadia OS (Project Arcadia) is a distinct open-source OS for the HiChip E3100 R36S V2.7 clone.
 
 Q: How do I update Arcadia OS without losing saves or games?
-A: Run `update.bat` or click "Update OS (Keep Data)" in `Project Arcadia Manager.exe`. It only replaces `nzroot.img` and leaves `nzdata.img` (saves/save states), ROMs, covers, videos, photos, and screenshots untouched.
-
-Q: Does it include game ROMs?
-A: No copyrighted ROMs, BIOS files, or standalone box art dumps are included in the repository.
-
-Q: How do I transfer games from a PC?
-A: Either plug the powered-on console's bottom USB-C OTG port into Windows (mounts as `Arcadia OS` via MTP) and run `sync-covers.bat`, or use a card reader with `OPEN-CARD.bat` and `CLOSE-CARD.bat`.
+A: Run `update.bat` or click "Update OS (Keep Data)" in `Project Arcadia Manager.exe`. It only replaces `nzroot.img` and leaves `nzdata.img` (saves and save states), ROMs, covers, videos, photos, and screenshots untouched.

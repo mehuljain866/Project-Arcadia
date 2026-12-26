@@ -456,14 +456,6 @@ tr:last-child td { border-bottom: none; }
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-7px); }
 }
-@keyframes stickerSpin {
-  0%, 100% { transform: rotate(-10deg) translateY(0); }
-  50% { transform: rotate(8deg) translateY(-6px); }
-}
-@keyframes stickerBounce {
-  0%, 100% { transform: scale(1) translateY(0); }
-  50% { transform: scale(1.1) translateY(-5px); }
-}
 @keyframes badgePulse {
   0%, 100% { transform: scale(1) rotate(-1deg); }
   50% { transform: scale(1.03) rotate(1deg); }
@@ -500,11 +492,6 @@ tr:last-child td { border-bottom: none; }
 
 .eyebrow { animation: badgePulse 3.6s ease-in-out infinite; }
 .r36s-float { animation: floatY 3.4s ease-in-out infinite; transform-origin: center; }
-.sticker { transform-box: fill-box; transform-origin: center; }
-.sticker.s1 { animation: stickerSpin 4.4s ease-in-out infinite; }
-.sticker.s2 { animation: stickerBounce 3.2s ease-in-out infinite; }
-.sticker.s3 { animation: stickerSpin 5.1s ease-in-out infinite reverse; }
-.sticker.s4 { animation: stickerBounce 3.8s ease-in-out infinite 0.5s; }
 
 /* Tactile Neo-Brutalist card hovers */
 .card {
@@ -543,6 +530,6 @@ tr:last-child td { border-bottom: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marquee-track, .eyebrow, .r36s-float, .sticker, .stage-btn.active { animation: none; }
+  .marquee-track, .eyebrow, .r36s-float, .stage-btn.active { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
 }
