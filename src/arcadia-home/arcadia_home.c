@@ -342,8 +342,31 @@ typedef struct {
 
 static char g_last_game_path[256] = "";
 static pid_t g_music_pid = -1;
+static int g_music_cmd_fd = -1;
+static int g_music_out_fd = -1;
 static int g_music_idx = -1;
 static int g_music_paused = 0;
+static int g_music_view = 0; /* 0 = list, 1 = iPod Classic Now Playing, 2 = Full Lyrics */
+static float g_music_pos_sec = 0.0f;
+static float g_music_dur_sec = 0.0f;
+static uint64_t g_music_poll_ms = 0;
+static char g_music_out_buf[512];
+static int g_music_out_len = 0;
+static char g_music_title[96] = "";
+static char g_music_artist[64] = "";
+static char g_music_album[64] = "";
+static uint8_t *g_music_cover = NULL; /* 220x220 RGB */
+static Color g_music_glow = { 62, 162, 245 };
+#define MUSIC_COV_SZ 220
+#define MAX_LRC_LINES 256
+typedef struct { float time_sec; char text[96]; } LrcLine;
+static LrcLine g_lrc[MAX_LRC_LINES];
+static int g_lrc_count = 0;
+static int g_music_seek_badge = 0;
+static float g_music_seek_badge_t = 0.0f;
+static float g_wheel_prev_ang = 0.0f;
+static float g_wheel_accum = 0.0f;
+static int g_wheel_active = 0;
 
 static GameEntry g_games[MAX_GAMES];
 static int g_game_count = 0;
@@ -1652,57 +1675,384 @@ static void save_playtime(void) {
     write_stats_mirror();
 }
 
+static uint32_t id3_syncsafe(const uint8_t *b) {
+    return ((uint32_t)(b[0] & 0x7F) << 21) | ((uint32_t)(b[1] & 0x7F) << 14) |
+           ((uint32_t)(b[2] & 0x7F) << 7)  |  (uint32_t)(b[3] & 0x7F);
+}
+
+static uint32_t id3_be32(const uint8_t *b) {
+    return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | (uint32_t)b[3];
+}
+
+static void id3_copy_text(const uint8_t *data, size_t len, char *out, size_t out_sz) {
+    if (len < 1 || out_sz < 2) { out[0] = '\0'; return; }
+    uint8_t enc = data[0];
+    const uint8_t *p = data + 1;
+    size_t rem = len - 1, o = 0;
+    if (enc == 1 || enc == 2) {
+        /* UTF-16: skip BOM if present, keep printable ASCII cleanly */
+        int le = 0;
+        if (rem >= 2 && p[0] == 0xFF && p[1] == 0xFE) { le = 1; p += 2; rem -= 2; }
+        else if (rem >= 2 && p[0] == 0xFE && p[1] == 0xFF) { p += 2; rem -= 2; }
+        for (size_t i = 0; i + 1 < rem && o + 1 < out_sz; i += 2) {
+            uint16_t ch = le ? (p[i] | ((uint16_t)p[i+1] << 8)) : (((uint16_t)p[i] << 8) | p[i+1]);
+            if (ch == 0) break;
+            out[o++] = (ch >= 32 && ch < 127) ? (char)ch : ' ';
+        }
+    } else {
+        for (size_t i = 0; i < rem && o + 1 < out_sz; i++) {
+            if (p[i] == 0) break;
+            out[o++] = (p[i] >= 32 && p[i] < 127) ? (char)p[i] : (p[i] >= 128 ? ' ' : ' ');
+        }
+    }
+    while (o > 0 && out[o - 1] == ' ') o--;
+    out[o] = '\0';
+}
+
+static Color boost_glow_col(int r, int g, int b);
+static void music_set_cover_from_rgb(const uint8_t *px, int w, int h) {
+    if (!px || w <= 0 || h <= 0) return;
+    free(g_music_cover);
+    g_music_cover = (uint8_t *)malloc(MUSIC_COV_SZ * MUSIC_COV_SZ * 3);
+    if (!g_music_cover) return;
+    int sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (int dy = 0; dy < MUSIC_COV_SZ; dy++) {
+        int sy = (dy * h) / MUSIC_COV_SZ;
+        for (int dx = 0; dx < MUSIC_COV_SZ; dx++) {
+            int sx = (dx * w) / MUSIC_COV_SZ;
+            const uint8_t *s = px + (sy * w + sx) * 3;
+            uint8_t *d = g_music_cover + (dy * MUSIC_COV_SZ + dx) * 3;
+            d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+            if ((dx % 12 == 0) && (dy % 12 == 0)) { sr += s[0]; sg += s[1]; sb += s[2]; cnt++; }
+        }
+    }
+    if (cnt > 0) g_music_glow = boost_glow_col(sr / cnt, sg / cnt, sb / cnt);
+}
+
+static void music_try_load_cover_file(const char *path) {
+    if (g_music_cover || !path || !path[0]) return;
+    int w = 0, h = 0, ch = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &ch, 3);
+    if (px) { music_set_cover_from_rgb(px, w, h); stbi_image_free(px); }
+}
+
+static void music_load_lrc(const char *audio_path) {
+    g_lrc_count = 0;
+    char dir[256], stem[160], lrc_path[384];
+    snprintf(dir, sizeof dir, "%s", audio_path);
+    char *sl = strrchr(dir, '/');
+    const char *base = sl ? sl + 1 : audio_path;
+    if (sl) *sl = '\0'; else strcpy(dir, ".");
+    snprintf(stem, sizeof stem, "%s", base);
+    char *dot = strrchr(stem, '.'); if (dot) *dot = '\0';
+
+    const char *exts[3] = { ".lrc", ".LRC", ".txt" };
+    FILE *f = NULL;
+    for (int e = 0; e < 3 && !f; e++) {
+        snprintf(lrc_path, sizeof lrc_path, "%s/%s%s", dir, stem, exts[e]);
+        f = fopen(lrc_path, "r");
+    }
+    if (!f) return;
+
+    char line[320];
+    int unsynced_idx = 0;
+    while (fgets(line, sizeof line, f) && g_lrc_count < MAX_LRC_LINES) {
+        char *p = line;
+        if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
+        size_t ln = strlen(p);
+        while (ln > 0 && (p[ln - 1] == '\r' || p[ln - 1] == '\n')) p[--ln] = '\0';
+        if (!p[0]) continue;
+
+        /* Collect up to 4 timestamps on a single line (e.g. [00:12.00][01:05.50]Chorus) */
+        float ts[4]; int nt = 0;
+        while (*p == '[') {
+            char *cl = strchr(p, ']');
+            if (!cl) break;
+            if (!strncmp(p, "[ar:", 4) && !g_music_artist[0]) {
+                int k = (int)(cl - (p + 4)); if (k > 63) k = 63;
+                memcpy(g_music_artist, p + 4, (size_t)k); g_music_artist[k] = '\0';
+            } else if (!strncmp(p, "[al:", 4) && !g_music_album[0]) {
+                int k = (int)(cl - (p + 4)); if (k > 63) k = 63;
+                memcpy(g_music_album, p + 4, (size_t)k); g_music_album[k] = '\0';
+            } else if (!strncmp(p, "[ti:", 4)) {
+                int k = (int)(cl - (p + 4)); if (k > 95) k = 95;
+                if (k > 0) { memcpy(g_music_title, p + 4, (size_t)k); g_music_title[k] = '\0'; }
+            } else {
+                int mm = 0; float ss = 0.0f;
+                if (sscanf(p + 1, "%d:%f", &mm, &ss) == 2 && nt < 4 && mm >= 0 && ss >= 0.0f) {
+                    ts[nt++] = (float)mm * 60.0f + ss;
+                }
+            }
+            p = cl + 1;
+        }
+        while (*p == ' ' || *p == '\t') p++;
+        if (nt > 0) {
+            for (int i = 0; i < nt && g_lrc_count < MAX_LRC_LINES; i++) {
+                g_lrc[g_lrc_count].time_sec = ts[i];
+                snprintf(g_lrc[g_lrc_count].text, sizeof g_lrc[0].text, "%s", p[0] ? p : "...");
+                g_lrc_count++;
+            }
+        } else if (unsynced_idx < MAX_LRC_LINES && p[0] != '[' && p[0] != '\0') {
+            /* Plain .txt fallback spaced cleanly */
+            g_lrc[g_lrc_count].time_sec = (float)unsynced_idx * 4.0f;
+            snprintf(g_lrc[g_lrc_count].text, sizeof g_lrc[0].text, "%s", p);
+            g_lrc_count++;
+            unsynced_idx++;
+        }
+    }
+    fclose(f);
+    /* Insertion sort by timestamp */
+    for (int i = 1; i < g_lrc_count; i++) {
+        LrcLine key = g_lrc[i];
+        int j = i - 1;
+        while (j >= 0 && g_lrc[j].time_sec > key.time_sec) { g_lrc[j + 1] = g_lrc[j]; j--; }
+        g_lrc[j + 1] = key;
+    }
+}
+
+static void music_load_metadata_and_art(const char *path) {
+    free(g_music_cover); g_music_cover = NULL;
+    g_music_glow = (Color){ 62, 162, 245 };
+    g_music_title[0] = g_music_artist[0] = g_music_album[0] = '\0';
+
+    char dir[256], stem[160];
+    snprintf(dir, sizeof dir, "%s", path);
+    char *sl = strrchr(dir, '/');
+    const char *base = sl ? sl + 1 : path;
+    if (sl) *sl = '\0'; else strcpy(dir, ".");
+    snprintf(stem, sizeof stem, "%s", base);
+    char *dot = strrchr(stem, '.'); if (dot) *dot = '\0';
+
+    /* Fallback title/artist from filename ("Artist - Title") */
+    const char *dash = strstr(stem, " - ");
+    if (dash) {
+        int al = (int)(dash - stem); if (al > 63) al = 63;
+        memcpy(g_music_artist, stem, (size_t)al); g_music_artist[al] = '\0';
+        snprintf(g_music_title, sizeof g_music_title, "%s", dash + 3);
+    } else {
+        snprintf(g_music_title, sizeof g_music_title, "%s", stem);
+    }
+
+    /* Try parsing ID3v2 header (TIT2, TPE1, TALB, APIC embedded cover art) */
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        uint8_t hdr[10];
+        if (fread(hdr, 1, 10, f) == 10 && !memcmp(hdr, "ID3", 3)) {
+            uint8_t ver = hdr[3];
+            uint32_t tag_sz = id3_syncsafe(hdr + 6);
+            if (tag_sz > 0 && tag_sz <= 2 * 1024 * 1024) {
+                uint8_t *buf = (uint8_t *)malloc(tag_sz);
+                if (buf && fread(buf, 1, tag_sz, f) == tag_sz) {
+                    size_t pos = 0;
+                    while (pos + 10 <= tag_sz) {
+                        if (buf[pos] == 0) break;
+                        char fid[5] = { (char)buf[pos], (char)buf[pos+1], (char)buf[pos+2], (char)buf[pos+3], 0 };
+                        uint32_t fsz = (ver == 4) ? id3_syncsafe(buf + pos + 4) : id3_be32(buf + pos + 4);
+                        pos += 10;
+                        if (fsz == 0 || pos + fsz > tag_sz) break;
+                        const uint8_t *fd = buf + pos;
+                        if (!strcmp(fid, "TIT2")) id3_copy_text(fd, fsz, g_music_title, sizeof g_music_title);
+                        else if (!strcmp(fid, "TPE1")) id3_copy_text(fd, fsz, g_music_artist, sizeof g_music_artist);
+                        else if (!strcmp(fid, "TALB")) id3_copy_text(fd, fsz, g_music_album, sizeof g_music_album);
+                        else if (!strcmp(fid, "APIC") && !g_music_cover && fsz > 16) {
+                            size_t k = 1; /* skip encoding byte */
+                            while (k < fsz && fd[k] != 0) k++; /* MIME */
+                            k++; /* null */
+                            if (k + 1 < fsz) {
+                                k++; /* picture type */
+                                if (fd[0] == 1 || fd[0] == 2) {
+                                    while (k + 1 < fsz && !(fd[k] == 0 && fd[k+1] == 0)) k += 2;
+                                    k += 2;
+                                } else {
+                                    while (k < fsz && fd[k] != 0) k++;
+                                    k++;
+                                }
+                                if (k + 8 < fsz) {
+                                    int w = 0, h = 0, ch = 0;
+                                    unsigned char *px = stbi_load_from_memory(fd + k, (int)(fsz - k), &w, &h, &ch, 3);
+                                    if (px) { music_set_cover_from_rgb(px, w, h); stbi_image_free(px); }
+                                }
+                            }
+                        }
+                        pos += fsz;
+                    }
+                }
+                free(buf);
+            }
+        }
+        fclose(f);
+    }
+
+    /* Sidecar cover art fallbacks */
+    char cp[384];
+    const char *cands[6] = { ".png", ".jpg", ".jpeg", NULL, NULL, NULL };
+    for (int i = 0; i < 3 && !g_music_cover; i++) {
+        snprintf(cp, sizeof cp, "%s/%s%s", dir, stem, cands[i]);
+        music_try_load_cover_file(cp);
+    }
+    const char *folder_names[4] = { "cover.png", "cover.jpg", "folder.jpg", "folder.png" };
+    for (int i = 0; i < 4 && !g_music_cover; i++) {
+        snprintf(cp, sizeof cp, "%s/%s", dir, folder_names[i]);
+        music_try_load_cover_file(cp);
+    }
+    snprintf(cp, sizeof cp, "/sdcard/nzeus/games/music/covers/%s.png", stem);
+    music_try_load_cover_file(cp);
+
+    music_load_lrc(path);
+}
+
+static void music_send_cmd(const char *cmd) {
+    if (g_music_cmd_fd < 0) return;
+    if (write(g_music_cmd_fd, cmd, strlen(cmd)) < 0) {}
+}
+
+static void music_seek_rel(int delta_sec) {
+    if (g_music_pid <= 0 || delta_sec == 0) return;
+    char cmd[48];
+    snprintf(cmd, sizeof cmd, "seek %d 0\n", delta_sec);
+    music_send_cmd(cmd);
+    g_music_pos_sec += (float)delta_sec;
+    if (g_music_pos_sec < 0.0f) g_music_pos_sec = 0.0f;
+    if (g_music_dur_sec > 0.0f && g_music_pos_sec > g_music_dur_sec) g_music_pos_sec = g_music_dur_sec;
+    g_music_seek_badge = delta_sec;
+    g_music_seek_badge_t = 0.85f;
+}
+
+static void music_toggle_pause(void) {
+    if (g_music_pid <= 0) return;
+    g_music_paused = !g_music_paused;
+    music_send_cmd("pause\n");
+}
+
 static void music_stop(void) {
     if (g_music_pid > 0) {
-        kill(g_music_pid, SIGCONT);
-        kill(g_music_pid, SIGTERM);
+        music_send_cmd("quit\n");
         for (int i = 0; i < 6; i++) {
             if (waitpid(g_music_pid, NULL, WNOHANG) > 0) break;
-            usleep(30000);
+            usleep(25000);
+        }
+        kill(g_music_pid, SIGTERM);
+        for (int i = 0; i < 4; i++) {
+            if (waitpid(g_music_pid, NULL, WNOHANG) > 0) break;
+            usleep(25000);
         }
         kill(g_music_pid, SIGKILL);
         waitpid(g_music_pid, NULL, WNOHANG);
     }
+    if (g_music_cmd_fd >= 0) { close(g_music_cmd_fd); g_music_cmd_fd = -1; }
+    if (g_music_out_fd >= 0) { close(g_music_out_fd); g_music_out_fd = -1; }
     g_music_pid = -1;
     g_music_idx = -1;
     g_music_paused = 0;
+    g_music_pos_sec = 0.0f;
+    g_music_dur_sec = 0.0f;
+    g_music_out_len = 0;
+    g_music_view = 0;
+    g_wheel_active = 0;
+    g_wheel_accum = 0.0f;
 }
 
 static void music_play_idx(int idx) {
     if (idx < 0 || idx >= g_media_count) return;
     music_stop();
+    music_load_metadata_and_art(g_media_paths[idx]);
     if (access("/usr/bin/mplayer", X_OK) != 0) {
         show_toast("MPlayer not installed");
         return;
     }
+    int in_p[2], out_p[2];
+    if (pipe(in_p) != 0) return;
+    if (pipe(out_p) != 0) { close(in_p[0]); close(in_p[1]); return; }
     pid_t pid = fork();
     if (pid == 0) {
-        int devnull = open("/dev/null", O_RDWR);
-        if (devnull >= 0) { dup2(devnull, 0); dup2(devnull, 1); dup2(devnull, 2); close(devnull); }
-        execl("/usr/bin/mplayer", "mplayer", "-novideo", "-ao", "alsa", "-really-quiet", g_media_paths[idx], (char *)NULL);
+        dup2(in_p[0], 0); dup2(out_p[1], 1);
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, 2); close(devnull); }
+        close(in_p[0]); close(in_p[1]); close(out_p[0]); close(out_p[1]);
+        execl("/usr/bin/mplayer", "mplayer", "-slave", "-quiet", "-novideo", "-ao", "alsa", g_media_paths[idx], (char *)NULL);
         _exit(127);
     }
+    close(in_p[0]); close(out_p[1]);
     if (pid > 0) {
+        fcntl(in_p[1], F_SETFL, O_NONBLOCK);
+        fcntl(out_p[0], F_SETFL, O_NONBLOCK);
+        g_music_cmd_fd = in_p[1];
+        g_music_out_fd = out_p[0];
         g_music_pid = pid;
         g_music_idx = idx;
         g_music_paused = 0;
+        g_music_pos_sec = 0.0f;
+        g_music_dur_sec = 0.0f;
+        g_music_poll_ms = 0;
+        g_music_view = 1; /* Open authentic horizontal iPod Classic UI! */
+        g_pad_lx = g_pad_ly = 0.0f;
+        g_wheel_active = 0;
+        g_wheel_accum = 0.0f;
+        music_send_cmd("get_time_length\n");
+    } else {
+        close(in_p[1]); close(out_p[0]);
     }
 }
 
 static void music_poll_auto_next(void) {
-    if (g_music_pid <= 0 || g_music_paused) return;
+    if (g_music_pid <= 0) return;
+    /* Read slave responses (ANS_LENGTH / ANS_TIME_POSITION) */
+    if (g_music_out_fd >= 0) {
+        ssize_t n = read(g_music_out_fd, g_music_out_buf + g_music_out_len, sizeof(g_music_out_buf) - 1 - (size_t)g_music_out_len);
+        if (n > 0) {
+            g_music_out_len += (int)n;
+            g_music_out_buf[g_music_out_len] = '\0';
+            char *ln = g_music_out_buf, *nl;
+            while ((nl = strchr(ln, '\n')) != NULL) {
+                *nl = '\0';
+                if (!strncmp(ln, "ANS_LENGTH=", 11)) g_music_dur_sec = (float)atof(ln + 11);
+                else if (!strncmp(ln, "ANS_TIME_POSITION=", 18)) g_music_pos_sec = (float)atof(ln + 18);
+                ln = nl + 1;
+            }
+            g_music_out_len = (int)strlen(ln);
+            if (g_music_out_len > 0 && ln != g_music_out_buf) memmove(g_music_out_buf, ln, (size_t)g_music_out_len + 1);
+        }
+    }
+    uint64_t now = now_ms();
+    if (!g_music_paused && now - g_music_poll_ms >= 350) {
+        g_music_poll_ms = now;
+        if (g_music_dur_sec <= 0.1f) music_send_cmd("get_time_length\n");
+        music_send_cmd("get_time_pos\n");
+    }
+    if (g_music_paused) return;
     int st = 0;
     if (waitpid(g_music_pid, &st, WNOHANG) == g_music_pid) {
         int nxt = g_music_idx + 1;
+        int keep_view = g_music_view;
+        if (g_music_cmd_fd >= 0) { close(g_music_cmd_fd); g_music_cmd_fd = -1; }
+        if (g_music_out_fd >= 0) { close(g_music_out_fd); g_music_out_fd = -1; }
         g_music_pid = -1;
         if (g_screen == SCR_MEDIA && g_media_tab == 1 && g_media_count > 0) {
             if (nxt >= g_media_count) nxt = 0;
             g_media_sel = nxt;
             music_play_idx(nxt);
+            if (keep_view > 0) g_music_view = keep_view;
         } else {
             g_music_idx = -1;
+            g_music_view = 0;
         }
     }
+}
+
+static int lrc_current_index(void) {
+    if (g_lrc_count == 0) return -1;
+    int cur = 0;
+    for (int i = 0; i < g_lrc_count; i++) {
+        if (g_lrc[i].time_sec <= g_music_pos_sec + 0.25f) cur = i;
+        else break;
+    }
+    return cur;
+}
+
+static void fmt_mmss(float sec, char *out, size_t sz) {
+    if (sec < 0.0f) sec = 0.0f;
+    int s = (int)(sec + 0.5f);
+    snprintf(out, sz, "%d:%02d", s / 60, s % 60);
 }
 
 static int is_audio_ext(const char *name) {
@@ -3718,7 +4068,217 @@ static void render_controller(const Theme *th) {
     draw_footer(th, "FN+START Stream Deck   Hold SELECT+START Exit & Restore MTP");
 }
 
+static void music_wheel_update(float lx, float ly) {
+    if (g_music_pid <= 0) { g_wheel_active = 0; return; }
+    float r2 = lx * lx + ly * ly;
+    if (r2 < 0.22f) {
+        g_wheel_active = 0;
+        g_wheel_accum = 0.0f;
+        return;
+    }
+    float ang = atan2f(ly, lx);
+    if (!g_wheel_active) {
+        g_wheel_active = 1;
+        g_wheel_prev_ang = ang;
+        g_wheel_accum = 0.0f;
+        return;
+    }
+    float d = ang - g_wheel_prev_ang;
+    if (d > 3.14159265f) d -= 6.2831853f;
+    else if (d < -3.14159265f) d += 6.2831853f;
+    g_wheel_prev_ang = ang;
+    g_wheel_accum += d;
+    const float step = 0.42f; /* ~24 deg per iPod click-wheel tick */
+    while (g_wheel_accum >= step) { g_wheel_accum -= step; music_seek_rel(5); }
+    while (g_wheel_accum <= -step) { g_wheel_accum += step; music_seek_rel(-5); }
+}
+
+static void render_ipod_now_playing(const Theme *th) {
+    int is_dark = (g_dark != 0);
+    int is_glow = (g_dark == 2 || g_theme_glow);
+    Color bg     = (g_dark == 2) ? (Color){14, 16, 22} : (is_dark ? (Color){18, 19, 24} : (Color){245, 246, 248});
+    Color bar_bg = is_dark ? (Color){32, 34, 42} : (Color){228, 232, 238};
+    Color bar_hi = is_dark ? (Color){48, 52, 64} : (Color){244, 246, 250};
+    Color fg     = is_dark ? (Color){248, 250, 255} : (Color){22, 24, 30};
+    Color sub    = is_dark ? (Color){168, 174, 190} : (Color){96, 102, 114};
+    Color line_c = is_dark ? (Color){54, 58, 70} : (Color){202, 208, 218};
+    Color prog_bg= is_dark ? (Color){48, 52, 64} : (Color){212, 218, 228};
+    Color prog_a = (Color){46, 146, 255};
+    Color prog_hi= (Color){132, 198, 255};
+
+    fill_screen(bg);
+
+    /* Classic horizontal iPod status header bar */
+    fill_rect(0, 0, SCR_W, 20, bar_hi, 255);
+    fill_rect(0, 20, SCR_W, 22, bar_bg, 255);
+    fill_rect(0, 42, SCR_W, 1, line_c, 255);
+
+    /* Play / Pause glyph on left */
+    if (g_music_paused) {
+        fill_rect(22, 14, 4, 14, fg, 255);
+        fill_rect(30, 14, 4, 14, fg, 255);
+    } else {
+        for (int dy = 0; dy < 14; dy++) {
+            int w = (dy <= 6) ? (dy * 2 + 1) : ((13 - dy) * 2 + 1);
+            fill_rect(22, 14 + dy, w > 12 ? 12 : w, 1, fg, 255);
+        }
+    }
+    char hdr_t[48];
+    snprintf(hdr_t, sizeof hdr_t, g_music_view == 2 ? "Lyrics" : "Now Playing");
+    draw_text_centered_sz(SCR_W / 2, 11, hdr_t, 1, fg, 255, 240);
+
+    /* Track count + mini battery on right */
+    char tr[24];
+    snprintf(tr, sizeof tr, "%d of %d", g_music_idx >= 0 ? g_music_idx + 1 : 1, g_media_count > 0 ? g_media_count : 1);
+    draw_text_sz(SCR_W - 142, 12, tr, 0, sub, 255);
+    stroke_rrect(SCR_W - 56, 13, 30, 16, 3, 1, fg, 255);
+    fill_rect(SCR_W - 26, 18, 3, 6, fg, 255);
+    int bw = (24 * g_bat_smooth) / 100;
+    if (bw < 2) bw = 2;
+    fill_rect(SCR_W - 53, 16, bw, 10, g_charging ? (Color){44, 198, 120} : fg, 255);
+
+    int cur_lrc = lrc_current_index();
+
+    if (g_music_view == 2) {
+        /* Full-screen synced .lrc Lyrics view */
+        int tx = 28, ty = 56;
+        if (g_music_cover) blit_rgb_rrect(tx, ty, 52, 52, 6, g_music_cover, MUSIC_COV_SZ, MUSIC_COV_SZ);
+        else {
+            fill_rrect(tx, ty, 52, 52, 6, is_dark ? (Color){38, 42, 54} : (Color){222, 226, 234}, 255);
+            fill_circle(tx + 22, ty + 34, 6, prog_a, 255);
+            fill_rect(tx + 26, ty + 14, 3, 20, prog_a, 255);
+            fill_rect(tx + 26, ty + 14, 10, 4, prog_a, 255);
+        }
+        draw_text_clipped(tx + 66, ty + 6, g_music_title[0] ? g_music_title : "Untitled", 2, fg, 255, 480);
+        draw_text_clipped(tx + 66, ty + 32, g_music_artist[0] ? g_music_artist : "Arcadia Music", 0, sub, 255, 480);
+        fill_rect(28, 118, SCR_W - 56, 1, line_c, 255);
+
+        if (g_lrc_count == 0) {
+            draw_text_centered_sz(SCR_W / 2, 220, "No .lrc lyrics found for this track.", 1, sub, 255, 500);
+            draw_text_centered_sz(SCR_W / 2, 250, "Put a matching SongName.lrc beside your audio file.", 0, sub, 255, 520);
+        } else {
+            for (int off = -3; off <= 3; off++) {
+                int li = cur_lrc + off;
+                if (li < 0 || li >= g_lrc_count) continue;
+                int ly = 236 + off * 32;
+                if (off == 0) {
+                    fill_rrect(36, ly - 5, SCR_W - 72, 30, 6, is_dark ? (Color){34, 46, 68} : (Color){222, 236, 255}, 255);
+                    draw_text_centered_sz(SCR_W / 2, ly + 2, g_lrc[li].text, 1, prog_a, 255, SCR_W - 96);
+                } else {
+                    uint8_t a = (abs(off) == 1) ? 210 : (abs(off) == 2 ? 140 : 88);
+                    draw_text_centered_sz(SCR_W / 2, ly + 4, g_lrc[li].text, 0, sub, a, SCR_W - 96);
+                }
+            }
+        }
+    } else {
+        /* Authentic horizontal iPod Classic split view */
+        int ax = 36, ay = 82, asz = MUSIC_COV_SZ;
+        if (is_glow) {
+            Color g4[4] = { g_music_glow, g_music_glow, g_music_glow, g_music_glow };
+            draw_tile_ambilight(ax, ay, asz, g4, 1);
+        }
+        /* Subtle card drop shadow */
+        fill_rrect(ax + 2, ay + 4, asz, asz, 8, (Color){0, 0, 0}, is_dark ? 110 : 48);
+        if (g_music_cover) {
+            blit_rgb_rrect(ax, ay, asz, asz, 8, g_music_cover, MUSIC_COV_SZ, MUSIC_COV_SZ);
+            /* Subtle iPod Classic glossy floor reflection strip */
+            for (int ry = 0; ry < 32; ry++) {
+                int sy = asz - 1 - ry;
+                uint8_t alpha = (uint8_t)((32 - ry) * (is_dark ? 75 : 52) / 32);
+                for (int rx = 0; rx < asz; rx += 2) {
+                    const uint8_t *p = g_music_cover + (sy * asz + rx) * 3;
+                    Color rc = { p[0], p[1], p[2] };
+                    put_px(ax + rx, ay + asz + 3 + ry, rc, alpha);
+                    put_px(ax + rx + 1, ay + asz + 3 + ry, rc, alpha);
+                }
+            }
+        } else {
+            fill_rrect(ax, ay, asz, asz, 8, is_dark ? (Color){34, 38, 48} : (Color){224, 228, 236}, 255);
+            stroke_rrect(ax, ay, asz, asz, 8, 1, line_c, 255);
+            fill_circle(ax + asz / 2, ay + asz / 2, 54, is_dark ? (Color){20, 22, 28} : (Color){196, 202, 214}, 255);
+            fill_circle(ax + asz / 2, ay + asz / 2, 16, prog_a, 255);
+            fill_circle(ax + asz / 2, ay + asz / 2, 5, bg, 255);
+        }
+
+        /* Right pane: Title, Artist, Album, live synced .lrc lyrics */
+        int rx = 282, rw = SCR_W - rx - 28;
+        draw_text_clipped(rx, 86, g_music_title[0] ? g_music_title : "Untitled", 2, fg, 255, rw);
+        draw_text_clipped(rx, 120, g_music_artist[0] ? g_music_artist : "Arcadia Music", 1, sub, 255, rw);
+        if (g_music_album[0]) draw_text_clipped(rx, 146, g_music_album, 0, sub, 210, rw);
+        fill_rect(rx, 174, rw, 1, line_c, 255);
+
+        /* Synced 3-line lyrics window */
+        if (g_lrc_count > 0 && cur_lrc >= 0) {
+            for (int off = -1; off <= 2; off++) {
+                int li = cur_lrc + off;
+                if (li < 0 || li >= g_lrc_count) continue;
+                int ly = 216 + off * 32;
+                if (off == 0) {
+                    fill_rrect(rx - 8, ly - 5, rw + 12, 29, 6, is_dark ? (Color){32, 46, 68} : (Color){222, 236, 255}, 255);
+                    draw_text_clipped(rx, ly + 2, g_lrc[li].text, 1, prog_a, 255, rw - 6);
+                } else {
+                    draw_text_clipped(rx, ly + 4, g_lrc[li].text, 0, sub, off == 1 ? 190 : 120, rw - 6);
+                }
+            }
+        } else {
+            draw_text_clipped(rx, 218, "No synced .lrc lyrics yet", 0, sub, 190, rw);
+            draw_text_clipped(rx, 240, "Add SongName.lrc beside audio", 0, sub, 130, rw);
+        }
+
+        /* Mini iPod Click-Wheel hint + live seek badge */
+        if (g_music_seek_badge_t > 0.01f && g_music_seek_badge != 0) {
+            char sb[24];
+            snprintf(sb, sizeof sb, g_music_seek_badge > 0 ? ">> +%ds" : "<< %ds", g_music_seek_badge);
+            fill_rrect(rx, 316, 94, 26, 13, prog_a, 255);
+            draw_text_centered_sz(rx + 47, 320, sb, 0, (Color){255, 255, 255}, 255, 84);
+        } else {
+            /* Subtle wheel glyph */
+            stroke_circle(rx + 12, 329, 10, 2.0f, sub, 150);
+            fill_circle(rx + 12, 329, 3, sub, 150);
+            draw_text_sz(rx + 28, 321, "Spin L-Stick to scrub", 0, sub, 165);
+        }
+    }
+
+    /* Bottom horizontal glossy iPod Classic scrubber bar */
+    int bx = 86, by = 398, bw_bar = SCR_W - 172, bh_bar = 14;
+    float frac = (g_music_dur_sec > 0.1f) ? (g_music_pos_sec / g_music_dur_sec) : 0.0f;
+    if (frac < 0.0f) frac = 0.0f; if (frac > 1.0f) frac = 1.0f;
+    char t_el[16], t_rem[16];
+    fmt_mmss(g_music_pos_sec, t_el, sizeof t_el);
+    if (g_music_dur_sec > 0.1f) {
+        char tmp[16]; fmt_mmss(g_music_dur_sec - g_music_pos_sec, tmp, sizeof tmp);
+        snprintf(t_rem, sizeof t_rem, "-%s", tmp);
+    } else snprintf(t_rem, sizeof t_rem, "--:--");
+
+    draw_text_sz(28, 396, t_el, 0, fg, 255);
+    draw_text_sz(SCR_W - 30 - text_width_sz(t_rem, 0), 396, t_rem, 0, sub, 255);
+
+    fill_rrect(bx, by, bw_bar, bh_bar, 7, prog_bg, 255);
+    int fw = (int)(bw_bar * frac);
+    if (fw > 4) {
+        fill_rrect(bx, by, fw, bh_bar, 7, prog_a, 255);
+        fill_rrect(bx + 2, by + 2, fw - 4 > 0 ? fw - 4 : 1, 5, 3, prog_hi, 195);
+    }
+    stroke_rrect(bx, by, bw_bar, bh_bar, 7, 1, line_c, 200);
+    /* Playhead thumb */
+    int px_thumb = bx + fw;
+    fill_circle(px_thumb, by + bh_bar / 2, 7, fg, 255);
+    fill_circle(px_thumb, by + bh_bar / 2, 4, prog_a, 255);
+
+    /* Footer */
+    fill_rect(18, 438, SCR_W - 36, 1, line_c, 255);
+    draw_text_centered_sz(SCR_W / 2, 449,
+        g_music_view == 2 ? "L-Stick Seek   A Pause/Play   Y Cover View   L/R Track   B List"
+                          : "L-Stick Seek   A Pause/Play   Y Lyrics   L/R Track   B List",
+        0, sub, 255, SCR_W - 40);
+    (void)th;
+}
+
 static void render_media(const Theme *th) {
+    if (g_media_tab == 1 && g_music_view > 0 && g_music_idx >= 0) {
+        render_ipod_now_playing(th);
+        return;
+    }
     fill_screen(th->bg);
     Color pulse = get_pulse_color(th);
     stroke_rrect(24, 23, 24, 16, 4, 2, (Color){230, 0, 18}, 255);
@@ -4767,8 +5327,8 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         if (system(cmd) != 0) {}
                     } else if (g_media_tab == 1) {
                         if (g_music_pid > 0 && g_music_idx == g_media_sel) {
-                            g_music_paused = !g_music_paused;
-                            kill(g_music_pid, g_music_paused ? SIGSTOP : SIGCONT);
+                            if (g_music_view == 0) g_music_view = 1;
+                            else music_toggle_pause();
                         } else {
                             music_play_idx(g_media_sel);
                         }
@@ -4821,6 +5381,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         } else if (g_screen == SCR_MEDIA) {
             if (g_media_confirm_del) g_media_confirm_del = 0;
             else if (g_media_select_mode) { g_media_select_mode = 0; memset(g_media_marked, 0, sizeof g_media_marked); }
+            else if (g_media_tab == 1 && g_music_view > 0) { g_music_view = 0; }
             else { music_stop(); set_screen(SCR_HOME); }
         } else if (g_screen == SCR_FILES && strcmp(g_file_dir, "/") != 0 && strcmp(g_file_dir, "/sdcard") != 0) {
             char parent[256];
@@ -5016,10 +5577,22 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             }
             return;
         }
+        if (code == KEY_LEFTSHIFT && g_media_tab == 1 && g_music_pid > 0) {
+            if (g_music_view == 1) g_music_view = 2;
+            else g_music_view = 1;
+            return;
+        }
         if (code == KEY_TAB || code == KEY_BACKSPACE) {
-            g_media_select_mode = 0;
-            memset(g_media_marked, 0, sizeof g_media_marked);
-            load_media_tab(!g_media_tab);
+            if (g_media_tab == 1 && g_music_view > 0 && g_media_count > 1) {
+                int dir = (code == KEY_BACKSPACE) ? 1 : -1;
+                int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
+                g_media_sel = nxt;
+                music_play_idx(nxt);
+            } else {
+                g_media_select_mode = 0;
+                memset(g_media_marked, 0, sizeof g_media_marked);
+                load_media_tab(!g_media_tab);
+            }
         } else if (g_media_tab == 1 && g_music_pid > 0 && (code == KEY_LEFT || code == KEY_RIGHT)) {
             int dir = (code == KEY_RIGHT) ? 1 : -1;
             int nxt = (g_music_idx + dir + g_media_count) % g_media_count;
@@ -5091,6 +5664,28 @@ int main(int argc, char **argv) {
         if (!strcmp(mode, "dark")) { g_dark = 1; g_zone = 1; g_sel_dock = 4; }
         else if (!strcmp(mode, "glow")) { g_dark = 2; g_theme_glow = 1; g_zone = 1; g_sel_dock = 2; }
         else if (!strcmp(mode, "themes")) { g_dark = 2; g_theme_glow = 1; g_screen = SCR_SETTINGS; g_set_cat = SET_THEME; g_set_in_pane = 1; g_set_row = 2; }
+        else if (!strncmp(mode, "ipod-", 5)) {
+            g_screen = SCR_MEDIA; g_media_tab = 1; g_media_count = 12; g_music_idx = 2; g_music_paused = 0;
+            g_music_pos_sec = 84.0f; g_music_dur_sec = 225.0f;
+            snprintf(g_music_title, sizeof g_music_title, "Starlight Boulevard");
+            snprintf(g_music_artist, sizeof g_music_artist, "Arcadia Synthwave");
+            snprintf(g_music_album, sizeof g_music_album, "Midnight Handhelds (2026)");
+            g_lrc_count = 5;
+            g_lrc[0] = (LrcLine){ 72.0f, "Neon reflections on the glass tonight" };
+            g_lrc[1] = (LrcLine){ 82.0f, "Spinning the wheel beneath the pale moonlight" };
+            g_lrc[2] = (LrcLine){ 92.0f, "Every old melody feels brand new" };
+            g_lrc[3] = (LrcLine){ 102.0f, "Sixty frames drifting in electric blue" };
+            g_lrc[4] = (LrcLine){ 112.0f, "Hold on tight till the morning comes" };
+            if (covers) {
+                char cp[320];
+                snprintf(cp, sizeof cp, "%s/gba/1636 - Pokemon Fire Red (U)(Squirrels).png", covers);
+                music_try_load_cover_file(cp);
+            }
+            if (!strcmp(mode, "ipod-light")) { g_dark = 0; g_theme_glow = 0; g_music_view = 1; }
+            else if (!strcmp(mode, "ipod-dark")) { g_dark = 1; g_theme_glow = 0; g_music_view = 1; }
+            else if (!strcmp(mode, "ipod-glow")) { g_dark = 2; g_theme_glow = 1; g_music_view = 1; g_music_seek_badge = 5; g_music_seek_badge_t = 0.8f; }
+            else { g_dark = 1; g_theme_glow = 0; g_music_view = 2; }
+        }
         else if (!strcmp(mode, "settings")) { g_screen = SCR_SETTINGS; g_set_cat = SET_DISPLAY; g_set_in_pane = 1; g_set_row = 0; }
         else if (!strcmp(mode, "sysinfo")) { g_screen = SCR_SETTINGS; g_set_cat = SET_ABOUT; g_set_in_pane = 0; }
         else if (!strcmp(mode, "usb")) { g_screen = SCR_SETTINGS; g_set_cat = SET_USB; g_set_in_pane = 1; g_usb_pc_conn = 1; g_usb_mtp_on = 1; }
@@ -5187,8 +5782,14 @@ int main(int argc, char **argv) {
         if (g_flash_t > 0.0f) { g_flash_t -= dt * 4.5f; if (g_flash_t < 0.0f) g_flash_t = 0.0f; }
         if (g_charge_anim_t > 0.0f) { g_charge_anim_t -= dt; if (g_charge_anim_t < 0.0f) g_charge_anim_t = 0.0f; }
         if (g_fade_in_t > 0.0f) { g_fade_in_t -= dt * 4.0f; if (g_fade_in_t < 0.0f) g_fade_in_t = 0.0f; }
-        /* Auto sleep timer on HOME / system apps (paused while Wired PC Controller is active) */
+        if (g_music_seek_badge_t > 0.0f) { g_music_seek_badge_t -= dt; if (g_music_seek_badge_t < 0.0f) g_music_seek_badge_t = 0.0f; }
+        if (g_music_pid > 0 && !g_music_paused) {
+            g_music_pos_sec += dt;
+            if (g_music_dur_sec > 0.0f && g_music_pos_sec > g_music_dur_sec) g_music_pos_sec = g_music_dur_sec;
+        }
+        /* Auto sleep timer on HOME / system apps (paused while Wired PC Controller or Music Player is active) */
         if (g_screen_off_sec > 0 && !g_screen_dimmed && g_screen != SCR_SLIDE_POWER && g_screen != SCR_CONTROLLER &&
+            !(g_screen == SCR_MEDIA && g_media_tab == 1 && g_music_pid > 0 && !g_music_paused) &&
             frame_start - g_last_input_ms >= (uint64_t)g_screen_off_sec * 1000ULL) {
             enter_real_sleep();
             last = now_ms();
@@ -5217,7 +5818,11 @@ int main(int argc, char **argv) {
                 } else if (ev.type == EV_ABS && ev.code == ABS_X) {
                     int mid = (g_abs_x_min + g_abs_x_max) / 2;
                     int half = (g_abs_x_max - g_abs_x_min) / 2;
-                    if (g_screen == SCR_CONTROLLER && half > 0) {
+                    if (g_screen == SCR_MEDIA && g_media_tab == 1 && g_music_view > 0 && half > 0) {
+                        g_pad_lx = (float)(ev.value - mid) / (float)half;
+                        music_wheel_update(g_pad_lx, g_pad_ly);
+                        g_need_full_redraw = 1;
+                    } else if (g_screen == SCR_CONTROLLER && half > 0) {
                         g_pad_lx = (float)(ev.value - mid) / (float)half;
                         if (g_pad_lx > 1.0f) g_pad_lx = 1.0f; if (g_pad_lx < -1.0f) g_pad_lx = -1.0f;
                         g_need_full_redraw = 1;
@@ -5229,7 +5834,7 @@ int main(int argc, char **argv) {
                     }
                     if (g_screen == SCR_SLIDE_POWER) {
                         g_slide_right_axis = (nd > 0);
-                    } else if (g_screen != SCR_CONTROLLER && nd != g_stick_dir_x) {
+                    } else if (g_screen != SCR_CONTROLLER && !(g_screen == SCR_MEDIA && g_media_tab == 1 && g_music_view > 0) && nd != g_stick_dir_x) {
                         if (g_stick_dir_x < 0) handle_key_ex(KEY_LEFT, 0, 0);
                         else if (g_stick_dir_x > 0) handle_key_ex(KEY_RIGHT, 0, 0);
                         g_stick_dir_x = nd;
@@ -5240,7 +5845,11 @@ int main(int argc, char **argv) {
                 } else if (ev.type == EV_ABS && ev.code == ABS_Y && g_screen != SCR_SLIDE_POWER) {
                     int mid = (g_abs_y_min + g_abs_y_max) / 2;
                     int half = (g_abs_y_max - g_abs_y_min) / 2;
-                    if (g_screen == SCR_CONTROLLER && half > 0) {
+                    if (g_screen == SCR_MEDIA && g_media_tab == 1 && g_music_view > 0 && half > 0) {
+                        g_pad_ly = (float)(ev.value - mid) / (float)half;
+                        music_wheel_update(g_pad_lx, g_pad_ly);
+                        g_need_full_redraw = 1;
+                    } else if (g_screen == SCR_CONTROLLER && half > 0) {
                         g_pad_ly = (float)(ev.value - mid) / (float)half;
                         if (g_pad_ly > 1.0f) g_pad_ly = 1.0f; if (g_pad_ly < -1.0f) g_pad_ly = -1.0f;
                         g_need_full_redraw = 1;
@@ -5250,7 +5859,7 @@ int main(int argc, char **argv) {
                         if (ev.value > mid + half / 2) nd = 1;
                         else if (ev.value < mid - half / 2) nd = -1;
                     }
-                    if (g_screen != SCR_CONTROLLER && nd != g_stick_dir_y) {
+                    if (g_screen != SCR_CONTROLLER && !(g_screen == SCR_MEDIA && g_media_tab == 1 && g_music_view > 0) && nd != g_stick_dir_y) {
                         if (g_stick_dir_y < 0) handle_key_ex(KEY_UP, 0, 0);
                         else if (g_stick_dir_y > 0) handle_key_ex(KEY_DOWN, 0, 0);
                         g_stick_dir_y = nd;
