@@ -36,13 +36,17 @@ static int g_dark = 0;
 /* Input state */
 static int g_in_up = 0, g_in_dn = 0, g_in_lt = 0, g_in_rt = 0;
 static int g_in_a = 0, g_in_b = 0, g_in_x = 0, g_in_y = 0;
+static int g_in_l1 = 0, g_in_r1 = 0, g_in_l2 = 0, g_in_r2 = 0;
 static int g_in_sel = 0, g_in_st = 0;
 static int g_ax = 0, g_ay = 0;
+static float g_lx = 0.0f, g_ly = 0.0f, g_rx = 0.0f, g_ry = 0.0f;
+static int g_abs_min[4] = {0, 0, 0, 0}, g_abs_max[4] = {255, 255, 255, 255};
 static int g_quit = 0;
 
 /* Edge triggers (cleared each frame by arc_poll_end) */
 static int g_p_up = 0, g_p_dn = 0, g_p_lt = 0, g_p_rt = 0;
 static int g_p_a = 0, g_p_b = 0, g_p_x = 0, g_p_y = 0, g_p_st = 0;
+static int g_p_l1 = 0, g_p_r1 = 0, g_p_l2 = 0, g_p_r2 = 0;
 
 static uint64_t arc_ms(void) {
     struct timespec ts;
@@ -65,7 +69,16 @@ static void arc_init(void) {
     if (glob("/dev/input/event*", 0, NULL, &gl) == 0) {
         for (size_t i = 0; i < gl.gl_pathc && g_evn < 16; i++) {
             int fd = open(gl.gl_pathv[i], O_RDONLY | O_NONBLOCK);
-            if (fd >= 0) g_ev[g_evn++] = fd;
+            if (fd >= 0) {
+                struct input_absinfo ai;
+                static const int codes[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
+                for (int k = 0; k < 4; k++) {
+                    if (ioctl(fd, EVIOCGABS(codes[k]), &ai) == 0 && ai.maximum > ai.minimum) {
+                        g_abs_min[k] = ai.minimum; g_abs_max[k] = ai.maximum;
+                    }
+                }
+                g_ev[g_evn++] = fd;
+            }
         }
         globfree(&gl);
     }
@@ -81,6 +94,7 @@ static void arc_shutdown(void) {
 static void arc_poll(void) {
     g_p_up = g_p_dn = g_p_lt = g_p_rt = 0;
     g_p_a = g_p_b = g_p_x = g_p_y = g_p_st = 0;
+    g_p_l1 = g_p_r1 = g_p_l2 = g_p_r2 = 0;
     struct input_event ev;
     for (int i = 0; i < g_evn; i++) {
         while (read(g_ev[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
@@ -104,6 +118,14 @@ static void arc_poll(void) {
                     case KEY_LEFTSHIFT:
                     case KEY_S:
                     case BTN_WEST:      g_in_y = v; if (pr) g_p_y = 1; break;
+                    case KEY_TAB:
+                    case BTN_TL:        g_in_l1 = v; if (pr) g_p_l1 = 1; break;
+                    case KEY_BACKSPACE:
+                    case BTN_TR:        g_in_r1 = v; if (pr) g_p_r1 = 1; break;
+                    case KEY_PAGEDOWN:
+                    case BTN_TL2:       g_in_l2 = v; if (pr) g_p_l2 = 1; break;
+                    case KEY_PAGEUP:
+                    case BTN_TR2:       g_in_r2 = v; if (pr) g_p_r2 = 1; break;
                     case KEY_ESC:
                     case BTN_SELECT:    g_in_sel = v; break;
                     case KEY_ENTER:
@@ -111,21 +133,41 @@ static void arc_poll(void) {
                 }
             } else if (ev.type == EV_ABS) {
                 if (ev.code == ABS_X || ev.code == ABS_HAT0X) {
-                    int n = (ev.code == ABS_HAT0X) ? ev.value : ((ev.value < -12000 || (ev.value >= 0 && ev.value < 60)) ? -1 : ((ev.value > 12000 || ev.value > 195) ? 1 : 0));
-                    if (ev.code == ABS_X && ev.value >= 60 && ev.value <= 195 && ev.value > -12000 && ev.value < 12000) n = 0;
+                    if (ev.code == ABS_X && g_abs_max[0] > g_abs_min[0]) {
+                        float mid = 0.5f * (g_abs_min[0] + g_abs_max[0]);
+                        float half = 0.5f * (g_abs_max[0] - g_abs_min[0]);
+                        g_lx = (ev.value - mid) / half;
+                        if (g_lx < -1.0f) g_lx = -1.0f; if (g_lx > 1.0f) g_lx = 1.0f;
+                    }
+                    int n = (ev.code == ABS_HAT0X) ? ev.value : (g_lx < -0.45f ? -1 : (g_lx > 0.45f ? 1 : 0));
                     if (n != g_ax) {
                         if (n == -1) g_p_lt = 1;
                         if (n == 1)  g_p_rt = 1;
                         g_ax = n;
                     }
                 } else if (ev.code == ABS_Y || ev.code == ABS_HAT0Y) {
-                    int n = (ev.code == ABS_HAT0Y) ? ev.value : ((ev.value < -12000 || (ev.value >= 0 && ev.value < 60)) ? -1 : ((ev.value > 12000 || ev.value > 195) ? 1 : 0));
-                    if (ev.code == ABS_Y && ev.value >= 60 && ev.value <= 195 && ev.value > -12000 && ev.value < 12000) n = 0;
+                    if (ev.code == ABS_Y && g_abs_max[1] > g_abs_min[1]) {
+                        float mid = 0.5f * (g_abs_min[1] + g_abs_max[1]);
+                        float half = 0.5f * (g_abs_max[1] - g_abs_min[1]);
+                        g_ly = (ev.value - mid) / half;
+                        if (g_ly < -1.0f) g_ly = -1.0f; if (g_ly > 1.0f) g_ly = 1.0f;
+                    }
+                    int n = (ev.code == ABS_HAT0Y) ? ev.value : (g_ly < -0.45f ? -1 : (g_ly > 0.45f ? 1 : 0));
                     if (n != g_ay) {
                         if (n == -1) g_p_up = 1;
                         if (n == 1)  g_p_dn = 1;
                         g_ay = n;
                     }
+                } else if (ev.code == ABS_RX && g_abs_max[2] > g_abs_min[2]) {
+                    float mid = 0.5f * (g_abs_min[2] + g_abs_max[2]);
+                    float half = 0.5f * (g_abs_max[2] - g_abs_min[2]);
+                    g_rx = (ev.value - mid) / half;
+                    if (g_rx < -1.0f) g_rx = -1.0f; if (g_rx > 1.0f) g_rx = 1.0f;
+                } else if (ev.code == ABS_RY && g_abs_max[3] > g_abs_min[3]) {
+                    float mid = 0.5f * (g_abs_min[3] + g_abs_max[3]);
+                    float half = 0.5f * (g_abs_max[3] - g_abs_min[3]);
+                    g_ry = (ev.value - mid) / half;
+                    if (g_ry < -1.0f) g_ry = -1.0f; if (g_ry > 1.0f) g_ry = 1.0f;
                 }
             }
         }
@@ -257,6 +299,18 @@ static void arc_save_best(const char *name, int val) {
     char p[128]; snprintf(p, sizeof p, "/data/arcadia/%s.best", name);
     FILE *f = fopen(p, "w"); if (!f) return;
     fprintf(f, "%d\n", val); fclose(f);
+}
+
+static void arc_dump_ppm(const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", AW, AH);
+    for (int i = 0; i < AW * AH; i++) {
+        uint32_t p = g_buf[i];
+        uint8_t rgb[3] = { (uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
 }
 
 #endif

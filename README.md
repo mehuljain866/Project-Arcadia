@@ -141,8 +141,16 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 
 - The R36S HiChip E3100 has **no hardware RTC/CMOS battery**, so the clock is hidden by default (toggle it in `Settings → Date & Time`).
 - Wired headphone plug detection (`L15`) is unreliable on this clone, so switch manually between **Speaker** and **Headphones (Spk Off)** via **`X`** in the Music Player or **Settings → Display & Sound → Audio Output** (persists across sleep and reboots).
-- Nintendo DS games do not run at playable frame rates on this single-core MIPS CPU.
+- Nintendo DS games do not run at playable frame rates yet on this single-core MIPS CPU (see Roadmap below).
 - Bare PS1 `.bin` files do not show up without a matching `.cue` sheet.
+
+## Roadmap & upcoming work
+
+| Status | Planned feature | Notes |
+| :--- | :--- | :--- |
+| **In progress** | **Minecraft 3D voxel port** (`PocketCraft` / `ClassiCube SoftGPU`) | Pure-C half-res `320×240` → `640×480` RGB565 software rasterizer with frustum/face culling and Survival-lite mechanics (crafting, health, hunger, day/night, simple mobs) tuned for `128 MB` MIPS 74Kc. |
+| **Paused (WIP)** | **Native C arcade pack + ALSA SFX** | `Jetpack Run`, `Hill Drive`, `Sky Bounce`, and `Slither Arena` — bare-metal pure-C sources drafted and MIPS compile-verified in [src/native-games/](src/native-games) (using zero-dependency kernel-ALSA [arc_audio.h](src/native-games/arc_audio.h)); Store deployment paused while focusing on OS refinements. |
+| **Research** | **Nintendo DS emulation** | Investigating lightweight core builds, aggressive frameskip, and RAM optimization for the single-core `900 MHz` MIPS E3100 (`128 MB` RAM). Currently experimental / not yet playable. |
 
 <details>
 <summary><b>Supported systems and ROM extensions</b></summary>
