@@ -21,7 +21,7 @@ License: GNU GPLv3 (based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
 - Seven classic systems with crisp integer scaling (`-m int`), hardware-tuned video playback (`src/system/nzeus-video`), and PNG screenshots.
 
 ## Installation and Updating
-1. Easiest option: Download `Project Arcadia Manager.exe` (34 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest or https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe.
+1. Easiest option: Download `Project Arcadia Manager.exe` (107 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe.
 2. Updating an existing Arcadia OS card: Click **Update OS (Keep Data)** in Project Arcadia Manager or run `update.bat`. It checks the installed version, downloads and verifies `nzroot.img.gz`, and keeps all games, saves, videos, and photos.
 3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click **Install / Reinstall OS** or **New Blank SD Card**.
 

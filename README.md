@@ -165,7 +165,7 @@ Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
 
 | Path | Purpose |
 | :--- | :--- |
-| [Project Arcadia Manager.exe](Project%20Arcadia%20Manager.exe) | Portable Windows GUI with all card tools, manual, shortcuts, and dark mode |
+| [Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe) | Portable Windows GUI with all card tools, manual, shortcuts, and dark mode |
 | [update.bat](update.bat) | Standalone OS-only updater that keeps ROMs, saves, videos, and photos |
 | [Arcadia-OS-Guide.pdf](Arcadia-OS-Guide.pdf) | Two-page printable manual with R36S diagram and controls |
 | [Arcadia-OS-Guide.html](Arcadia-OS-Guide.html) | Editable HTML source for the PDF guide |

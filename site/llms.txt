@@ -1,12 +1,14 @@
-# Project Arcadia (Arcadia OS)
+# Project Arcadia v2.0
+
+Current project version: v2.0. Current operating-system version: Arcadia OS v2.0.
 
 > Project Arcadia is an open-source operating system for the R36S V2.7 clone handheld (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM), where standard RK3326 ArkOS will not boot. It provides a Switch-style Light and Dark UI, safe OS-only updates that keep saves and games, USB-C OTG MTP drag-and-drop game transfers with automatic box art, real sleep with slide to power off, and the portable Windows tool `Project Arcadia Manager.exe`.
 
 ## Key Links
 - [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.
 - [GitHub Pages Website](https://mehuljain866.github.io/Project-Arcadia/): Project overview, interactive game transfer workflow, shortcut simulator, and screenshots.
-- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project Arcadia Manager.exe`, `Arcadia-OS-Guide.pdf`, `nzroot.img.gz`, `nzdata.img`, and `nzroot.img.sha256`.
-- [Project Arcadia Manager EXE](https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe): Portable Windows 10/11 GUI with built-in instructions, light/dark mode, and safe OS-only updates.
+- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.0), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
+- [Project Arcadia Manager EXE](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe): Portable Windows 10/11 GUI with built-in instructions, light/dark mode, and safe OS-only updates.
 - [Two-Page PDF Manual](https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf): Printable vertical R36S button diagram and shortcut sheet.
 - [Full AI Context](https://mehuljain866.github.io/Project-Arcadia/llms-full.txt): Detailed specifications, installation steps, controls, and FAQs.
 
