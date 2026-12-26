@@ -93,14 +93,14 @@
 ## Install &amp; Update
 
 ### Easiest: Portable GUI App (`Project Arcadia Manager.exe`)
-Download **[Project Arcadia Manager.exe](Project%20Arcadia%20Manager.exe)** (`34 KB`, zero dependencies, Windows 10/11). Built in a dual-mode **Neo-Brutalist UI (Light Cream + Dark Charcoal)**, it includes **all actions, built-in instructions, R36S button map, supported systems table, and live activity log** in one standalone file.
+Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** (`34 KB`, zero dependencies, Windows 10/11). Built in a dual-mode **Neo-Brutalist UI (Light Cream + Dark Charcoal)**, it includes **all actions, built-in instructions, R36S button map, supported systems table, and live activity log** in one standalone file — just click **Update OS (Keep Data)** to automatically download, decompress `nzroot.img.gz`, verify SHA-256, and update while preserving all ROMs, saves, save states, videos, and photos.
 
 ### Manual / `.bat` Scripts (3 steps)
 
 1. **Download this repository** (click **Code → Download ZIP** and extract it, or `git clone https://github.com/mehuljain866/Project-Arcadia.git`).
-2. **Download `nzroot.img` and `nzdata.img`** from the [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) and drop both files into `card\nzeus\` inside the extracted folder.
+2. **Download the OS images** from the [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest): extract `nzroot.img.gz` → `nzroot.img`, and drop `nzroot.img` + `nzdata.img` into `card\nzeus\` *(or skip manual extraction by using **`Project Arcadia Manager.exe`** / **`update.bat`**, which decompress `nzroot.img.gz` automatically)*.
 3. **Double-click the script** in the main folder (Windows will ask for Administrator permission once):
-   - **Updating an existing Arcadia OS card:** run **`update.bat`** *(works completely standalone — downloads only `nzroot.img` from GitHub Releases and preserves all ROMs, covers, saves, save states, videos, photos, and screenshots).*
+   - **Updating an existing Arcadia OS card:** run **`update.bat`** *(works completely standalone — downloads `nzroot.img.gz` from GitHub Releases, decompresses it, and preserves all ROMs, covers, saves, save states, videos, photos, and screenshots).*
    - **Existing R36S / Arcadia card (full install):** run **`install.bat`** *(press **Enter** at the `nzdata.img` prompt to keep your existing saves and settings).*
    - **Brand-new blank microSD card:** run **`install-new-card.bat`** *(shows a live progress bar while copying and verifies every file with SHA-256).*
 

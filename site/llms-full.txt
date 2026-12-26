@@ -27,8 +27,8 @@ License: GNU GPLv3 (based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
 
 ## Installation and Updating
 1. Easiest option: Download `Project Arcadia Manager.exe` (34 KB, portable Windows 10/11 GUI in Neo-Brutalist light/dark theme) from https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe. It includes all actions (Update OS, Install/Reinstall, New Blank Card, Open/Close Card, Sync Covers, Add Games, Fix Card, Collect Logs, Restore Stock OS) and built-in documentation.
-2. Safe OS-only update: Run `update.bat` or click Update OS in Project Arcadia Manager. Downloads only `nzroot.img`, verifies SHA-256 on an atomic `.part` copy, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
-3. Full install / blank SD card: Download `nzroot.img` and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then run `install.bat` (existing card) or `install-new-card.bat` (blank microSD card).
+2. Safe OS-only update: Run `update.bat` or click Update OS (Keep Data) in Project Arcadia Manager. Downloads and decompresses `nzroot.img.gz` from GitHub Releases, verifies SHA-256 on an atomic `.part` copy, and preserves all ROMs, covers, saves, save states (`nzdata.img`), videos, photos, and screenshots.
+3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click Install / Reinstall OS or New Blank SD Card in `Project Arcadia Manager.exe`.
 
 ## Supported Systems and ROM Paths
 ROMs live under `<SD>\nzeus\games\roms\<system>\` (shown as `D:\nzeus\games\roms\<system>\` on Windows after OPEN-CARD.bat, or `This PC\Arcadia OS\Games\roms\<system>\` via USB MTP).
