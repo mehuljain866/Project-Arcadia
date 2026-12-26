@@ -3,8 +3,73 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Project Arcadia - R36S OS Frontend</title>
-  <meta name="description" content="A pure-C Nintendo Switch-style frontend, power manager, and portable SD/USB toolchain for the R36S V2.7 clone.">
+  <title>Project Arcadia (Arcadia OS) - Switch-Style OS Frontend for R36S V2.7 Clone</title>
+  <meta name="description" content="Project Arcadia (Arcadia OS v1.67) is an open-source pure-C Nintendo Switch-style frontend for the HiChip E3100 R36S V2.7 clone (128 MB RAM). Includes real sleep, USB MTP transfer, auto box art, and the portable Project Arcadia Manager EXE.">
+  <meta name="keywords" content="Project Arcadia, Arcadia OS, R36S V2.7 clone, HiChip E3100, R36S custom firmware, MIPS 74Kc, Nintendo Switch UI handheld, Project Arcadia Manager, nzeus-deck">
+  <meta name="author" content="mehuljain866">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://mehuljain866.github.io/Project-Arcadia/">
+  <link rel="alternate" type="text/plain" title="LLMs summary" href="https://mehuljain866.github.io/Project-Arcadia/llms.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Project Arcadia (Arcadia OS) - R36S V2.7 Clone Frontend">
+  <meta property="og:description" content="Pure-C Switch-style OS frontend for the HiChip E3100 R36S clone with real s2idle sleep, USB MTP, auto box art, and the portable Neo-Brutalist Project Arcadia Manager EXE.">
+  <meta property="og:url" content="https://mehuljain866.github.io/Project-Arcadia/">
+  <meta property="og:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Project Arcadia (Arcadia OS v1.67)">
+  <meta name="twitter:description" content="Lightweight pure-C Switch-style frontend and portable Windows manager for the R36S V2.7 HiChip E3100 clone.">
+  <meta name="twitter:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Project Arcadia (Arcadia OS)",
+        "alternateName": ["Arcadia OS", "Project Arcadia Manager"],
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Debian 12 (mipsel), Windows 10/11 (Manager EXE)",
+        "softwareVersion": "v1.67",
+        "description": "An open-source pure-C Nintendo Switch-style OS frontend, power manager, and portable Windows toolchain for the R36S V2.7 clone handheld (HiChip E3100, MIPS 74Kc, 128 MB RAM).",
+        "url": "https://mehuljain866.github.io/Project-Arcadia/",
+        "downloadUrl": "https://github.com/mehuljain866/Project-Arcadia/releases/latest",
+        "codeRepository": "https://github.com/mehuljain866/Project-Arcadia",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "mehuljain866", "url": "https://github.com/mehuljain866" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Project Arcadia?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Project Arcadia (Arcadia OS) is a pure-C Nintendo Switch-style frontend running on Debian 12 for the HiChip E3100 R36S V2.7 clone handheld (128 MB RAM), with real sleep, USB MTP transfer, auto box art, and a portable Windows manager EXE."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I update Project Arcadia without losing game saves?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Run update.bat or click Update OS (Keep Data) inside Project Arcadia Manager.exe. It replaces only nzroot.img after SHA-256 verification and keeps all ROMs, covers, saves, save states, videos, photos, and screenshots untouched."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Project Arcadia work on the standard RK3326 R36S?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Project Arcadia is built specifically for the HiChip E3100 (HC16E3100V20) single-core MIPS R36S V2.7 clone."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>

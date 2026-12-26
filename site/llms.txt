@@ -1,0 +1,18 @@
+# Project Arcadia (Arcadia OS)
+
+> Project Arcadia is a lightweight, open-source Nintendo Switch-style OS frontend built in pure C for the R36S V2.7 clone handheld (HiChip E3100, single-core MIPS 74Kc @ 900 MHz, 128 MB RAM, 640x480 IPS). It runs on top of Debian 12 with no desktop overhead, adds real s2idle sleep, USB-C OTG MTP file transfer, integer-scaled emulators, automated box art, and a portable Neo-Brutalist Windows manager app (`Project Arcadia Manager.exe`).
+
+## Key Links
+- [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.
+- [GitHub Pages Website](https://mehuljain866.github.io/Project-Arcadia/): Interactive project overview, workflow explorer, shortcut simulator, and gallery.
+- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Disk images (`nzroot.img`, `nzdata.img`) for full installs and OS-only updates.
+- [Project Arcadia Manager EXE](https://github.com/mehuljain866/Project-Arcadia/raw/main/Project%20Arcadia%20Manager.exe): Portable 34 KB Windows 10/11 GUI with built-in instructions and dark/light Neo-Brutalist UI.
+- [Two-Page PDF Manual](https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf): Printable vertical R36S diagram and complete shortcuts sheet.
+- [Full AI Context](https://mehuljain866.github.io/Project-Arcadia/llms-full.txt): Detailed specifications, installation steps, controls, and FAQs.
+
+## Summary
+- Target hardware: R36S V2.7 clone (`HC16E3100V20`, HiChip E3100, MIPS 74Kc, 128 MB RAM). Not for RK3326 R36S units.
+- Frontend: Pure C (`src/arcadia-home/arcadia_home.c`) rendering directly to `/dev/fb0` (640x480).
+- Supported systems: GBA (`.gba`), GBC (`.gbc`, `.gb`), GB (`.gb`), NES (`.nes`), SNES (`.sfc`, `.smc`), Sega Mega Drive (`.md`, `.bin`, `.gen`), PlayStation 1 (`.cue` + `.bin`, `.chd`, `.pbp`, `.iso`).
+- Key features: Basic White/Black themes, custom wallpapers, L1+R1 Favorites, auto-repeat D-pad/analog scrolling, FN+Vol brightness, double-press Vol- mute, SELECT+L1 PNG screenshots, real Linux s2idle sleep, red-fill slide to power off, Album/Media hold-X multi-select delete, USB-C OTG MTP (`Arcadia OS`), and standalone safe OS-only updates via `update.bat` or `Project Arcadia Manager.exe`.
+- License: GNU GPLv3. Based on `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip`.
