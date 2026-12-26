@@ -43,26 +43,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is Project Arcadia?",
+            "name": "I have a clone of the R36S (HiChip E3100). What operating system should I try?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Project Arcadia (Arcadia OS) is a pure-C Nintendo Switch-style frontend running on Debian 12 for the HiChip E3100 R36S V2.7 clone handheld (128 MB RAM), with real sleep, USB MTP transfer, auto box art, and a portable Windows manager EXE."
+              "text": "If your R36S is the V2.7 clone with the HiChip E3100 (HC16E3100V20) single-core MIPS CPU and 128 MB RAM, standard RK3326 ArkOS will not boot on it. Project Arcadia (Arcadia OS) is an open-source Debian 12 + pure-C Switch-style OS built specifically for the HiChip E3100 R36S clone."
             }
           },
           {
             "@type": "Question",
-            "name": "How do I update Project Arcadia without losing game saves?",
+            "name": "I have a HiChip E3100 R36S clone. How do I load games onto it?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Run update.bat or click Update OS (Keep Data) inside Project Arcadia Manager.exe. It replaces only nzroot.img after SHA-256 verification and keeps all ROMs, covers, saves, save states, videos, photos, and screenshots untouched."
+              "text": "Either plug the powered-on console's bottom USB-C OTG port into Windows (mounts as Arcadia OS via MTP) and drag ROMs into Games\\roms\\<system>\\ then run sync-covers.bat, or use a card reader with OPEN-CARD.bat, copy ROMs into D:\\nzeus\\games\\roms\\<system>\\, and click Close Card + Covers in Project Arcadia Manager.exe. For PS1, include the .cue file alongside the .bin."
             }
           },
           {
             "@type": "Question",
-            "name": "Does Project Arcadia work on the standard RK3326 R36S?",
+            "name": "My R36S clone SD card is not showing up or working on Windows. How do I fix it?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Project Arcadia is built specifically for the HiChip E3100 (HC16E3100V20) single-core MIPS R36S V2.7 clone."
+              "text": "R36S clone SD cards use a scrambled boot sector that Windows cannot mount directly. Use Open Card (Mount) inside Project Arcadia Manager.exe (or OPEN-CARD.bat) to unlock it, and Close Card + Covers before unplugging. If the boot sector gets damaged, run Fix Card (FIX-CARD.bat) or use a reliable USB card reader."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between Arcadia OS and ArkOS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "ArkOS targets RK3326 R36S handhelds using EmulationStation. Arcadia OS (Project Arcadia) is a separate open-source operating system frontend written in pure C for the HiChip E3100 R36S V2.7 clone, which only has 128 MB RAM and a single-core MIPS CPU."
             }
           }
         ]
@@ -433,6 +441,37 @@
             <h3>Update or install safely</h3>
             <p>Click <strong>Update OS (Keep Data)</strong> to preserve games, ROMs, saves, save states, videos, and photos. Use <strong>New Blank SD Card</strong> for an empty card.</p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ (visible on page for users & search engines) -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Frequently asked questions</h2>
+          <p>Answers for HiChip E3100 R36S clone owners setting up Arcadia OS, loading games, or fixing SD card detection.</p>
+        </div>
+        <div class="card-grid">
+          <article class="card">
+            <span class="badge cyan">OS Choice</span>
+            <h3>I have a clone of the R36S. What OS should I try?</h3>
+            <p>If yours is the <strong>R36S V2.7 clone (HiChip E3100 / HC16E3100V20, 128 MB RAM)</strong>, standard RK3326 ArkOS will not boot. Try <strong>Project Arcadia (Arcadia OS)</strong>, a lightweight Debian 12 + pure-C Switch-style OS made specifically for this board.</p>
+          </article>
+          <article class="card">
+            <span class="badge green">Loading Games</span>
+            <h3>How do I load games on an E3100 clone?</h3>
+            <p>Plug the powered-on console's bottom <strong>USB-C OTG</strong> port into Windows to mount <code>Arcadia OS</code> via MTP and drag ROMs into <code>Games\roms\&lt;sys&gt;\</code>, or use <strong>Open Card</strong> in <code>Project Arcadia Manager.exe</code> and copy to <code>D:\nzeus\games\roms\&lt;sys&gt;\</code>. Run cover sync afterward.</p>
+          </article>
+          <article class="card">
+            <span class="badge red">SD Card Fix</span>
+            <h3>My R36S SD card isn't working or showing up on PC.</h3>
+            <p>Clone SD cards use a scrambled boot sector that Windows hides. Click <strong>Open Card</strong> inside <code>Project Arcadia Manager.exe</code> (or run <code>OPEN-CARD.bat</code>) to mount it, and <strong>Close Card</strong> before unplugging. If it still fails, run <strong>Fix Card</strong> or try a USB SD reader.</p>
+          </article>
+        </div>
+        <div class="card" style="margin-top:18px;">
+          <h3>Arcadia OS vs. ArkOS (and Emerson Arcadia 2001)</h3>
+          <p><strong>Arcadia OS (Project Arcadia)</strong> is a separate open-source firmware frontend for the HiChip E3100 R36S V2.7 clone, unrelated to ArkOS (for RK3326 devices) and unrelated to the 1982 Emerson Arcadia 2001 console.</p>
         </div>
       </div>
     </section>
