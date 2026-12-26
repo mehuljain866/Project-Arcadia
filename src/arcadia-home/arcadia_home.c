@@ -4351,12 +4351,17 @@ static void web_open_page(const char *path, int push_hist) {
                 snprintf(rb->raw, sizeof rb->raw, "%s", hbuf);
             } else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
         } else if (ln[0] == '#') {
-            /* Markdown / GFM headings: # .. ###### */
+            /* Markdown / GFM headings: # .. ###### (also strip stray inner MediaWiki =...= markers) */
             int lvl = 0;
             while (ln[lvl] == '#') lvl++;
             if (lvl >= 1 && lvl <= 6 && ln[lvl] == ' ') {
+                const char *hs = ln + lvl + 1;
+                size_t hl = strlen(hs);
+                while (*hs == ' ' || *hs == '=') { hs++; if (hl) hl--; }
+                while (hl > 0 && (hs[hl - 1] == ' ' || hs[hl - 1] == '=')) hl--;
                 rb->kind = (lvl == 1) ? 1 : (lvl == 2 ? 2 : 7);
-                snprintf(rb->raw, sizeof rb->raw, "%s", ln + lvl + 1);
+                if (hl >= sizeof rb->raw) hl = sizeof rb->raw - 1;
+                memcpy(rb->raw, hs, hl); rb->raw[hl] = '\0';
             } else { rb->kind = 0; snprintf(rb->raw, sizeof rb->raw, "%s", ln); }
         } else if (!strncmp(ln, "** ", 3) || !strncmp(ln, "* ", 2) || !strncmp(ln, "- ", 2) || !strncmp(ln, "+ ", 2)) {
             const char *bp = strchr(ln, ' ');
