@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
-[assembly: AssemblyInformationalVersion("2.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyInformationalVersion("2.1")]
 
 namespace ProjectArcadiaManager
 {
@@ -2100,7 +2100,7 @@ namespace ProjectArcadiaManager
             _webImportBtn.Click += (s, e) => ImportLocalWebFile();
 
             _webTargetLbl = new Label { Location = new Point(16, 248), Size = new Size(428, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Saves to: SD:\\nzeus\\games\\web\\ or USB Arcadia OS\\Games\\web\\" };
-            _webStatusLbl = new Label { Location = new Point(16, 278), Size = new Size(428, 170), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular), Text = "Ready.\r\n\r\nOn the console:\r\nOpen the teal globe icon [Browser] on the HOME dock.\r\nUse Up/Down to scroll, L1/R1 to jump pages, A to follow a cached [LINK]." };
+            _webStatusLbl = new Label { Location = new Point(16, 278), Size = new Size(428, 170), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular), Text = "Ready.\r\n\r\nSaves .arcweb v2 articles with inline images & rich formatting.\r\nOn the console: open [Browser] on HOME dock.\r\nUp/Down scroll, L1/R1 page, X Reading Mode (Aa), Y Fullscreen, B Back." };
             _cardWebCatch.Controls.AddRange(new Control[] { info, ul, _webUrlBox, _webFollowChk, _webFetchBtn, _webImportBtn, _webTargetLbl, _webStatusLbl });
 
             _cardWebSaved = new NeoCard { Dock = DockStyle.Fill, HeaderText = "SAVED PAGES ON SD CARD", Margin = new Padding(6, 0, 2, 4) };
@@ -2125,19 +2125,103 @@ namespace ProjectArcadiaManager
             return string.IsNullOrEmpty(clean) ? "page-" + DateTime.Now.ToString("HHmmss") : clean;
         }
 
+        private string CleanArcInlineHtml(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            // Preserve popular inline formatting tags supported natively by Arcadia OS v2.1 Reader
+            s = Regex.Replace(s, @"<(/?)(b|strong|i|em|u|ins|s|del|strike|code|sup)\b[^>]*>", m => "<" + m.Groups[1].Value + m.Groups[2].Value.ToLowerInvariant() + ">", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<a\b[^>]*>", "<a>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<(?!/?(b|strong|i|em|u|ins|s|del|strike|code|sup|a)>)[^>]+>", " ", RegexOptions.IgnoreCase);
+            s = WebUtility.HtmlDecode(s);
+            s = s.Replace('\u2013', '-').Replace('\u2014', '-').Replace('\u2018', '\'').Replace('\u2019', '\'')
+                 .Replace('\u201c', '"').Replace('\u201d', '"').Replace('\u00a0', ' ').Replace("\u2026", "...")
+                 .Replace('\u00e9', 'e').Replace('\u00c9', 'E').Replace('\u00e8', 'e').Replace("\u200b", "");
+            return Regex.Replace(s, @"\s+", " ").Trim();
+        }
+
+        private byte[] ResizeToJpegBytes(byte[] raw, int maxW, int maxH)
+        {
+            try
+            {
+                using (var ms = new MemoryStream(raw))
+                using (var src = Image.FromStream(ms))
+                {
+                    if (src.Width < 120 || src.Height < 64) return null;
+                    double scale = Math.Min(1.0, Math.Min((double)maxW / src.Width, (double)maxH / src.Height));
+                    int dw = Math.Max(32, (int)Math.Round(src.Width * scale));
+                    int dh = Math.Max(24, (int)Math.Round(src.Height * scale));
+                    using (var bmp = new Bitmap(dw, dh, PixelFormat.Format24bppRgb))
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.White);
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(src, 0, 0, dw, dh);
+                        using (var oms = new MemoryStream())
+                        {
+                            ImageCodecInfo jpg = null;
+                            foreach (var c in ImageCodecInfo.GetImageEncoders())
+                                if (c.MimeType == "image/jpeg") { jpg = c; break; }
+                            if (jpg != null)
+                            {
+                                var ep = new EncoderParameters(1);
+                                ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 86L);
+                                bmp.Save(oms, jpg, ep);
+                            }
+                            else bmp.Save(oms, ImageFormat.Jpeg);
+                            return oms.ToArray();
+                        }
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        private void SaveArcWebAssetToDevice(string assetFolder, string fileName, byte[] data)
+        {
+            if (data == null || data.Length == 0) return;
+            if (!string.IsNullOrEmpty(_detectedSdRoot))
+            {
+                string dir = Path.Combine(_detectedSdRoot, "web", assetFolder);
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, fileName), data);
+            }
+            else if (_detectedMtp)
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "arcadia-web", assetFolder);
+                Directory.CreateDirectory(tmp);
+                string lp = Path.Combine(tmp, fileName);
+                File.WriteAllBytes(lp, data);
+                try { CopyFileToMtpStorage(lp, "Games", Path.Combine("web", assetFolder)); } catch { }
+            }
+            else
+            {
+                string dir = Path.Combine(_exeDir, "saved-web", assetFolder);
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, fileName), data);
+            }
+        }
+
         private string HtmlToArcWeb(string url, string html, out string outTitle, out List<KeyValuePair<string, string>> internalLinks)
+        {
+            return HtmlToArcWebV2(url, html, null, null, out outTitle, out internalLinks);
+        }
+
+        private string HtmlToArcWebV2(string url, string html, WebClient wc, string slugHint, out string outTitle, out List<KeyValuePair<string, string>> internalLinks)
         {
             internalLinks = new List<KeyValuePair<string, string>>();
             Match tm = Regex.Match(html, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             outTitle = tm.Success ? Regex.Replace(WebUtility.HtmlDecode(tm.Groups[1].Value), @"\s+", " ").Trim() : url;
+            outTitle = Regex.Replace(outTitle, @"\s*[-|]\s*Wikipedia.*$", "", RegexOptions.IgnoreCase).Trim();
             if (outTitle.Length > 84) outTitle = outTitle.Substring(0, 84);
+            string slug = string.IsNullOrEmpty(slugHint) ? Slugify(outTitle) : slugHint;
 
             Uri baseUri = null;
             try { baseUri = new Uri(url); } catch { }
 
-            // Drop clutter blocks
+            // Drop clutter blocks (scripts, nav, footers, forms, edit links)
             string body = Regex.Replace(html, @"<(script|style|noscript|svg|nav|footer|header|iframe|form)[^>]*>.*?</\1>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             body = Regex.Replace(body, @"<!--.*?-->", " ", RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<span[^>]*class=[""'][^""']*mw-editsection[^""']*[""'][^>]*>.*?</span>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
             // Capture up to 3 same-host readable links before stripping tags
             if (baseUri != null)
@@ -2160,34 +2244,101 @@ namespace ProjectArcadiaManager
                 }
             }
 
-            // Convert semantic tags to simple line-based .arcweb markup
-            body = Regex.Replace(body, @"<h1[^>]*>(.*?)</h1>", m => "\n# " + StripTags(m.Groups[1].Value) + "\n\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            body = Regex.Replace(body, @"<h[23][^>]*>(.*?)</h[23]>", m => "\n## " + StripTags(m.Groups[1].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            body = Regex.Replace(body, @"<li[^>]*>(.*?)</li>", m => "\n* " + StripTags(m.Groups[1].Value), RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            body = Regex.Replace(body, @"<(pre|code)[^>]*>(.*?)</\1>", m => "\n> " + StripTags(m.Groups[2].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            body = Regex.Replace(body, @"<(p|div|br|tr|hr)[^>]*>", "\n", RegexOptions.IgnoreCase);
-            body = StripTags(body);
+            // Optionally fetch up to 5 real article images for inline @IMG| rendering!
+            int imgSaved = 0;
+            string assetDir = slug + "_assets";
+            if (wc != null && baseUri != null)
+            {
+                HashSet<string> seenImgs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                body = Regex.Replace(body, @"<img\b([^>]*)>", m =>
+                {
+                    if (imgSaved >= 5) return " ";
+                    string attrs = m.Groups[1].Value;
+                    Match sm = Regex.Match(attrs, @"(?:data-src|src)\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+                    if (!sm.Success) return " ";
+                    string rawSrc = WebUtility.HtmlDecode(sm.Groups[1].Value).Trim();
+                    if (rawSrc.StartsWith("//")) rawSrc = baseUri.Scheme + ":" + rawSrc;
+                    if (rawSrc.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return " ";
+                    if (Regex.IsMatch(rawSrc, @"(logo-wiki|commons-logo|ambox|padlock|edit-|icon|sprite|badge|1x1|pixel|avatar)", RegexOptions.IgnoreCase)) return " ";
+                    Uri iu;
+                    if (!Uri.TryCreate(baseUri, rawSrc, out iu)) return " ";
+                    if (!seenImgs.Add(iu.AbsoluteUri)) return " ";
+                    try
+                    {
+                        byte[] raw = wc.DownloadData(iu.AbsoluteUri);
+                        byte[] jpg = ResizeToJpegBytes(raw, 520, 270);
+                        if (jpg == null) return " ";
+                        imgSaved++;
+                        string fn = "img_" + imgSaved + ".jpg";
+                        SaveArcWebAssetToDevice(assetDir, fn, jpg);
+                        Match am = Regex.Match(attrs, @"alt\s*=\s*[""']([^""']*)[""']", RegexOptions.IgnoreCase);
+                        string cap = am.Success ? CleanArcInlineHtml(am.Groups[1].Value) : "";
+                        if (cap.Length > 92) cap = cap.Substring(0, 92);
+                        return "\n@IMG|" + assetDir + "/" + fn + "|" + cap + "\n";
+                    }
+                    catch { return " "; }
+                }, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            }
 
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine("TITLE: " + outTitle);
-            sb.AppendLine("URL: " + url);
-            sb.AppendLine("SAVED: " + DateTime.Now.ToString("yyyy-MM-dd"));
-            sb.AppendLine("---");
+            // Convert semantic blocks to .arcweb v2 markup (preserving inline formatting!)
+            body = Regex.Replace(body, @"<h1[^>]*>(.*?)</h1>", m => "\n# " + StripTags(m.Groups[1].Value) + "\n\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<h2[^>]*>(.*?)</h2>", m => "\n---\n## " + StripTags(m.Groups[1].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<h[3456][^>]*>(.*?)</h[3456]>", m => "\n### " + StripTags(m.Groups[1].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<li[^>]*>(.*?)</li>", m => "\n* " + CleanArcInlineHtml(m.Groups[1].Value), RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<blockquote[^>]*>(.*?)</blockquote>", m => "\n> " + CleanArcInlineHtml(m.Groups[1].Value) + "\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<pre[^>]*>(.*?)</pre>", m => "\n```\n" + StripTags(m.Groups[1].Value) + "\n```\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            body = Regex.Replace(body, @"<hr\b[^>]*>", "\n---\n", RegexOptions.IgnoreCase);
+            body = Regex.Replace(body, @"<(p|div|br|tr)[^>]*>", "\n", RegexOptions.IgnoreCase);
+
+            var bodyLines = new List<string>();
+            int wordCount = 0;
+            bool inCode = false;
             int blanks = 0;
             foreach (string rawLn in body.Split(new[] { '\r', '\n' }))
             {
-                string ln = Regex.Replace(rawLn, @"\s+", " ").Trim();
+                string t = rawLn.Trim();
+                if (t == "```") { inCode = !inCode; bodyLines.Add(t); continue; }
+                if (inCode) { bodyLines.Add(t); continue; }
+                if (t.StartsWith("@IMG|", StringComparison.Ordinal)) { blanks = 0; bodyLines.Add(t); continue; }
+                if (t == "---" || t.StartsWith("# ") || t.StartsWith("## ") || t.StartsWith("### ") || t.StartsWith("* ") || t.StartsWith("> "))
+                {
+                    blanks = 0;
+                    bodyLines.Add(t);
+                    wordCount += t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    continue;
+                }
+                string ln = CleanArcInlineHtml(t);
                 if (string.IsNullOrEmpty(ln))
                 {
-                    if (blanks == 0) sb.AppendLine();
+                    if (blanks == 0) bodyLines.Add("");
                     blanks++;
                 }
                 else
                 {
                     blanks = 0;
-                    sb.AppendLine(ln);
+                    wordCount += ln.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    // Wrap very long paragraphs so the console's 1024-byte fgets buffer never splits mid-word
+                    while (ln.Length > 680)
+                    {
+                        int sp = ln.LastIndexOf(' ', 680);
+                        if (sp < 200) sp = 680;
+                        bodyLines.Add(ln.Substring(0, sp).Trim());
+                        ln = ln.Substring(sp).Trim();
+                    }
+                    if (ln.Length > 0) bodyLines.Add(ln);
                 }
             }
+            int mins = Math.Max(1, (wordCount + 199) / 200);
+            string site = baseUri != null ? baseUri.Host : "Local File";
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("TITLE: " + outTitle);
+            sb.AppendLine("SITE: " + site);
+            sb.AppendLine("URL: " + url);
+            sb.AppendLine("SAVED: " + DateTime.Now.ToString("yyyy-MM-dd"));
+            sb.AppendLine("READTIME: " + mins + " min read");
+            sb.AppendLine("---");
+            foreach (string ln in bodyLines) sb.AppendLine(ln);
             return sb.ToString();
         }
 
@@ -2245,7 +2396,7 @@ namespace ProjectArcadiaManager
                         string html = wc.DownloadString(url);
                         string title;
                         List<KeyValuePair<string, string>> links;
-                        string arc = HtmlToArcWeb(url, html, out title, out links);
+                        string arc = HtmlToArcWebV2(url, html, wc, null, out title, out links);
                         string mainFile = Slugify(title) + ".arcweb";
 
                         int extraSaved = 0;
@@ -2444,7 +2595,7 @@ namespace ProjectArcadiaManager
             Panel p = new Panel { Dock = DockStyle.Fill };
             _cardAboutInfo = new NeoCard { Dock = DockStyle.Fill, HeaderText = "PROJECT ARCADIA MANAGER  |  ABOUT & PORTABILITY" };
             _aboutBox = MakeInfoBox(
-                "PROJECT ARCADIA  (Arcadia OS v2.0)\r\n" +
+                "PROJECT ARCADIA  (Arcadia OS v2.1)\r\n" +
                 "Open-source Switch-style OS for the R36S V2.7 clone (HiChip E3100, MIPS 74Kc, 128 MB RAM).\r\n\r\n" +
                 "PORTABILITY:\r\n" +
                 "- Single zero-dependency EXE for Windows 10 and Windows 11.\r\n" +

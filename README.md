@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <b>Project version: v2.0 &nbsp;|&nbsp; Operating system: Arcadia OS v2.0</b>
+  <b>Project version: v2.1 &nbsp;|&nbsp; Operating system: Arcadia OS v2.1</b>
 </p>
 
 ## What you get

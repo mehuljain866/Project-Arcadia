@@ -3577,7 +3577,7 @@ static void render_settings(const Theme *th) {
         char games_s[48];
         snprintf(games_s, sizeof games_s, "%d ROMs (%d art)", g_game_count, cov);
         const char *klabels[5] = { "Product", "Model", "OS", "Chipset", "Games" };
-        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.0", "MIPS 74Kc", games_s };
+        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1", "MIPS 74Kc", games_s };
         for (int i = 0; i < 5; i++) {
             int rowy = 174 + i * 30;
             draw_text_sz(tx, rowy, klabels[i], 0, th->muted, 255);
@@ -6035,7 +6035,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                                 int rc = system("/usr/local/sbin/arcadia-screen 7474 >/run/arcadia-screen.log 2>&1");
                                 (void)rc;
                             } else {
-                                show_notice_fb("Missing arcadia-screen", "Update OS to v2.0 to enable 2nd Screen", 2200);
+                                show_notice_fb("Missing arcadia-screen", "Update OS to v2.1 to enable 2nd Screen", 2200);
                             }
                             g_need_full_redraw = 1;
                             drain_input_events();

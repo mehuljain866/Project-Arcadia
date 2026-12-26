@@ -121,7 +121,7 @@ try {
 
             Start-Sleep -Seconds 2
             Write-Host ""
-            Write-Host "Flashing Project Arcadia v2.0 (with offline MPlayer, 8 emulators, embedded DS, and 9 ROMs)..."
+            Write-Host "Flashing Project Arcadia v2.1 (with offline MPlayer, 8 emulators, embedded DS, and 9 ROMs)..."
             $res = Invoke-NzeusNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
             Write-Host ""
             Write-Host $res
