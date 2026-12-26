@@ -112,7 +112,8 @@ try {
             $assetIsGz = ($asset.name -like "*.gz")
             Write-Host ("Latest GitHub release: {0}  ({1}: {2:N0} MB)" -f $targetVersion, $asset.name, ($asset.size / 1MB))
             if ($sumAsset) {
-                $sumText = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -UseBasicParsing -TimeoutSec 15).Content
+                $sumRaw = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -UseBasicParsing -TimeoutSec 15).Content
+                $sumText = if ($sumRaw -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($sumRaw) } else { [string]$sumRaw }
                 if ($sumText -match '([0-9a-fA-F]{64}).*nzroot\.img') {
                     $expectedSha = $Matches[1].ToLower()
                 } elseif ($sumText -match '^([0-9a-fA-F]{64})\s*$') {
