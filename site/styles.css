@@ -446,3 +446,103 @@ tr:last-child td { border-bottom: none; }
   .card-grid, .gallery-grid, .stages, .sim-hud-row { grid-template-columns: 1fr; }
   .stage-detail { grid-template-columns: 1fr; }
 }
+
+/* ==================== Neo-Brutalist Motion Layer ==================== */
+@keyframes marqueeScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes floatY {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes stickerSpin {
+  0%, 100% { transform: rotate(-10deg) translateY(0); }
+  50% { transform: rotate(8deg) translateY(-6px); }
+}
+@keyframes stickerBounce {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.1) translateY(-5px); }
+}
+@keyframes badgePulse {
+  0%, 100% { transform: scale(1) rotate(-1deg); }
+  50% { transform: scale(1.03) rotate(1deg); }
+}
+@keyframes neoDotPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.marquee {
+  background: var(--mint);
+  border-bottom: 3px solid var(--border);
+  overflow: hidden;
+  padding: 10px 0;
+  white-space: nowrap;
+}
+.marquee-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  font-weight: 900;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  color: #111111;
+  animation: marqueeScroll 24s linear infinite;
+}
+.marquee-track i {
+  font-style: normal;
+  color: var(--coral);
+  -webkit-text-stroke: 1.2px #111111;
+  font-size: 1rem;
+}
+.marquee:hover .marquee-track { animation-play-state: paused; }
+
+.eyebrow { animation: badgePulse 3.6s ease-in-out infinite; }
+.r36s-float { animation: floatY 3.4s ease-in-out infinite; transform-origin: center; }
+.sticker { transform-box: fill-box; transform-origin: center; }
+.sticker.s1 { animation: stickerSpin 4.4s ease-in-out infinite; }
+.sticker.s2 { animation: stickerBounce 3.2s ease-in-out infinite; }
+.sticker.s3 { animation: stickerSpin 5.1s ease-in-out infinite reverse; }
+.sticker.s4 { animation: stickerBounce 3.8s ease-in-out infinite 0.5s; }
+
+/* Tactile Neo-Brutalist card hovers */
+.card {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.card:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 8px 8px 0 var(--shadow);
+}
+.stage-btn {
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.16s ease;
+}
+.stage-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--shadow);
+}
+.stage-btn.active {
+  animation: neoDotPulse 2.4s ease-in-out infinite;
+}
+
+/* Scroll-reveal pop-in */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px) scale(0.98);
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.in {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Tactile press state */
+.btn:active, .icon-btn:active, .stage-btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track, .eyebrow, .r36s-float, .sticker, .stage-btn.active { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+}

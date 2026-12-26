@@ -233,3 +233,23 @@ copyBtn.addEventListener("click", async () => {
   }
   setTimeout(() => { copyBtn.textContent = "Copy"; }, 1800);
 });
+
+// Staggered scroll-reveal animations (IntersectionObserver)
+const revealTargets = document.querySelectorAll(".card, .shot, .explorer, .sim-grid, .table-wrap, .sec-head");
+revealTargets.forEach((el, i) => {
+  el.classList.add("reveal");
+  el.style.transitionDelay = `${(i % 3) * 65}ms`;
+});
+if ("IntersectionObserver" in window) {
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("in");
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.1 });
+  revealTargets.forEach(el => io.observe(el));
+} else {
+  revealTargets.forEach(el => el.classList.add("in"));
+}
