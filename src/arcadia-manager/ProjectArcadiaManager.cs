@@ -1600,6 +1600,9 @@ namespace ProjectArcadiaManager
                 "- SELECT + START     Save & exit game (also exits Native C ports)\r\n" +
                 "- Vol +/- (hold)     Volume +-10% | 2x Vol- = Mute\r\n" +
                 "- FN + Vol +/-       Brightness +-10% (hold to repeat)\r\n" +
+                "- HOME > Y           Quick Resume last played game\r\n" +
+                "- Dock > Browser     Offline saved web reader (WEB tab)\r\n" +
+                "- Dock > Controller  Auto USB HID PC Gamepad (Hold SEL+ST exit)\r\n" +
                 "- Power tap / Hold   s2idle sleep / red slide to power off"
             );
             _cardGuideKeys.Controls.Add(_guideKeysBox);

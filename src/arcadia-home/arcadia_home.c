@@ -56,10 +56,10 @@
 #define TILE_SZ 152
 #define TILE_GAP 16
 #define TILE_Y 130
-#define DOCK_COUNT 7
+#define DOCK_COUNT 8
 #define DOCK_R 24
 #define DOCK_CY 368
-#define DOCK_GAP 16
+#define DOCK_GAP 12
 #define MAX_GAMES 512
 #define MAX_CONSOLES 18
 #define ICON_SZ 64
@@ -352,6 +352,7 @@ enum ScreenMode {
     SCR_ALBUM,
     SCR_FILES,
     SCR_BROWSER,
+    SCR_CONTROLLER,
     SCR_MEDIA,
     SCR_CONFIRM,
     SCR_INFO,
@@ -467,6 +468,15 @@ static int g_web_line_count = 0;
 static int g_web_line_scroll = 0;
 static int g_web_hist_idx = 0;
 static char g_web_hist[8][256];
+
+/* ---------- Wired PC Controller App (FunctionFS USB HID) ---------- */
+static int g_pad_state = 0; /* 0=off, 1=waiting, 2=connected, -1=error */
+static char g_pad_msg[96] = "Switching USB mode...";
+static int g_pad_btns[11]; /* 0:A 1:B 2:X 3:Y 4:L1 5:R1 6:L2 7:R2 8:SEL 9:ST 10:FN */
+static int g_pad_up = 0, g_pad_dn = 0, g_pad_lt = 0, g_pad_rt = 0;
+static float g_pad_lx = 0.0f, g_pad_ly = 0.0f, g_pad_rx = 0.0f, g_pad_ry = 0.0f;
+static uint64_t g_pad_exit_ms = 0;
+static uint64_t g_pad_poll_ms = 0;
 
 /* Album state: game folders + Favorites + Delete + Samsung Gallery filmstrip */
 #define MAX_ALBUM_FOLDERS 32
@@ -1981,7 +1991,16 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
             draw_line_aa((float)(cx - 7), (float)(cy + 5), (float)(cx + 7), (float)(cy + 5), 1.0f, gc, 200);
             break;
         }
-        case 4: /* Theme: crescent moon on Light, crisp sun on Dark */
+        case 4: { /* Controller - crisp Switch-style gamepad */
+            Color pc = {124, 92, 240};
+            stroke_rrect(cx - 12, cy - 7, 24, 15, 6, 2, pc, 255);
+            draw_line_aa((float)(cx - 7), (float)cy, (float)(cx - 3), (float)cy, 1.5f, pc, 255);
+            draw_line_aa((float)(cx - 5), (float)(cy - 2), (float)(cx - 5), (float)(cy + 2), 1.5f, pc, 255);
+            fill_circle(cx + 4, cy - 1, 1, pc, 255);
+            fill_circle(cx + 7, cy + 1, 1, pc, 255);
+            break;
+        }
+        case 5: /* Theme: crescent moon on Light, crisp sun on Dark */
             if (!g_dark) {
                 fill_circle(cx - 1, cy + 1, 9, c, 255);
                 fill_circle(cx + 4, cy - 3, 8, bg, 255);
@@ -1995,10 +2014,10 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
                 }
             }
             break;
-        case 5: /* Settings gear */
+        case 6: /* Settings gear */
             draw_gear_icon(cx, cy, 11, c, bg);
             break;
-        case 6: /* Power symbol */
+        case 7: /* Power symbol */
             draw_power_icon(cx, cy, 9, c);
             break;
     }
@@ -2186,7 +2205,7 @@ static void render_home(const Theme *th) {
     }
 
     /* Bottom circular Switch dock */
-    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Browser", "Theme", "Settings", "Power" };
+    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Browser", "Controller", "Theme", "Settings", "Power" };
     int total_dw = DOCK_COUNT * (DOCK_R * 2) + (DOCK_COUNT - 1) * DOCK_GAP;
     int dx0 = (SCR_W - total_dw) / 2 + DOCK_R;
     for (int i = 0; i < DOCK_COUNT; i++) {
@@ -2929,6 +2948,130 @@ static void render_browser(const Theme *th) {
     draw_footer(th, "Up/Down Scroll   L1/R1 Page   A Link   B Back");
 }
 
+static void present_fb(void);
+static void pad_enter(const Theme *th) {
+    memset(g_pad_btns, 0, sizeof g_pad_btns);
+    g_pad_up = g_pad_dn = g_pad_lt = g_pad_rt = 0;
+    g_pad_lx = g_pad_ly = g_pad_rx = g_pad_ry = 0.0f;
+    g_pad_exit_ms = 0;
+    g_pad_state = 1;
+    snprintf(g_pad_msg, sizeof g_pad_msg, "Switching USB port to Gamepad mode...");
+    set_screen(SCR_CONTROLLER);
+    fill_screen(th->bg);
+    fill_rrect(80, 180, 480, 120, 14, th->modal_bg, 255);
+    stroke_rrect(80, 180, 480, 120, 14, 2, th->accent, 255);
+    draw_text_centered_sz(SCR_W / 2, 212, "Wired PC Controller", 2, th->text, 255, 440);
+    draw_text_centered_sz(SCR_W / 2, 252, "Switching USB to native HID Gamepad...", 0, th->muted, 255, 440);
+    present_fb();
+
+    int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh on >/tmp/pad_on.log 2>&1");
+    if (rc == 0) {
+        g_pad_state = 1;
+        snprintf(g_pad_msg, sizeof g_pad_msg, "Plug USB-C OTG cable into PC");
+    } else {
+        g_pad_state = -1;
+        snprintf(g_pad_msg, sizeof g_pad_msg, "USB HID failed (check /run/arcadia-pad/hid.log)");
+    }
+    g_pad_poll_ms = 0;
+    g_need_full_redraw = 1;
+}
+
+static void pad_exit(const Theme *th) {
+    fill_screen(th->bg);
+    fill_rrect(80, 180, 480, 120, 14, th->modal_bg, 255);
+    stroke_rrect(80, 180, 480, 120, 14, 2, th->accent, 255);
+    draw_text_centered_sz(SCR_W / 2, 212, "Exiting Controller Mode", 2, th->text, 255, 440);
+    draw_text_centered_sz(SCR_W / 2, 252, "Restoring USB file transfer (MTP)...", 0, th->muted, 255, 440);
+    present_fb();
+    if (system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh off >/dev/null 2>&1") != 0) {}
+    g_pad_state = 0;
+    g_pad_exit_ms = 0;
+    set_screen(SCR_HOME);
+}
+
+static void pad_poll_status(uint64_t now) {
+    if (g_pad_state < 0 || now - g_pad_poll_ms < 800) return;
+    g_pad_poll_ms = now;
+    FILE *f = fopen("/run/arcadia-pad/hid.log", "r");
+    if (!f) return;
+    char ln[160];
+    int en = 0;
+    while (fgets(ln, sizeof ln, f)) {
+        if (strstr(ln, "USB ENABLED")) en = 1;
+        else if (strstr(ln, "USB disabled")) en = 0;
+    }
+    fclose(f);
+    if (en && g_pad_state != 2) {
+        g_pad_state = 2;
+        snprintf(g_pad_msg, sizeof g_pad_msg, "Connected as Arcadia R36S Controller");
+        g_need_full_redraw = 1;
+    } else if (!en && g_pad_state == 2) {
+        g_pad_state = 1;
+        snprintf(g_pad_msg, sizeof g_pad_msg, "Waiting for USB-C OTG cable...");
+        g_need_full_redraw = 1;
+    }
+}
+
+static void render_controller(const Theme *th) {
+    fill_screen(th->bg);
+    Color badge = g_pad_state == 2 ? (Color){34, 184, 112} : (g_pad_state == -1 ? (Color){230, 68, 72} : (Color){234, 168, 28});
+    const char *btxt = g_pad_state == 2 ? "CONNECTED" : (g_pad_state == -1 ? "USB ERROR" : "WAITING");
+
+    draw_text_sz(28, 20, "Wired PC Controller", 3, th->text, 255);
+    fill_rrect(SCR_W - 156, 20, 128, 28, 14, badge, 255);
+    draw_text_centered_sz(SCR_W - 92, 25, btxt, 0, (Color){255, 255, 255}, 255, 116);
+    fill_rect(18, 56, SCR_W - 36, 1, th->divider, 255);
+    draw_text_centered_sz(SCR_W / 2, 68, g_pad_msg, 0, th->muted, 255, 560);
+
+    /* Interactive live R36S silhouette */
+    int bx = 220, by = 104, bw = 200, bh = 310;
+    Color body = g_dark ? (Color){52, 54, 64} : (Color){44, 46, 54};
+    Color lit = (Color){10, 185, 230};
+    Color dim = (Color){26, 28, 34};
+
+    /* Shoulders L1/L2 R2/R1 */
+    fill_rrect(bx + 8,  by - 12, 42, 16, 4, g_pad_btns[4] ? lit : dim, 255);
+    fill_rrect(bx + 56, by - 10, 30, 13, 3, g_pad_btns[6] ? lit : dim, 255);
+    fill_rrect(bx + 114, by - 10, 30, 13, 3, g_pad_btns[7] ? lit : dim, 255);
+    fill_rrect(bx + 150, by - 12, 42, 16, 4, g_pad_btns[5] ? lit : dim, 255);
+    draw_text_centered_sz(bx + 29, by - 11, "L1", 0, (Color){255,255,255}, 255, 36);
+    draw_text_centered_sz(bx + 171, by - 11, "R1", 0, (Color){255,255,255}, 255, 36);
+
+    fill_rrect(bx, by, bw, bh, 22, body, 255);
+    fill_rrect(bx + 18, by + 18, bw - 36, 108, 8, (Color){18, 20, 24}, 255);
+    draw_text_centered_sz(bx + bw / 2, by + 48, "USB HID", 2, badge, 255, 140);
+    draw_text_centered_sz(bx + bw / 2, by + 84, "NO DRIVER NEEDED", 0, (Color){180, 184, 194}, 255, 150);
+
+    /* D-Pad */
+    fill_rrect(bx + 48, by + 148, 18, 52, 4, dim, 255);
+    fill_rrect(bx + 31, by + 165, 52, 18, 4, dim, 255);
+    if (g_pad_up) fill_rrect(bx + 48, by + 148, 18, 18, 3, lit, 255);
+    if (g_pad_dn) fill_rrect(bx + 48, by + 182, 18, 18, 3, lit, 255);
+    if (g_pad_lt) fill_rrect(bx + 31, by + 165, 18, 18, 3, lit, 255);
+    if (g_pad_rt) fill_rrect(bx + 65, by + 165, 18, 18, 3, lit, 255);
+
+    /* Black FN */
+    fill_circle(bx + 100, by + 188, 9, g_pad_btns[10] ? lit : (Color){14, 14, 16}, 255);
+
+    /* Colored ABXY */
+    fill_circle(bx + 146, by + 154, 10, g_pad_btns[2] ? (Color){80, 150, 255} : (Color){32, 68, 140}, 255);  /* X */
+    fill_circle(bx + 168, by + 174, 10, g_pad_btns[0] ? (Color){255, 90, 90}  : (Color){140, 32, 36}, 255);  /* A */
+    fill_circle(bx + 124, by + 174, 10, g_pad_btns[3] ? (Color){80, 220, 120} : (Color){30, 110, 56}, 255);  /* Y */
+    fill_circle(bx + 146, by + 194, 10, g_pad_btns[1] ? (Color){255, 224, 71} : (Color){150, 122, 24}, 255); /* B */
+
+    /* Analog sticks */
+    fill_circle(bx + 54, by + 248, 22, dim, 255);
+    fill_circle(bx + 54 + (int)(g_pad_lx * 11.0f), by + 248 + (int)(g_pad_ly * 11.0f), 11, (Color){110, 118, 130}, 255);
+    fill_circle(bx + 146, by + 248, 22, dim, 255);
+    fill_circle(bx + 146 + (int)(g_pad_rx * 11.0f), by + 248 + (int)(g_pad_ry * 11.0f), 11, (Color){110, 118, 130}, 255);
+
+    /* SELECT / START */
+    fill_rrect(bx + 78, by + 236, 18, 8, 3, g_pad_btns[8] ? lit : dim, 255);
+    fill_rrect(bx + 104, by + 236, 18, 8, 3, g_pad_btns[9] ? lit : dim, 255);
+
+    draw_footer(th, "Hold SELECT + START to exit & restore USB MTP");
+}
+
 static void render_media(const Theme *th) {
     fill_screen(th->bg);
     Color pulse = get_pulse_color(th);
@@ -3257,6 +3400,7 @@ static void render_frame(const Theme *th) {
         case SCR_ALBUM:       render_album(th); break;
         case SCR_FILES:       render_files(th); break;
         case SCR_BROWSER:     render_browser(th); break;
+        case SCR_CONTROLLER:  render_controller(th); break;
         case SCR_MEDIA:       render_media(th); break;
         case SCR_CONFIRM:     render_confirm(th); break;
         case SCR_INFO:        render_info(th); break;
@@ -3625,7 +3769,27 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         return;
     }
     /* Track middle FN button (KEY_MENU on R36S HiChip, BTN_MODE on gamepads) */
-    if (code == KEY_MENU || code == BTN_MODE) { g_fn_held = down; return; }
+    if (code == KEY_MENU || code == BTN_MODE) { g_fn_held = down; if (g_screen == SCR_CONTROLLER) g_pad_btns[10] = down; return; }
+    /* When inside Wired PC Controller app, mirror every button to live screen & only exit on Hold SELECT+START */
+    if (g_screen == SCR_CONTROLLER && code != KEY_POWER && code != KEY_VOLUMEUP && code != KEY_VOLUMEDOWN) {
+        switch (code) {
+            case KEY_LEFTCTRL:  g_pad_btns[0] = down; break;
+            case KEY_LEFTALT:   g_pad_btns[1] = down; break;
+            case KEY_SPACE:     g_pad_btns[2] = down; break;
+            case KEY_LEFTSHIFT: g_pad_btns[3] = down; break;
+            case KEY_TAB:       g_pad_btns[4] = down; break;
+            case KEY_BACKSPACE: g_pad_btns[5] = down; break;
+            case KEY_PAGEDOWN:  g_pad_btns[6] = down; break;
+            case KEY_PAGEUP:    g_pad_btns[7] = down; break;
+            case KEY_ESC:       g_pad_btns[8] = down; g_sel_held_ui = down; break;
+            case KEY_ENTER:     g_pad_btns[9] = down; break;
+            case KEY_UP:        g_pad_up = down; break;
+            case KEY_DOWN:      g_pad_dn = down; break;
+            case KEY_LEFT:      g_pad_lt = down; break;
+            case KEY_RIGHT:     g_pad_rt = down; break;
+        }
+        return;
+    }
     /* Global hardware Volume buttons (FN+Vol = Brightness, Vol = Volume, double-tap Vol- = Mute) */
     if (code == KEY_VOLUMEUP && down) {
         if (g_fn_held) {
@@ -3695,9 +3859,10 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         else if (g_sel_dock == 1) { if (!g_album_loaded) load_album(); set_screen(SCR_ALBUM); }
                         else if (g_sel_dock == 2) { load_media_tab(0); set_screen(SCR_MEDIA); }
                         else if (g_sel_dock == 3) { web_scan_pages(); g_web_mode = 0; g_web_hist_idx = 0; set_screen(SCR_BROWSER); }
-                        else if (g_sel_dock == 4) { g_dark = !g_dark; save_config(); show_toast(g_dark ? "Basic Black Theme" : "Basic White Theme"); }
-                        else if (g_sel_dock == 5) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
-                        else if (g_sel_dock == 6) { enter_real_sleep(); }
+                        else if (g_sel_dock == 4) { pad_enter(g_dark ? &THEME_DARK : &THEME_LIGHT); }
+                        else if (g_sel_dock == 5) { g_dark = !g_dark; save_config(); show_toast(g_dark ? "Basic Black Theme" : "Basic White Theme"); }
+                        else if (g_sel_dock == 6) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
+                        else if (g_sel_dock == 7) { enter_real_sleep(); }
                     }
                 } else if (g_screen == SCR_OPTIONS && g_filtered_count > 0) {
                     GameEntry *g = &g_games[g_filtered[g_sel_game]];
@@ -4263,8 +4428,8 @@ int main(int argc, char **argv) {
         if (g_flash_t > 0.0f) { g_flash_t -= dt * 4.5f; if (g_flash_t < 0.0f) g_flash_t = 0.0f; }
         if (g_charge_anim_t > 0.0f) { g_charge_anim_t -= dt; if (g_charge_anim_t < 0.0f) g_charge_anim_t = 0.0f; }
         if (g_fade_in_t > 0.0f) { g_fade_in_t -= dt * 4.0f; if (g_fade_in_t < 0.0f) g_fade_in_t = 0.0f; }
-        /* Auto sleep timer on HOME / system apps (enters real sleep, turns off ALL backlights!) */
-        if (g_screen_off_sec > 0 && !g_screen_dimmed && g_screen != SCR_SLIDE_POWER &&
+        /* Auto sleep timer on HOME / system apps (paused while Wired PC Controller is active) */
+        if (g_screen_off_sec > 0 && !g_screen_dimmed && g_screen != SCR_SLIDE_POWER && g_screen != SCR_CONTROLLER &&
             frame_start - g_last_input_ms >= (uint64_t)g_screen_off_sec * 1000ULL) {
             enter_real_sleep();
             last = now_ms();
@@ -4272,6 +4437,13 @@ int main(int argc, char **argv) {
         }
         update_status(frame_start);
         music_poll_auto_next();
+        if (g_screen == SCR_CONTROLLER) {
+            pad_poll_status(frame_start);
+            if (g_pad_btns[8] && g_pad_btns[9]) {
+                if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;
+                else if (frame_start - g_pad_exit_ms >= 600) pad_exit(g_dark ? &THEME_DARK : &THEME_LIGHT);
+            } else g_pad_exit_ms = 0;
+        }
 
         struct input_event ev;
         for (int i = 0; i < g_ev_n; i++) {
@@ -4282,6 +4454,11 @@ int main(int argc, char **argv) {
                 } else if (ev.type == EV_ABS && ev.code == ABS_X) {
                     int mid = (g_abs_x_min + g_abs_x_max) / 2;
                     int half = (g_abs_x_max - g_abs_x_min) / 2;
+                    if (g_screen == SCR_CONTROLLER && half > 0) {
+                        g_pad_lx = (float)(ev.value - mid) / (float)half;
+                        if (g_pad_lx > 1.0f) g_pad_lx = 1.0f; if (g_pad_lx < -1.0f) g_pad_lx = -1.0f;
+                        g_need_full_redraw = 1;
+                    }
                     int nd = 0;
                     if (half > 0) {
                         if (ev.value > mid + half / 2) nd = 1;
@@ -4289,7 +4466,7 @@ int main(int argc, char **argv) {
                     }
                     if (g_screen == SCR_SLIDE_POWER) {
                         g_slide_right_axis = (nd > 0);
-                    } else if (nd != g_stick_dir_x) {
+                    } else if (g_screen != SCR_CONTROLLER && nd != g_stick_dir_x) {
                         if (g_stick_dir_x < 0) handle_key_ex(KEY_LEFT, 0, 0);
                         else if (g_stick_dir_x > 0) handle_key_ex(KEY_RIGHT, 0, 0);
                         g_stick_dir_x = nd;
@@ -4300,17 +4477,31 @@ int main(int argc, char **argv) {
                 } else if (ev.type == EV_ABS && ev.code == ABS_Y && g_screen != SCR_SLIDE_POWER) {
                     int mid = (g_abs_y_min + g_abs_y_max) / 2;
                     int half = (g_abs_y_max - g_abs_y_min) / 2;
+                    if (g_screen == SCR_CONTROLLER && half > 0) {
+                        g_pad_ly = (float)(ev.value - mid) / (float)half;
+                        if (g_pad_ly > 1.0f) g_pad_ly = 1.0f; if (g_pad_ly < -1.0f) g_pad_ly = -1.0f;
+                        g_need_full_redraw = 1;
+                    }
                     int nd = 0;
                     if (half > 0) {
                         if (ev.value > mid + half / 2) nd = 1;
                         else if (ev.value < mid - half / 2) nd = -1;
                     }
-                    if (nd != g_stick_dir_y) {
+                    if (g_screen != SCR_CONTROLLER && nd != g_stick_dir_y) {
                         if (g_stick_dir_y < 0) handle_key_ex(KEY_UP, 0, 0);
                         else if (g_stick_dir_y > 0) handle_key_ex(KEY_DOWN, 0, 0);
                         g_stick_dir_y = nd;
                         if (nd < 0) handle_key_ex(KEY_UP, 1, 0);
                         else if (nd > 0) handle_key_ex(KEY_DOWN, 1, 0);
+                        g_need_full_redraw = 1;
+                    }
+                } else if (g_screen == SCR_CONTROLLER && ev.type == EV_ABS && (ev.code == ABS_RX || ev.code == ABS_RY)) {
+                    int mid = (g_abs_x_min + g_abs_x_max) / 2;
+                    int half = (g_abs_x_max - g_abs_x_min) / 2;
+                    if (half > 0) {
+                        float nv = (float)(ev.value - mid) / (float)half;
+                        if (nv > 1.0f) nv = 1.0f; if (nv < -1.0f) nv = -1.0f;
+                        if (ev.code == ABS_RX) g_pad_rx = nv; else g_pad_ry = nv;
                         g_need_full_redraw = 1;
                     }
                 }
@@ -4355,7 +4546,7 @@ int main(int argc, char **argv) {
                 g_opt_sel = 0;
                 set_screen(SCR_OPTIONS);
                 g_need_full_redraw = 1;
-            } else if (g_zone == 1 && g_sel_dock == 6) {
+            } else if (g_zone == 1 && g_sel_dock == 7) {
                 g_a_long_fired = 1;
                 g_slide_pos = 0.0f; g_slide_right_key = 0; g_slide_right_axis = 0;
                 set_screen(SCR_SLIDE_POWER);

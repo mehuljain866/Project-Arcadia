@@ -23,7 +23,7 @@
 | **Interface** | Switch-style Basic White and Basic Black themes, custom wallpapers, and Favorites tabs |
 | **Safe updates** | `Project Arcadia Manager.exe` and `update.bat` update the OS while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
-| **Daily use** | Real sleep, slide to power off, PNG screenshots, video & music player, playtime tracker, `Y` quick resume, and an offline **Browser** reader |
+| **Daily use** | Real sleep, slide to power off, PNG screenshots, video & music player, playtime tracker, `Y` quick resume, offline **Browser**, and native **USB HID PC Controller** mode |
 | **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
@@ -100,6 +100,7 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 | **Album / Media** | `Hold X` → `A` → `X` | Multi-select delete (`B` cancels) |
 | **Media (Music)** | `A` / `L` / `R` / `B` | Play/Pause, previous/next track, stop and return (drop MP3/OGG/WAV/FLAC in `Games\music\`) |
 | **Browser (Offline)** | `Up/Down` / `L1/R1` / `A` / `B` | Scroll saved pages, page jump, follow cached `[LINK]`, back (save URLs with the Manager `WEB` tab) |
+| **PC Controller** | Dock **Controller** / `Hold SELECT+START` | Auto-switches USB-C OTG to native HID Gamepad (no PC driver needed), restores MTP on exit |
 
 <p align="center">
   <img src="docs/screenshots/charging.png" width="32%" alt="One UI-style animated charging ring overlay">
