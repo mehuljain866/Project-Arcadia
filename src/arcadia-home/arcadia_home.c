@@ -3170,7 +3170,7 @@ static int settings_row_count(int cat) {
         case SET_THEME:   return 4; /* Basic White, Basic Black, OLED Glow, Ambient Glow toggle */
         case SET_DISPLAY: return 6; /* Brightness, Volume, Speaker, Screen Off, Sleep Auto-Off, Wallpaper */
         case SET_TIME:    return 7; /* Day, Month, Year, Hour, Min, TZ, Show Clock */
-        case SET_USB:     return 2; /* MTP toggle, USB Host/PC switch */
+        case SET_USB:     return 3; /* MTP toggle, USB Host/PC switch, PC 2nd Screen (640x480) */
         case SET_STORAGE: return 1; /* zram toggle */
         case SET_ABOUT:   return 1; /* Launch Desktop */
         case SET_POWER:   return 3; /* Restart UI, Reboot, Power Off */
@@ -3337,26 +3337,30 @@ static void render_settings(const Theme *th) {
                  (!g_usb_host_mode && g_usb_pc_conn) ? " - Connected!" : "");
         draw_text_sz(px, 118, line, 1, g_usb_pc_conn ? th->accent : th->text, 255);
 
-        for (int i = 0; i < 2; i++) {
-            int ry = 152 + i * 62;
+        for (int i = 0; i < 3; i++) {
+            int ry = 144 + i * 52;
             int sel = (g_set_in_pane && g_set_row == i);
-            fill_rrect(px, ry, pw, 50, 6, th->circle, 255);
-            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 54, 7, 3, pulse, 255);
+            fill_rrect(px, ry, pw, 44, 6, th->circle, 255);
+            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 48, 7, 3, pulse, 255);
             if (i == 0) {
-                draw_text_sz(px + 16, ry + 16, "MTP File Transfer", 1, th->text, 255);
+                draw_text_sz(px + 16, ry + 13, "MTP File Transfer", 1, th->text, 255);
                 const char *st = g_usb_mtp_on ? "ON" : "OFF";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 16, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
-            } else {
-                draw_text_sz(px + 16, ry + 16, "USB-C Port Mode", 1, th->text, 255);
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
+            } else if (i == 1) {
+                draw_text_sz(px + 16, ry + 13, "USB-C Port Mode", 1, th->text, 255);
                 const char *st = g_usb_host_mode ? "Host (KB/Mouse)" : "PC (MTP)";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 16, st, 1, th->accent, 255);
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, th->accent, 255);
+            } else {
+                draw_text_sz(px + 16, ry + 13, "PC 2nd Screen (640x480)", 1, th->text, 255);
+                const char *st = "Launch";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, th->accent, 255);
             }
         }
-        draw_text_sz(px, 286, "PC Mode shows 'Arcadia OS' in This PC:", 0, th->muted, 255);
-        draw_text_sz(px, 308, "  Games (RW)   Videos (RW)   SD card (RO)", 0, th->muted, 255);
-        draw_text_sz(px, 336, "Never plug PC in while in Host (OTG) mode.", 0, (Color){220, 80, 70}, 255);
-        snprintf(line, sizeof line, "USB IP: %s   |   Host devices: %d", g_usb_ip, g_usb_devices);
-        draw_text_sz(px, 366, line, 0, th->muted, 255);
+        draw_text_sz(px, 304, "PC Mode shows 'Arcadia OS' (Games, Videos, SD card).", 0, th->muted, 255);
+        draw_text_sz(px, 326, "2nd Screen mirrors PC over USB via Manager SCREEN tab.", 0, th->muted, 255);
+        draw_text_sz(px, 350, "Never plug PC in while in Host (OTG) mode.", 0, (Color){220, 80, 70}, 255);
+        snprintf(line, sizeof line, "USB IP: %s:7474   |   Host devices: %d", g_usb_ip, g_usb_devices);
+        draw_text_sz(px, 376, line, 0, th->muted, 255);
     } else if (g_set_cat == SET_STORAGE) {
         struct statvfs sv;
         char b[96];
@@ -5188,13 +5192,33 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                                 ? "sh /usr/local/lib/nzeus/usbmtp/usb-mtp.sh on >/dev/null 2>&1 &"
                                 : "sh /usr/local/lib/nzeus/usbmtp/usb-mtp.sh off >/dev/null 2>&1 &",
                                 g_usb_mtp_on ? "Enabling MTP (Arcadia OS)..." : "Disabling MTP...");
-                        } else {
+                        } else if (g_set_row == 1) {
                             if (!g_usb_host_mode) ask_confirm("Is the PC cable unplugged? Switch to USB Host?", 1);
                             else {
                                 run_usb_cmd_async("sh /usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh pc >/tmp/usb.log 2>&1 &",
                                                   "Switching back to PC (MTP) mode...");
                                 g_usb_host_mode = 0;
                             }
+                        } else {
+                            const Theme *th = active_theme();
+                            fill_screen(th->bg);
+                            fill_rrect(70, 150, 500, 178, 14, th->modal_bg, 255);
+                            stroke_rrect(70, 150, 500, 178, 14, 2, th->accent, 255);
+                            draw_text_centered_sz(SCR_W / 2, 180, "PC 2nd Screen (640x480)", 2, th->text, 255, 460);
+                            char ipm[96];
+                            snprintf(ipm, sizeof ipm, "Connect to %s:7474 in Manager > SCREEN", g_usb_ip[0] ? g_usb_ip : "USB IP");
+                            draw_text_centered_sz(SCR_W / 2, 224, ipm, 0, th->accent, 255, 460);
+                            draw_text_centered_sz(SCR_W / 2, 260, "Plug USB-C OTG cable into PC (PC Mode).", 0, th->muted, 255, 460);
+                            draw_text_centered_sz(SCR_W / 2, 290, "B to cancel  |  Hold SELECT+START while mirroring", 0, th->muted, 255, 460);
+                            present_fb();
+                            if (access("/usr/local/sbin/arcadia-screen", X_OK) == 0) {
+                                int rc = system("/usr/local/sbin/arcadia-screen 7474 >/run/arcadia-screen.log 2>&1");
+                                (void)rc;
+                            } else {
+                                show_notice_fb("Missing arcadia-screen", "Update OS to v2.0 to enable 2nd Screen", 2200);
+                            }
+                            g_need_full_redraw = 1;
+                            drain_input_events();
                         }
                     } else if (g_set_cat == SET_STORAGE) {
                         if (access(ZRAM_OFF_FILE, F_OK) == 0) remove(ZRAM_OFF_FILE);

@@ -1,24 +1,27 @@
-Source code for this release (GPL)
-==================================
+Source code for Project Arcadia v2.0 (GPLv3)
+=============================================
 
-Everything in this zip is built from public source code:
+Everything in this release is built from public source code:
 
-- NZEUS Deck, the boot helper, the installer and the build scripts:
-  https://github.com/nzeuslab/nzeus-deck at the commit named in card/nzeus/VERSION.
-  Build it with make-release.sh (see README.md there).
+- Project Arcadia frontend, Windows Manager, native games, USB HID/display tools,
+  and system scripts:
+  https://github.com/mehuljain866/Project-Arcadia (see src/)
 
-- Linux kernel: github.com/SiarheiVolkau/linux-hichip, commit
-  da5f1a22ef2ff5c46aa3f750fa10825813970b09, plus the patches and drivers in
-  the repository's ports/r36s-hichip/ folder (apply-port-patches.py, install-source.py,
-  kernel-public/0001-nzeus-fpudiag.patch), settings ports/r36s-hichip/kernel-public/kernel.config.
+- Upstream NZEUS Deck (boot helper, installer, and build scripts):
+  https://github.com/nzeuslab/nzeus-deck
+  Build scripts and kernel/rootfs packaging live under ports/r36s-hichip/ in the
+  upstream nzeuslab/nzeus-deck repository.
 
-- Boot RAM disk: BusyBox 1.37.0 (busybox.net, sha256 in
-  ports/r36s-hichip/upstream/busybox-1.37.0.tar.bz2.sha256) and e2fsprogs 1.47.1
-  (kernel.org, sha256 in ports/r36s-hichip/upstream/e2fsprogs-1.47.1.tar.xz.sha256).
+- Linux kernel: https://github.com/SiarheiVolkau/linux-hichip, commit
+  da5f1a22ef2ff5c46aa3f750fa10825813970b09, plus the upstream nzeus-deck patches
+  and config in nzeuslab/nzeus-deck/ports/r36s-hichip/kernel-public/.
+
+- Boot RAM disk: BusyBox 1.37.0 (busybox.net) and e2fsprogs 1.47.1 (kernel.org).
 
 - Debian 12 packages inside nzroot.img: source at deb.debian.org / sources.debian.org
-  (the package list is ports/r36s-hichip/rootfs/debian/packages.txt).
+  (package list in nzeuslab/nzeus-deck/ports/r36s-hichip/rootfs/debian/packages.txt).
 
 If you can't get any of these sources, open an issue at
-https://github.com/nzeuslab/nzeus-deck/issues and
-the exact source will be provided, for at least three years from this release.
+https://github.com/mehuljain866/Project-Arcadia/issues or
+https://github.com/nzeuslab/nzeus-deck/issues and the exact source will be
+provided for at least three years from this release.

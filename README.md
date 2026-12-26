@@ -27,7 +27,7 @@
 | **Interface** | Switch-style Basic White and Basic Black themes, custom wallpapers, and Favorites tabs |
 | **Safe updates** | `Project Arcadia Manager.exe` and `update.bat` update the OS while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
-| **Daily use** | Real sleep, slide to power off, PNG screenshots, video & music player, playtime tracker, `Y` quick resume, **3 save-state slots with screenshots**, offline **Browser**, and native **USB HID PC Controller / Stream Deck** mode |
+| **Daily use** | Real sleep, slide to power off, PNG screenshots, video player, **iPod Classic music player** (L-stick seek, `.lrc` lyrics, cover art), playtime tracker, `Y` quick resume, **3 save-state slots**, **OLED Glow** theme, offline **Browser**, **USB HID Controller / Stream Deck**, and **PC 2nd Screen (`640×480`)** |
 | **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
@@ -104,6 +104,7 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 | **Album / Media** | `Hold X` → `A` → `X` | Multi-select delete (`B` cancels) |
 | **Media (Music)** | `A` / `L` / `R` / `B` | Play/Pause, previous/next track, stop and return (drop MP3/OGG/WAV/FLAC in `Games\music\`) |
 | **Browser (Offline)** | `Up/Down` / `L1/R1` / `A` / `B` | Scroll saved pages, page jump, follow cached `[LINK]`, back (save URLs with the Manager `WEB` tab) |
+| **PC 2nd Screen** | `Settings → USB` / Manager **SCREEN** | Mirrors your PC monitor or custom chat/code region to `640×480` over USB TCP (`7474`, lossless RGB565 RLE) |
 | **PC Controller / Deck** | Dock **Controller** / `FN+START` / `Hold SELECT+START` | Auto-switches USB-C OTG to composite HID Gamepad + Keyboard/Media Stream Deck (`12` shortcuts via `Games\deck.ini`), restores MTP on exit |
 
 <p align="center">

@@ -259,6 +259,7 @@ namespace ProjectArcadiaManager
         private Panel _pageActions;
         private Panel _pageStore;
         private Panel _pageSaves;
+        private Panel _pageScreen;
         private Panel _pageTools;
         private Panel _pageWeb;
         private Panel _pageGuide;
@@ -266,7 +267,17 @@ namespace ProjectArcadiaManager
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
         private NeoCard _cardSavesPlay, _cardSavesSlots;
+        private NeoCard _cardScrCfg, _cardScrPrev;
         private NeoCard _cardVideoConv, _cardWpMaker;
+
+        // PC 2nd Screen Mirror state
+        private volatile bool _scrRunning = false;
+        private TextBox _scrIpBox;
+        private ComboBox _scrSrcBox, _scrFpsBox;
+        private NumericUpDown _scrX, _scrY, _scrW, _scrH;
+        private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn;
+        private Label _scrStatusLbl, _scrInfoLbl, _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl;
+        private PictureBox _scrPrevPic;
         private NeoCard _cardWebCatch, _cardWebSaved;
         private NeoCard _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo;
 
@@ -487,31 +498,34 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(82, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(68, 38), Location = new Point(106, 10) };
-            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(68, 38), Location = new Point(180, 10) };
-            NeoButton t3 = new NeoButton { Text = "TOOLS", Size = new Size(68, 38), Location = new Point(254, 10) };
-            NeoButton t4 = new NeoButton { Text = "WEB", Size = new Size(58, 38), Location = new Point(328, 10) };
-            NeoButton t5 = new NeoButton { Text = "GUIDE", Size = new Size(74, 38), Location = new Point(392, 10) };
-            NeoButton t6 = new NeoButton { Text = "ABOUT", Size = new Size(68, 38), Location = new Point(472, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(76, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(60, 38), Location = new Point(99, 10) };
+            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(60, 38), Location = new Point(164, 10) };
+            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(68, 38), Location = new Point(229, 10) };
+            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(60, 38), Location = new Point(302, 10) };
+            NeoButton t5 = new NeoButton { Text = "WEB", Size = new Size(52, 38), Location = new Point(367, 10) };
+            NeoButton t6 = new NeoButton { Text = "GUIDE", Size = new Size(64, 38), Location = new Point(424, 10) };
+            NeoButton t7 = new NeoButton { Text = "ABOUT", Size = new Size(62, 38), Location = new Point(493, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
-            t3.Click += (s, e) => { SwitchTab(3); DetectFfmpeg(); DetectTargetAsync(); };
-            t4.Click += (s, e) => { SwitchTab(4); DetectTargetAsync(); RefreshWebSavedList(); };
-            t5.Click += (s, e) => SwitchTab(5);
+            t3.Click += (s, e) => { SwitchTab(3); if (string.IsNullOrWhiteSpace(_scrIpBox.Text)) DetectConsoleUsbIpAsync(); };
+            t4.Click += (s, e) => { SwitchTab(4); DetectFfmpeg(); DetectTargetAsync(); };
+            t5.Click += (s, e) => { SwitchTab(5); DetectTargetAsync(); RefreshWebSavedList(); };
             t6.Click += (s, e) => SwitchTab(6);
-            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6 };
+            t7.Click += (s, e) => SwitchTab(7);
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7 };
 
-            _statusLocal = new Label { Location = new Point(560, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(560, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(568, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(568, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
             _pageStore = BuildStorePage();
             _pageSaves = BuildSavesPage();
+            _pageScreen = BuildScreenPage();
             _pageTools = BuildToolsPage();
             _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
@@ -519,6 +533,7 @@ namespace ProjectArcadiaManager
             host.Controls.Add(_pageActions);
             host.Controls.Add(_pageStore);
             host.Controls.Add(_pageSaves);
+            host.Controls.Add(_pageScreen);
             host.Controls.Add(_pageTools);
             host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
@@ -905,6 +920,240 @@ namespace ProjectArcadiaManager
         private void CopyFileToMtp(string localFile, string gamesRelDir)
         {
             CopyFileToMtpStorage(localFile, "Games", gamesRelDir);
+        }
+
+        private Panel BuildScreenPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54f));
+
+            _cardScrCfg = new NeoCard { Dock = DockStyle.Fill, HeaderText = "01  PC 2ND SCREEN  (640x480 USB)", Margin = new Padding(2, 0, 6, 4) };
+            _scrInfoLbl = new Label
+            {
+                Location = new Point(16, 40), Size = new Size(406, 46), Font = new Font("Segoe UI", 8.4f),
+                UseMnemonic = false,
+                Text = "On R36S: Settings > USB & Transfer > PC 2nd Screen (640x480).\r\nMirrors your monitor or a custom chat/code region directly over USB TCP (port 7474) using lossless RGB565 RLE for crisp text."
+            };
+            _scrIpLbl = new Label { Text = "Console USB IP:", Location = new Point(16, 98), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            _scrIpBox = new TextBox { Location = new Point(16, 118), Size = new Size(256, 26), Font = new Font("Consolas", 9.6f), BorderStyle = BorderStyle.FixedSingle, Text = "192.168.7.2" };
+            _scrDetectBtn = new NeoButton { Text = "DETECT IP", Size = new Size(138, 30), Location = new Point(282, 116), ShadowOffset = 3 };
+            _scrDetectBtn.Click += (s, e) => DetectConsoleUsbIpAsync();
+
+            _scrSrcLbl = new Label { Text = "Capture Source:", Location = new Point(16, 158), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            _scrSrcBox = new ComboBox { Location = new Point(16, 178), Size = new Size(268, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
+            for (int i = 0; i < Screen.AllScreens.Length; i++)
+                _scrSrcBox.Items.Add("Monitor " + (i + 1) + " (" + Screen.AllScreens[i].Bounds.Width + "x" + Screen.AllScreens[i].Bounds.Height + ")");
+            _scrSrcBox.Items.Add("Custom Region (Chat / Window)");
+            _scrSrcBox.SelectedIndex = 0;
+
+            _scrFpsLbl = new Label { Text = "FPS:", Location = new Point(296, 158), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            _scrFpsBox = new ComboBox { Location = new Point(296, 178), Size = new Size(124, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
+            _scrFpsBox.Items.AddRange(new object[] { "5 FPS (Chat)", "10 FPS", "15 FPS" });
+            _scrFpsBox.SelectedIndex = 1;
+
+            _scrRegLbl = new Label { Text = "Custom Region (X, Y, W, H):", Location = new Point(16, 218), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            _scrX = new NumericUpDown { Location = new Point(16, 238), Size = new Size(68, 24), Maximum = 7680, Value = 0 };
+            _scrY = new NumericUpDown { Location = new Point(90, 238), Size = new Size(68, 24), Maximum = 4320, Value = 0 };
+            _scrW = new NumericUpDown { Location = new Point(164, 238), Size = new Size(68, 24), Minimum = 160, Maximum = 3840, Value = 640 };
+            _scrH = new NumericUpDown { Location = new Point(238, 238), Size = new Size(68, 24), Minimum = 120, Maximum = 2160, Value = 480 };
+            _scrCenterBtn = new NeoButton { Text = "640x480", Size = new Size(106, 28), Location = new Point(314, 236), ShadowOffset = 2 };
+            _scrCenterBtn.Click += (s, e) =>
+            {
+                var b = Screen.PrimaryScreen.Bounds;
+                _scrX.Value = Math.Max(0, (b.Width - 640) / 2);
+                _scrY.Value = Math.Max(0, (b.Height - 480) / 2);
+                _scrW.Value = 640; _scrH.Value = 480;
+                _scrSrcBox.SelectedIndex = _scrSrcBox.Items.Count - 1;
+            };
+
+            _scrStartBtn = new NeoButton { Text = "START MIRROR", Size = new Size(404, 46), Location = new Point(16, 284), ShadowOffset = 4 };
+            _scrStartBtn.Click += (s, e) => { if (_scrRunning) StopMirror(); else StartMirror(); };
+
+            _scrStatusLbl = new Label
+            {
+                Location = new Point(16, 344), Size = new Size(404, 108), Font = new Font("Segoe UI", 8.6f),
+                UseMnemonic = false,
+                Text = "Idle.\r\n\r\nTip: Use Custom Region (640x480) to pin Discord, WhatsApp, logs, or chat cleanly at 1:1 native R36S resolution!"
+            };
+            _cardScrCfg.Controls.AddRange(new Control[] { _scrInfoLbl, _scrIpLbl, _scrIpBox, _scrDetectBtn, _scrSrcLbl, _scrSrcBox, _scrFpsLbl, _scrFpsBox, _scrRegLbl, _scrX, _scrY, _scrW, _scrH, _scrCenterBtn, _scrStartBtn, _scrStatusLbl });
+
+            _cardScrPrev = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  LIVE 640x480 PREVIEW", Margin = new Padding(6, 0, 2, 4) };
+            _scrPrevPic = new PictureBox
+            {
+                Location = new Point(22, 48), Size = new Size(468, 351),
+                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle
+            };
+            _cardScrPrev.Controls.Add(_scrPrevPic);
+
+            grid.Controls.Add(_cardScrCfg, 0, 0);
+            grid.Controls.Add(_cardScrPrev, 1, 0);
+            p.Controls.Add(grid);
+            FormClosing += (s, e) => { _scrRunning = false; };
+            return p;
+        }
+
+        private void DetectConsoleUsbIpAsync()
+        {
+            _scrStatusLbl.Text = "Scanning USB network link...";
+            Task.Run(() =>
+            {
+                string found = "192.168.7.2";
+                try
+                {
+                    var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '192.168.7.*' -or $_.IPAddress -like '192.168.42.*' -or $_.IPAddress -like '172.16.*' } | Select-Object -ExpandProperty IPAddress -First 1\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                    using (var pr = Process.Start(psi))
+                    {
+                        string o = pr.StandardOutput.ReadToEnd().Trim();
+                        pr.WaitForExit(3000);
+                        if (!string.IsNullOrEmpty(o)) found = o.Split('\n')[0].Trim();
+                    }
+                }
+                catch { }
+                BeginInvoke(new Action(() =>
+                {
+                    _scrIpBox.Text = found;
+                    _scrStatusLbl.Text = "Detected candidate USB IP: " + found + ":7474\r\nMake sure PC 2nd Screen is open on the R36S, then click START MIRROR.";
+                }));
+            });
+        }
+
+        private static byte[] EncodeArczFrame(Bitmap bmp, out string magic)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            var bd = bmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            int total = w * h;
+            byte[] raw = new byte[total * 2];
+            byte[] argb = new byte[Math.Abs(bd.Stride) * h];
+            System.Runtime.InteropServices.Marshal.Copy(bd.Scan0, argb, 0, argb.Length);
+            int stride = bd.Stride;
+            bmp.UnlockBits(bd);
+
+            int o = 0;
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * stride;
+                for (int x = 0; x < w; x++)
+                {
+                    int b = argb[row + x * 4 + 0];
+                    int g = argb[row + x * 4 + 1];
+                    int r = argb[row + x * 4 + 2];
+                    int p565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+                    raw[o++] = (byte)(p565 & 0xFF);
+                    raw[o++] = (byte)((p565 >> 8) & 0xFF);
+                }
+            }
+
+            // Try fast RLE (ARCZ) — shrinks chat/code/UI screens 5-15x!
+            var ms = new MemoryStream(65536);
+            int i = 0;
+            while (i < total)
+            {
+                byte lo = raw[i * 2], hi = raw[i * 2 + 1];
+                int run = 1;
+                while (i + run < total && run < 65535 && raw[(i + run) * 2] == lo && raw[(i + run) * 2 + 1] == hi) run++;
+                ms.WriteByte((byte)(run & 0xFF));
+                ms.WriteByte((byte)((run >> 8) & 0xFF));
+                ms.WriteByte(lo);
+                ms.WriteByte(hi);
+                i += run;
+                if (ms.Length >= raw.Length) { magic = "ARCD"; return raw; }
+            }
+            magic = "ARCZ";
+            return ms.ToArray();
+        }
+
+        private void StartMirror()
+        {
+            string ip = _scrIpBox.Text.Trim();
+            if (string.IsNullOrEmpty(ip)) { MessageBox.Show("Enter the R36S USB IP address (shown on Settings > USB & Transfer).", "IP Required"); return; }
+            int srcIdx = _scrSrcBox.SelectedIndex;
+            int fps = _scrFpsBox.SelectedIndex == 0 ? 5 : (_scrFpsBox.SelectedIndex == 2 ? 15 : 10);
+            Rectangle capRect;
+            if (srcIdx >= 0 && srcIdx < Screen.AllScreens.Length) capRect = Screen.AllScreens[srcIdx].Bounds;
+            else capRect = new Rectangle((int)_scrX.Value, (int)_scrY.Value, (int)_scrW.Value, (int)_scrH.Value);
+
+            _scrRunning = true;
+            _scrStartBtn.Text = "STOP MIRROR";
+            _scrStartBtn.FillColor = _th.Coral;
+            _scrStartBtn.Invalidate();
+            _scrStatusLbl.Text = "Connecting to " + ip + ":7474 ...";
+
+            Task.Run(() =>
+            {
+                System.Net.Sockets.TcpClient cli = null;
+                try
+                {
+                    cli = new System.Net.Sockets.TcpClient();
+                    cli.NoDelay = true;
+                    cli.Connect(ip, 7474);
+                    var ns = cli.GetStream();
+                    int delayMs = 1000 / fps;
+                    byte[] hdr = new byte[12];
+                    int frameCnt = 0;
+
+                    using (Bitmap srcBmp = new Bitmap(capRect.Width, capRect.Height))
+                    using (Bitmap dstBmp = new Bitmap(640, 480))
+                    using (Graphics gs = Graphics.FromImage(srcBmp))
+                    using (Graphics gd = Graphics.FromImage(dstBmp))
+                    {
+                        gd.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        while (_scrRunning)
+                        {
+                            var sw = Stopwatch.StartNew();
+                            gs.CopyFromScreen(capRect.Location, Point.Empty, capRect.Size);
+                            gd.DrawImage(srcBmp, 0, 0, 640, 480);
+                            string magic;
+                            byte[] pay = EncodeArczFrame(dstBmp, out magic);
+                            hdr[0] = (byte)magic[0]; hdr[1] = (byte)magic[1]; hdr[2] = (byte)magic[2]; hdr[3] = (byte)magic[3];
+                            hdr[4] = 640 & 0xFF; hdr[5] = (640 >> 8) & 0xFF;
+                            hdr[6] = 480 & 0xFF; hdr[7] = (480 >> 8) & 0xFF;
+                            int plen = pay.Length;
+                            hdr[8] = (byte)(plen & 0xFF); hdr[9] = (byte)((plen >> 8) & 0xFF);
+                            hdr[10] = (byte)((plen >> 16) & 0xFF); hdr[11] = (byte)((plen >> 24) & 0xFF);
+                            ns.Write(hdr, 0, 12);
+                            ns.Write(pay, 0, plen);
+                            frameCnt++;
+
+                            if (frameCnt % 2 == 0)
+                            {
+                                Bitmap prevCopy = new Bitmap(dstBmp);
+                                int kb = plen / 1024;
+                                BeginInvoke(new Action(() =>
+                                {
+                                    if (_scrPrevPic.Image != null) _scrPrevPic.Image.Dispose();
+                                    _scrPrevPic.Image = prevCopy;
+                                    _scrStatusLbl.Text = "Streaming to " + ip + ":7474\r\n" + magic + " · " + kb + " KB/frame · Frame #" + frameCnt + " (" + fps + " FPS target)";
+                                }));
+                            }
+                            int wait = delayMs - (int)sw.ElapsedMilliseconds;
+                            if (wait > 2) System.Threading.Thread.Sleep(wait);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke(new Action(() => _scrStatusLbl.Text = "Mirror stopped: " + ex.Message + "\r\nOpen PC 2nd Screen on R36S and check USB IP."));
+                }
+                finally
+                {
+                    try { if (cli != null) cli.Close(); } catch { }
+                    BeginInvoke(new Action(StopMirror));
+                }
+            });
+        }
+
+        private void StopMirror()
+        {
+            _scrRunning = false;
+            if (_scrStartBtn != null)
+            {
+                _scrStartBtn.Text = "START MIRROR";
+                _scrStartBtn.FillColor = _th.Mint;
+                _scrStartBtn.Invalidate();
+            }
         }
 
         private Panel BuildToolsPage()
@@ -2245,16 +2494,17 @@ namespace ProjectArcadiaManager
             _pageActions.Visible = (idx == 0);
             _pageStore.Visible = (idx == 1);
             _pageSaves.Visible = (idx == 2);
-            _pageTools.Visible = (idx == 3);
-            _pageWeb.Visible = (idx == 4);
-            _pageGuide.Visible = (idx == 5);
-            _pageAbout.Visible = (idx == 6);
+            _pageScreen.Visible = (idx == 3);
+            _pageTools.Visible = (idx == 4);
+            _pageWeb.Visible = (idx == 5);
+            _pageGuide.Visible = (idx == 6);
+            _pageAbout.Visible = (idx == 7);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Violet, _th.Yellow };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Violet, _th.Yellow, _th.Lime };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -2280,8 +2530,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -2351,6 +2601,22 @@ namespace ProjectArcadiaManager
                 _savesSlotList.BackColor = _th.LogBg; _savesSlotList.ForeColor = _th.Text;
                 _savesThumbPic.BackColor = _th.LogBg;
                 _savesSummaryLbl.ForeColor = _th.Text; _savesTargetLbl.ForeColor = _th.Muted; _savesStatusLbl.ForeColor = _th.Text;
+            }
+            if (_scrStartBtn != null)
+            {
+                _scrStartBtn.FillColor = _scrRunning ? _th.Coral : _th.Mint; _scrStartBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _scrDetectBtn.FillColor = _th.Yellow; _scrDetectBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _scrCenterBtn.FillColor = _th.NeutralBtn; _scrCenterBtn.InkColor = _th.Text;
+                foreach (NeoButton sb in new[] { _scrStartBtn, _scrDetectBtn, _scrCenterBtn })
+                { sb.BorderColor = _th.Border; sb.ShadowColor = _th.Shadow; sb.Invalidate(); }
+                _scrIpBox.BackColor = _th.LogBg; _scrIpBox.ForeColor = _th.Text;
+                _scrPrevPic.BackColor = _th.LogBg;
+                _scrStatusLbl.ForeColor = _th.Text;
+                foreach (Label sl in new[] { _scrInfoLbl, _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl })
+                    sl.ForeColor = _th.Text;
+                _scrInfoLbl.BackColor = _th.Card;
+                foreach (Label sl in new[] { _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl }) sl.BackColor = _th.Card;
+                _scrStatusLbl.BackColor = _th.Card;
             }
             if (_webFetchBtn != null)
             {
