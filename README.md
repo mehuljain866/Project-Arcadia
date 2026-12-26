@@ -95,7 +95,8 @@
 1. **Download this repository** (click **Code → Download ZIP** and extract it, or `git clone https://github.com/mehuljain866/Project-Arcadia.git`).
 2. **Download `nzroot.img` and `nzdata.img`** from the [**Latest Release**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) and drop both files into `card\nzeus\` inside the extracted folder.
 3. **Double-click the installer** in the main folder (Windows will ask for Administrator permission once):
-   - **Existing R36S / Arcadia card:** run **`install.bat`** *(press **Enter** at the `nzdata.img` prompt to keep your existing saves and settings).*
+   - **Updating an existing Arcadia OS card:** run **`update.bat`** *(works completely standalone — downloads only `nzroot.img` from GitHub Releases and preserves all ROMs, covers, saves, save states, videos, photos, and screenshots).*
+   - **Existing R36S / Arcadia card (full install):** run **`install.bat`** *(press **Enter** at the `nzdata.img` prompt to keep your existing saves and settings).*
    - **Brand-new blank microSD card:** run **`install-new-card.bat`** *(shows a live progress bar while copying and verifies every file with SHA-256).*
 
 If you forget step 2, the installer will tell you the exact folder to drop the two files into.
