@@ -690,7 +690,8 @@ namespace ProjectArcadiaManager
                     Location = new Point(12, 38),
                     Size = new Size(274, 58),
                     ForeColor = _th.Muted,
-                    Font = new Font("Segoe UI", 8.5f, FontStyle.Regular)
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
+                    UseMnemonic = false
                 };
 
                 bool installed = IsItemInstalledLocal(item);
@@ -1204,12 +1205,12 @@ namespace ProjectArcadiaManager
                 Location = new Point(16, 40), Size = new Size(384, 288),
                 SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle
             };
-            _wpBlurLbl = new Label { Text = "Blur: 1", Location = new Point(16, 336), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
-            _wpBlurBar = new TrackBar { Location = new Point(78, 332), Size = new Size(116, 30), Minimum = 0, Maximum = 5, Value = 1, TickStyle = TickStyle.None };
+            _wpBlurLbl = new Label { Text = "Blur: 1", Location = new Point(16, 338), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _wpBlurBar = new TrackBar { Location = new Point(78, 336), AutoSize = false, Size = new Size(116, 26), Minimum = 0, Maximum = 5, Value = 1, TickStyle = TickStyle.None };
             _wpBlurBar.Scroll += (s, e) => { _wpBlurLbl.Text = "Blur: " + _wpBlurBar.Value; RenderWallpaperPreview(); };
 
-            _wpDimLbl = new Label { Text = "Dim: 15%", Location = new Point(204, 336), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
-            _wpDimBar = new TrackBar { Location = new Point(272, 332), Size = new Size(128, 30), Minimum = 0, Maximum = 60, Value = 15, TickStyle = TickStyle.None };
+            _wpDimLbl = new Label { Text = "Dim: 15%", Location = new Point(204, 338), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _wpDimBar = new TrackBar { Location = new Point(272, 336), AutoSize = false, Size = new Size(128, 26), Minimum = 0, Maximum = 60, Value = 15, TickStyle = TickStyle.None };
             _wpDimBar.Scroll += (s, e) => { _wpDimLbl.Text = "Dim: " + _wpDimBar.Value + "%"; RenderWallpaperPreview(); };
 
             _wpPickBtn = new NeoButton { Text = "PICK PHOTO", Size = new Size(120, 42), Location = new Point(16, 372), ShadowOffset = 3 };
@@ -1223,7 +1224,7 @@ namespace ProjectArcadiaManager
             _wpSendBtn = new NeoButton { Text = "SEND TO SD", Size = new Size(134, 42), Location = new Point(264, 372), ShadowOffset = 3 };
             _wpSendBtn.Click += (s, e) => SendWallpaperToSd();
 
-            _wpStatusLbl = new Label { Location = new Point(16, 424), Size = new Size(384, 50), Font = new Font("Segoe UI", 8.3f, FontStyle.Regular), Text = "Drop a photo onto this card or click Pick Photo.\r\nCenter-crops cleanly to 640x480 with optional blur & dim." };
+            _wpStatusLbl = new Label { Location = new Point(16, 424), Size = new Size(384, 50), Font = new Font("Segoe UI", 8.3f, FontStyle.Regular), UseMnemonic = false, Text = "Drop a photo onto this card or click Pick Photo.\r\nExports 640x480 JPG with optional blur & dim." };
 
             _cardWpMaker.Controls.AddRange(new Control[] { _wpPic, _wpBlurLbl, _wpBlurBar, _wpDimLbl, _wpDimBar, _wpPickBtn, _wpSaveBtn, _wpSendBtn, _wpStatusLbl });
 
@@ -2400,11 +2401,15 @@ namespace ProjectArcadiaManager
                 "- L1 + R1            Jump directly to Favorites\r\n" +
                 "- SELECT + L1        PNG screenshot -> pictures\\Screenshots\\\r\n" +
                 "- SELECT + START     Save & exit game (also exits Native C ports)\r\n" +
-                "- Vol +/- (hold)     Volume +-10% | 2x Vol- = Mute\r\n" +
+                "- Vol +/- (hold)     Volume +-10% | Quick 2x Vol- = Mute\r\n" +
                 "- FN + Vol +/-       Brightness +-10% (hold to repeat)\r\n" +
                 "- HOME > Y           Quick Resume last played game\r\n" +
+                "- Music (iPod UI)    L-Stick L/R or L2/R2 Seek | L1/R1 Track | A Play\r\n" +
+                "- Music / Settings   X (or Audio Output) toggles Speaker / Headphones\r\n" +
+                "- Settings > Display Wallpaper Style: Fit (Full) or Fill (Crop)\r\n" +
                 "- Dock > Browser     Offline saved web reader (WEB tab)\r\n" +
-                "- Dock > Controller  USB HID Gamepad + Stream Deck (FN+START toggle, Games\\deck.ini, Hold SEL+ST exit)\r\n" +
+                "- Dock > Controller  USB HID Gamepad + Stream Deck (FN+START toggle)\r\n" +
+                "- Settings > USB     PC 2nd Screen (640x480 USB mirror via SCREEN tab)\r\n" +
                 "- Power tap / Hold   s2idle sleep / red slide to power off"
             );
             _cardGuideKeys.Controls.Add(_guideKeysBox);
@@ -2580,8 +2585,14 @@ namespace ProjectArcadiaManager
                 _wpSendBtn.FillColor = _th.Mint; _wpSendBtn.InkColor = Color.FromArgb(17, 17, 17);
                 _wpSendBtn.BorderColor = _th.Border; _wpSendBtn.ShadowColor = _th.Shadow; _wpSendBtn.Invalidate();
                 foreach (Label lb in new[] { _vidFileLbl, _vidStatusLbl, _vidFfmpegLbl, _wpStatusLbl, _wpBlurLbl, _wpDimLbl })
+                {
                     lb.ForeColor = _th.Text;
+                    lb.BackColor = _th.Card;
+                }
+                _wpBlurBar.BackColor = _th.Card;
+                _wpDimBar.BackColor = _th.Card;
                 _vidSendChk.ForeColor = _th.Text;
+                _vidSendChk.BackColor = _th.Card;
                 _wpPic.BackColor = _th.LogBg;
             }
             if (_savesRefreshBtn != null)
@@ -2658,28 +2669,48 @@ namespace ProjectArcadiaManager
         {
             Task.Run(() =>
             {
+                string json = null;
                 try
                 {
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ApiReleaseUrl);
                     req.UserAgent = "Project-Arcadia-Manager";
-                    req.Timeout = 8000;
+                    req.Timeout = 5000;
                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                     using (StreamReader sr = new StreamReader(resp.GetResponseStream()))
-                    {
-                        string json = sr.ReadToEnd();
-                        Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                        string tag = m.Success ? m.Groups[1].Value : "available";
-                        bool hasImg = json.Contains("nzroot.img");
-                        Invoke((Action)(() =>
-                        {
-                            _statusRemote.Text = "Release: " + tag + (hasImg ? "  [update ready]" : "  [no image yet]");
-                            Log("Latest release: " + tag + (hasImg ? " (auto-update ready)." : " (upload nzroot.img.gz to enable auto-update)."));
-                        }));
-                    }
+                        json = sr.ReadToEnd();
                 }
                 catch
                 {
-                    Invoke((Action)(() => _statusRemote.Text = "Release: offline / not published yet"));
+                    // Fallback to IPv4 via built-in Windows curl.exe when .NET hits IPv6 stalls
+                    try
+                    {
+                        var psi = new ProcessStartInfo("curl.exe", "-4 -sS --max-time 10 -H \"User-Agent: Project-Arcadia-Manager\" \"" + ApiReleaseUrl + "\"")
+                        {
+                            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+                        };
+                        using (var proc = Process.Start(psi))
+                        {
+                            string outTxt = proc.StandardOutput.ReadToEnd();
+                            proc.WaitForExit(11000);
+                            if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(outTxt)) json = outTxt;
+                        }
+                    }
+                    catch { }
+                }
+                if (!string.IsNullOrEmpty(json) && json.Contains("\"tag_name\""))
+                {
+                    Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                    string tag = m.Success ? m.Groups[1].Value : "available";
+                    bool hasImg = json.Contains("nzroot.img");
+                    Invoke((Action)(() =>
+                    {
+                        _statusRemote.Text = "Release: " + tag + (hasImg ? "  [update ready]" : "  [no image yet]");
+                        Log("Latest release: " + tag + (hasImg ? " (auto-update ready)." : " (upload nzroot.img.gz to enable auto-update)."));
+                    }));
+                }
+                else
+                {
+                    Invoke((Action)(() => _statusRemote.Text = "Release: offline / unreachable"));
                 }
             });
         }

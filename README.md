@@ -24,10 +24,10 @@
 | Area | What it does |
 | :--- | :--- |
 | **Hardware support** | Built for the R36S V2.7 clone (`HiChip E3100`, single-core `MIPS 74Kc`, `128 MB` RAM) |
-| **Interface** | Switch-style Basic White and Basic Black themes, custom wallpapers, and Favorites tabs |
-| **Safe updates** | `Project Arcadia Manager.exe` and `update.bat` update the OS while keeping your ROMs, saves, videos, and photos |
+| **Interface** | Switch-style Basic White, Basic Black, and **OLED Glow** themes, custom **Fit / Fill** blurred wallpapers, and Favorites tabs |
+| **Safe updates** | `Project Arcadia Manager.exe` (`116 KB`) and `update.bat` update the OS safely via SHA-256 while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
-| **Daily use** | Real sleep, slide to power off, PNG screenshots, video player, **iPod Classic music player** (L-stick seek, `.lrc` lyrics, cover art), playtime tracker, `Y` quick resume, **3 save-state slots**, **OLED Glow** theme, offline **Browser**, **USB HID Controller / Stream Deck**, and **PC 2nd Screen (`640×480`)** |
+| **Daily use** | Real sleep, slide to power off, PNG screenshots, video player, **iPod Classic music player** (`L-Stick` / `L2/R2` seek, `.lrc` lyrics, cover art, `X` HP/Speaker toggle), playtime tracker, `Y` quick resume, **3 save-state slots**, **OLED Glow** theme, offline **Browser**, **USB HID Controller / Stream Deck**, and **PC 2nd Screen (`640×480`)** |
 | **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
@@ -36,18 +36,41 @@
 
 ## Screenshots
 
+### Arcadia OS (R36S V2.7 Console)
+
 <p align="center">
-  <img src="docs/screenshots/light.png" width="49%" alt="Arcadia OS HOME screen in Basic White theme">
-  <img src="docs/screenshots/dark.png" width="49%" alt="Arcadia OS HOME screen in Basic Black theme">
+  <img src="docs/screenshots/light.png" width="32%" alt="Arcadia OS HOME screen in Basic White theme">
+  <img src="docs/screenshots/dark.png" width="32%" alt="Arcadia OS HOME screen in Basic Black theme">
+  <img src="docs/screenshots/glow.png" width="32%" alt="Arcadia OS HOME screen in OLED Glow theme with dynamic cover ambilight">
 </p>
 <p align="center">
-  <img src="docs/screenshots/wallpaper.png" width="49%" alt="Custom blurred wallpaper with frosted empty game slots">
-  <img src="docs/screenshots/sysinfo.png" width="49%" alt="System Info card showing Arcadia R36S hardware details">
+  <img src="docs/screenshots/ipod-light.png" width="32%" alt="iPod Classic music player in Light mode with SPK badge and seek controls">
+  <img src="docs/screenshots/ipod-dark.png" width="32%" alt="iPod Classic music player in Dark mode with synced lyrics">
+  <img src="docs/screenshots/ipod-glow.png" width="32%" alt="iPod Classic music player in OLED Glow mode with album ambilight">
 </p>
 <p align="center">
-  <img src="docs/screenshots/options.png" width="32%" alt="Software Options modal with cover art and Favorite toggle">
-  <img src="docs/screenshots/settings.png" width="32%" alt="Display and Sound settings panel with brightness, volume, sleep timers, and wallpaper">
+  <img src="docs/screenshots/wallpaper.png" width="32%" alt="Custom blurred wallpaper with frosted empty game slots">
+  <img src="docs/screenshots/settings.png" width="32%" alt="Display and Sound settings panel with brightness, volume, Audio Output, and wallpaper">
   <img src="docs/screenshots/slidepower.png" width="32%" alt="Slide to power off overlay">
+</p>
+
+### Project Arcadia Manager (Windows 10/11)
+
+<p align="center">
+  <img src="docs/screenshots/manager-actions-light.png" width="49%" alt="Project Arcadia Manager ACTIONS tab in Light Mode">
+  <img src="docs/screenshots/manager-actions-dark.png" width="49%" alt="Project Arcadia Manager ACTIONS tab in Dark Mode">
+</p>
+<p align="center">
+  <img src="docs/screenshots/manager-store-dark.png" width="49%" alt="Project Arcadia Manager STORE tab with native C MIPS games and Libretro cores">
+  <img src="docs/screenshots/manager-saves-light.png" width="49%" alt="Project Arcadia Manager SAVES tab with playtime sync and 3 save-state slots">
+</p>
+<p align="center">
+  <img src="docs/screenshots/manager-screen-dark.png" width="49%" alt="Project Arcadia Manager SCREEN tab for 640x480 USB PC 2nd Screen mirroring">
+  <img src="docs/screenshots/manager-tools-light.png" width="49%" alt="Project Arcadia Manager TOOLS tab with 640x480 Video Converter and Wallpaper Maker">
+</p>
+<p align="center">
+  <img src="docs/screenshots/manager-web-light.png" width="49%" alt="Project Arcadia Manager WEB tab for saving offline web pages">
+  <img src="docs/screenshots/manager-guide-light.png" width="49%" alt="Project Arcadia Manager GUIDE tab with R36S layout, shortcuts, and ROM folder reference">
 </p>
 
 ## Install and update
@@ -98,11 +121,12 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 | **In-Game** | `SELECT + START` | Save and exit back to HOME |
 | **Global** | `SELECT + L1` | Save PNG screenshot to `/sdcard/pictures/Screenshots/` |
 | **Global** | `Vol+` / `Vol-` | Volume ±10% (hold to repeat) |
-| **Global** | `Vol-` × 2 (quick) | Mute audio (0%) |
+| **Global** | `Vol-` × 2 (quick) | Mute audio (`60–220 ms` deliberate double-tap, bounce-safe) |
 | **Global** | `FN + Vol+` / `Vol-` | Screen brightness ±10% (hold to repeat) |
 | **Power** | `Power` tap / `Hold 0.4s` | Real sleep / slide to power off |
 | **Album / Media** | `Hold X` → `A` → `X` | Multi-select delete (`B` cancels) |
-| **Media (Music)** | `A` / `L` / `R` / `B` | Play/Pause, previous/next track, stop and return (drop MP3/OGG/WAV/FLAC in `Games\music\`) |
+| **Media (Music)** | `L-Stick L/R` / `L2` / `R2` | Seek `-10s` / `+10s` (hold to repeat, or spin L-Stick click-wheel) |
+| **Media (Music)** | `A` / `L1` / `R1` / `X` / `Y` / `B` | Play/Pause, prev/next track, toggle **Speaker / Headphones (`SPK`/`HP`)**, Lyrics view, back (`.mp3`/`.ogg`/`.wav`/`.flac`/`.m4a`/`.aac`/`.opus`/`.wma` in `Games\music\`) |
 | **Browser (Offline)** | `Up/Down` / `L1/R1` / `A` / `B` | Scroll saved pages, page jump, follow cached `[LINK]`, back (save URLs with the Manager `WEB` tab) |
 | **PC 2nd Screen** | `Settings → USB` / Manager **SCREEN** | Mirrors your PC monitor or custom chat/code region to `640×480` over USB TCP (`7474`, lossless RGB565 RLE) |
 | **PC Controller / Deck** | Dock **Controller** / `FN+START` / `Hold SELECT+START` | Auto-switches USB-C OTG to composite HID Gamepad + Keyboard/Media Stream Deck (`12` shortcuts via `Games\deck.ini`), restores MTP on exit |
@@ -116,6 +140,7 @@ Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project
 ## Known limitations
 
 - The R36S HiChip E3100 has **no hardware RTC/CMOS battery**, so the clock is hidden by default (toggle it in `Settings → Date & Time`).
+- Wired headphone plug detection (`L15`) is unreliable on this clone, so switch manually between **Speaker** and **Headphones (Spk Off)** via **`X`** in the Music Player or **Settings → Display & Sound → Audio Output** (persists across sleep and reboots).
 - Nintendo DS games do not run at playable frame rates on this single-core MIPS CPU.
 - Bare PS1 `.bin` files do not show up without a matching `.cue` sheet.
 
