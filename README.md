@@ -53,6 +53,10 @@
   <img src="docs/screenshots/settings.png" width="32%" alt="Display and Sound settings panel with brightness, volume, Audio Output, and wallpaper">
   <img src="docs/screenshots/slidepower.png" width="32%" alt="Slide to power off overlay">
 </p>
+<p align="center">
+  <img src="docs/screenshots/arcadiaflix-home.png" width="49%" alt="ArcadiaFlix offline Netflix-style home feed with cover-cropped hero banner and IMDb posters">
+  <img src="docs/screenshots/arcadiaflix-detail.png" width="49%" alt="ArcadiaFlix show detail view with season selector, cast, synopsis, and episode list">
+</p>
 
 ### Project Arcadia Manager (Windows 10/11)
 
@@ -196,7 +200,7 @@ Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
 
 ## Changelog (v2.x)
 
-- **v2.1.5** — Xbox/Nintendo/PlayStation layout swap, 4 saved controller profiles, per-button remapping & Turbo (`5/10/15/20 Hz`) via Hold-`FN` menu; `PC 2nd Screen` fixed default IP (`192.168.77.1`), auto-connects when Manager is open, and fires live `DECK` macros over the same TCP socket.
+- **v2.1.5** — Xbox/Nintendo/PlayStation layout swap, 4 saved controller profiles, per-button remapping & Turbo (`5/10/15/20 Hz`) via Hold-`FN` menu; `PC 2nd Screen` fixed default IP (`192.168.77.1`), auto-connects when Manager is open, and fires live `DECK` macros over the same TCP socket; **ArcadiaFlix** cover-cropped hero banner + darker readability scrim (`mplayer` & `nzeus-video` verified built-in inside `nzroot.img`).
 - **v2.1.3** — Added **ArcadiaFlix** offline Netflix-style Shows & Movies app (isolated under `games\cinema\`, hidden from `Media > Videos`), Manager `CINEMA` tab (headless `yt-dlp`/`ffmpeg` link grabber, R36S compression, keyless IMDb/Cinemeta posters & metadata, offline PC queue + `SYNC` that clears PC copies after transfer).
 - **v2.1.2** — Added in-app **Check for Updates** (works without plugging in an SD card for both App & OS firmware) and one-click **Project Arcadia Manager self-updater** via `more/version.json`.
 - **v2.1.1** — Replaced generic HID gamepad with native **Xbox 360 Wired XInput (`045E:028E`)** for Rocket League & modern PC games, fixed physical `L2`/`R2` trigger swap, added **double-tap `FN` real backlight screen-off** in Controller mode, upgraded Stream Deck with **AutoHotkey-style macros + mouse control** (`DECK` tab in Manager), and added universal libretro **fast-forward (`FN+R2` / `FN+L2`: `1x / 1.5x / 1.75x / 2x / 3x`)** with a top-right corner badge.

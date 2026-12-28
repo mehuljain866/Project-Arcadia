@@ -5,7 +5,7 @@
   "app_size": 180224,
   "os_tag": "v2.1.5",
   "os_version": "2.1.5",
-  "os_sha256": "724e8f26c90ea16df14af9173375b9567d3430276b9a9f0704e7c7058ce2de55",
-  "os_size_gz": 514761664,
-  "notes": "v2.1.5: Xbox/Nintendo/PlayStation layout swap, 4 saved controller profiles, per-button remapping & Turbo (5/10/15/20 Hz) via Hold-FN menu; auto-connecting PC 2nd Screen (192.168.77.1:7474) with live Deck macros over TCP; Cinema local file import; README v2.x Changelog & Key Features."
+  "os_sha256": "65498c956a5161acd4c8f8585027a4d580228683f321650aa5daf647ac483605",
+  "os_size_gz": 514762424,
+  "notes": "v2.1.5: ArcadiaFlix cover-cropped hero banner & screenshots (mplayer built-in), Controller profiles/layouts/turbo, auto-connect PC 2nd Screen (192.168.77.1:7474) + live Deck macros, local Cinema import & README v2.x changelog."
 }

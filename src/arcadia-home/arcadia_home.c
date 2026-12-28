@@ -4906,6 +4906,37 @@ static void draw_cin_wrapped(int x, int y, int max_w, int max_lines, const char 
     }
 }
 
+/* Aspect-ratio cover-crop blit (never stretches 16:9 backdrops into shorter hero banners!) */
+static void cin_blit_rgb_cover(int x, int y, int w, int h, const uint8_t *rgb, int sw, int sh) {
+    if (!rgb || sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return;
+    double sr = (double)sw / (double)sh;
+    double dr = (double)w / (double)h;
+    int crop_x = 0, crop_y = 0, crop_w = sw, crop_h = sh;
+    if (sr > dr) {
+        crop_w = (int)(sh * dr);
+        if (crop_w < 1) crop_w = 1;
+        crop_x = (sw - crop_w) / 2;
+    } else if (sr < dr) {
+        crop_h = (int)(sw / dr);
+        if (crop_h < 1) crop_h = 1;
+        /* Bias slightly toward top (25%) so faces/heads stay framed cleanly */
+        crop_y = (sh - crop_h) / 4;
+    }
+    for (int dy = 0; dy < h; dy++) {
+        int sy = crop_y + (dy * crop_h) / h;
+        if (sy < 0) sy = 0;
+        if (sy >= sh) sy = sh - 1;
+        const uint8_t *row = rgb + (size_t)sy * (size_t)sw * 3;
+        for (int dx = 0; dx < w; dx++) {
+            int sx = crop_x + (dx * crop_w) / w;
+            if (sx < 0) sx = 0;
+            if (sx >= sw) sx = sw - 1;
+            const uint8_t *p = row + (size_t)sx * 3;
+            put_px(x + dx, y + dy, (Color){ p[0], p[1], p[2] }, 255);
+        }
+    }
+}
+
 static void render_cinema(const Theme *th) {
     (void)th;
     Color bg = {13, 13, 16};
@@ -4944,10 +4975,11 @@ static void render_cinema(const Theme *th) {
     cin_ensure_hero(item_idx);
 
     if (g_cin_mode == 0) {
-        if (g_cin_hero_rgb) blit_rgb_rrect(0, 0, SCR_W, 252, 0, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
+        if (g_cin_hero_rgb) cin_blit_rgb_cover(0, 0, SCR_W, 252, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
         else fill_rect(0, 0, SCR_W, 252, (Color){28, 18, 22}, 255);
+        /* Deeper bottom/left scrim so bright backdrops (e.g. Modern Family) keep white text & IMDb pill crisp */
         for (int y = 0; y < 252; y += 3) {
-            int a = (y < 70) ? (120 - y) : (y > 90 ? (int)((y - 90) * 1.58f) : 45);
+            int a = (y < 60) ? (140 - y) : (y > 80 ? (int)(75 + (y - 80) * 1.15f) : 75);
             if (a < 0) a = 0;
             if (a > 248) a = 248;
             fill_rect(0, y, SCR_W, 3, bg, (uint8_t)a);
@@ -5012,10 +5044,10 @@ static void render_cinema(const Theme *th) {
         return;
     }
 
-    if (g_cin_hero_rgb) blit_rgb_rrect(0, 0, SCR_W, 188, 0, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
+    if (g_cin_hero_rgb) cin_blit_rgb_cover(0, 0, SCR_W, 188, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
     else fill_rect(0, 0, SCR_W, 188, (Color){26, 20, 24}, 255);
     for (int y = 0; y < 188; y += 3) {
-        int a = 80 + (int)(y * 0.9f); if (a > 248) a = 248;
+        int a = 115 + (int)(y * 0.72f); if (a > 248) a = 248;
         fill_rect(0, y, SCR_W, 3, bg, (uint8_t)a);
     }
 
@@ -7671,6 +7703,8 @@ int main(int argc, char **argv) {
         g_bat_smooth = 86;
         if (!strcmp(mode, "dark")) { g_dark = 1; g_zone = 1; g_sel_dock = 4; }
         else if (!strcmp(mode, "glow")) { g_dark = 2; g_theme_glow = 1; g_zone = 1; g_sel_dock = 2; }
+        else if (!strcmp(mode, "cinema")) { cin_scan_library(); g_screen = SCR_CINEMA; g_cin_mode = 0; g_cin_sel = 0; }
+        else if (!strcmp(mode, "cinema-detail")) { cin_scan_library(); g_screen = SCR_CINEMA; if (g_cin_view_count > 0) cin_open_detail(g_cin_view_idx[0]); }
         else if (!strcmp(mode, "themes")) { g_dark = 2; g_theme_glow = 1; g_screen = SCR_SETTINGS; g_set_cat = SET_THEME; g_set_in_pane = 1; g_set_row = 2; }
         else if (!strncmp(mode, "ipod-", 5)) {
             g_screen = SCR_MEDIA; g_media_tab = 1; g_media_count = 12; g_music_idx = 2; g_music_paused = 0;
