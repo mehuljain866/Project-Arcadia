@@ -56,10 +56,10 @@
 #define TILE_SZ 152
 #define TILE_GAP 16
 #define TILE_Y 130
-#define DOCK_COUNT 8
-#define DOCK_R 24
+#define DOCK_COUNT 9
+#define DOCK_R 23
 #define DOCK_CY 368
-#define DOCK_GAP 12
+#define DOCK_GAP 10
 #define MAX_GAMES 512
 #define MAX_CONSOLES 18
 #define ICON_SZ 64
@@ -411,6 +411,7 @@ enum ScreenMode {
     SCR_SLIDE_POWER,
     SCR_ALBUM,
     SCR_FILES,
+    SCR_CINEMA,
     SCR_BROWSER,
     SCR_CONTROLLER,
     SCR_MEDIA,
@@ -521,6 +522,64 @@ static int g_usb_devices = 0;
 static char g_usb_ip[24] = "none";
 static int g_tz_offset = 0;
 static char g_kernel_str[64] = "";
+
+/* ---------- Offline Cinema / ArcadiaFlix (Netflix Mobile iOS-inspired UI) ---------- */
+#define MAX_CIN_ITEMS 48
+#define MAX_CIN_EPS 120
+#define CIN_POSTER_CACHE 16
+#define CINEMA_ROOT "/sdcard/nzeus/games/cinema"
+
+typedef struct {
+    int season;
+    int episode;
+    char title[80];
+    char overview[220];
+    char duration[24];
+    char path[384];
+} CinEp;
+
+typedef struct {
+    int is_show; /* 1=show, 0=movie */
+    char dir[320];
+    char title[80];
+    char year[12];
+    char rating[12];
+    char genres[80];
+    char cast[120];
+    char overview[360];
+    char imdb[20];
+    char movie_path[384];
+    int ep_count;
+    int season_count;
+    int seasons[12];
+    int poster_idx;
+} CinItem;
+
+typedef struct {
+    int item_idx;
+    unsigned char *rgb;
+    int w, h;
+} CinTex;
+
+static CinItem g_cin_items[MAX_CIN_ITEMS];
+static int g_cin_count = 0;
+static int g_cin_view_idx[MAX_CIN_ITEMS];
+static int g_cin_view_count = 0;
+static int g_cin_filter = 0; /* 0=All, 1=TV Shows, 2=Movies */
+static int g_cin_sel = 0;
+static int g_cin_scroll = 0;
+static int g_cin_mode = 0;   /* 0=Home feed, 1=Detail/Episodes */
+static int g_cin_season_sel = 0;
+static CinEp g_cin_eps[MAX_CIN_EPS];
+static int g_cin_ep_count = 0;
+static int g_cin_ep_view[MAX_CIN_EPS];
+static int g_cin_ep_view_count = 0;
+static int g_cin_ep_sel = 0;
+static int g_cin_ep_scroll = 0;
+static CinTex g_cin_posters[CIN_POSTER_CACHE];
+static int g_cin_poster_n = 0;
+static unsigned char *g_cin_hero_rgb = NULL;
+static int g_cin_hero_w = 0, g_cin_hero_h = 0, g_cin_hero_item = -1;
 
 /* ---------- Offline Web Browser (Rich .arcweb v2 + Edge-Mobile Reading Mode) ---------- */
 #define MAX_WEB_PAGES 64
@@ -3130,7 +3189,16 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
             }
             break;
         }
-        case 3: { /* Browser - crisp teal globe */
+        case 3: { /* Cinema / ArcadiaFlix - Netflix-red film frame + white play */
+            Color nr = {229, 9, 20};
+            fill_rrect(cx - 11, cy - 8, 22, 16, 4, nr, 255);
+            for (int dy = -4; dy <= 4; dy++) {
+                int w = 8 - (int)(fabsf((float)dy) * 1.8f);
+                if (w > 0) fill_rect(cx - 3, cy + dy, w, 1, (Color){255, 255, 255}, 255);
+            }
+            break;
+        }
+        case 4: { /* Browser - crisp teal globe */
             Color gc = {10, 185, 210};
             stroke_circle(cx, cy, 10, 1.9f, gc, 255);
             draw_line_aa((float)(cx - 10), (float)cy, (float)(cx + 10), (float)cy, 1.2f, gc, 255);
@@ -3139,7 +3207,7 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
             draw_line_aa((float)(cx - 7), (float)(cy + 5), (float)(cx + 7), (float)(cy + 5), 1.0f, gc, 200);
             break;
         }
-        case 4: { /* Controller - crisp Switch-style gamepad */
+        case 5: { /* Controller - crisp Switch-style gamepad */
             Color pc = {124, 92, 240};
             stroke_rrect(cx - 12, cy - 7, 24, 15, 6, 2, pc, 255);
             draw_line_aa((float)(cx - 7), (float)cy, (float)(cx - 3), (float)cy, 1.5f, pc, 255);
@@ -3148,7 +3216,7 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
             fill_circle(cx + 7, cy + 1, 1, pc, 255);
             break;
         }
-        case 5: /* Theme: crescent moon on Light, crisp sun on Dark */
+        case 6: /* Theme: crescent moon on Light, crisp sun on Dark */
             if (!g_dark) {
                 fill_circle(cx - 1, cy + 1, 9, c, 255);
                 fill_circle(cx + 4, cy - 3, 8, bg, 255);
@@ -3162,10 +3230,10 @@ static void draw_dock_icon(int idx, int cx, int cy, Color c, Color bg) {
                 }
             }
             break;
-        case 6: /* Settings gear */
+        case 7: /* Settings gear */
             draw_gear_icon(cx, cy, 11, c, bg);
             break;
-        case 7: /* Power symbol */
+        case 8: /* Power symbol */
             draw_power_icon(cx, cy, 9, c);
             break;
     }
@@ -3364,11 +3432,12 @@ static void render_home(const Theme *th) {
     }
 
     /* Bottom circular Switch dock */
-    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Browser", "Controller", "Theme", "Settings", "Power" };
+    static const char *dock_labels[DOCK_COUNT] = { "Files", "Album", "Media", "Cinema", "Browser", "Controller", "Theme", "Settings", "Power" };
     static const Color dock_glows[DOCK_COUNT] = {
         { 245, 176, 42  }, /* Files - amber */
         { 62,  162, 245 }, /* Album - blue */
         { 242, 92,  54  }, /* Media - coral */
+        { 229, 9,   20  }, /* Cinema - Netflix red */
         { 32,  206, 196 }, /* Browser - teal */
         { 82,  132, 252 }, /* Controller - cobalt */
         { 248, 212, 48  }, /* Theme - gold */
@@ -4568,6 +4637,426 @@ static void web_open_page(const char *path, int push_hist) {
     g_web_mode = 1;
 }
 
+/* ---------- Offline Cinema / ArcadiaFlix (Netflix Mobile iOS-inspired UI) ---------- */
+static void cin_free_cache(void) {
+    for (int i = 0; i < g_cin_poster_n; i++) {
+        if (g_cin_posters[i].rgb) { stbi_image_free(g_cin_posters[i].rgb); g_cin_posters[i].rgb = NULL; }
+        g_cin_posters[i].item_idx = -1;
+    }
+    g_cin_poster_n = 0;
+    if (g_cin_hero_rgb) { stbi_image_free(g_cin_hero_rgb); g_cin_hero_rgb = NULL; }
+    g_cin_hero_item = -1;
+    g_cin_hero_w = g_cin_hero_h = 0;
+}
+
+static int cin_trim_val(char *s) {
+    size_t l = strlen(s);
+    while (l > 0 && (s[l - 1] == '\r' || s[l - 1] == '\n' || s[l - 1] == ' ' || s[l - 1] == '\t')) s[--l] = '\0';
+    return (int)l;
+}
+
+static int cin_ep_cmp(const void *a, const void *b) {
+    const CinEp *ea = (const CinEp *)a, *eb = (const CinEp *)b;
+    if (ea->season != eb->season) return ea->season - eb->season;
+    if (ea->episode != eb->episode) return ea->episode - eb->episode;
+    return strcasecmp(ea->path, eb->path);
+}
+
+static void cin_rebuild_filter(void) {
+    g_cin_view_count = 0;
+    for (int i = 0; i < g_cin_count; i++) {
+        if (g_cin_filter == 1 && !g_cin_items[i].is_show) continue;
+        if (g_cin_filter == 2 && g_cin_items[i].is_show) continue;
+        g_cin_view_idx[g_cin_view_count++] = i;
+    }
+    if (g_cin_sel >= g_cin_view_count) g_cin_sel = g_cin_view_count > 0 ? g_cin_view_count - 1 : 0;
+    if (g_cin_sel < g_cin_scroll) g_cin_scroll = g_cin_sel;
+}
+
+static void cin_load_meta(const char *dir, CinItem *it) {
+    char mp[384];
+    snprintf(mp, sizeof mp, "%s/meta.ini", dir);
+    FILE *f = fopen(mp, "r");
+    if (!f) return;
+    char ln[512];
+    while (fgets(ln, sizeof ln, f)) {
+        cin_trim_val(ln);
+        char *eq = strchr(ln, '=');
+        if (!eq) continue;
+        *eq++ = '\0';
+        if (!strcmp(ln, "title")) snprintf(it->title, sizeof it->title, "%s", eq);
+        else if (!strcmp(ln, "year")) snprintf(it->year, sizeof it->year, "%s", eq);
+        else if (!strcmp(ln, "rating")) snprintf(it->rating, sizeof it->rating, "%s", eq);
+        else if (!strcmp(ln, "genres")) snprintf(it->genres, sizeof it->genres, "%s", eq);
+        else if (!strcmp(ln, "cast")) snprintf(it->cast, sizeof it->cast, "%s", eq);
+        else if (!strcmp(ln, "overview")) snprintf(it->overview, sizeof it->overview, "%s", eq);
+        else if (!strcmp(ln, "imdb")) snprintf(it->imdb, sizeof it->imdb, "%s", eq);
+    }
+    fclose(f);
+}
+
+static int cin_load_poster(int item_idx) {
+    if (item_idx < 0 || item_idx >= g_cin_count) return -1;
+    for (int i = 0; i < g_cin_poster_n; i++) {
+        if (g_cin_posters[i].item_idx == item_idx) return i;
+    }
+    char pp[384];
+    snprintf(pp, sizeof pp, "%s/poster.jpg", g_cin_items[item_idx].dir);
+    int w = 0, h = 0, ch = 0;
+    unsigned char *rgb = stbi_load(pp, &w, &h, &ch, 3);
+    if (!rgb || w <= 0 || h <= 0) {
+        if (rgb) stbi_image_free(rgb);
+        return -1;
+    }
+    int slot;
+    if (g_cin_poster_n < CIN_POSTER_CACHE) slot = g_cin_poster_n++;
+    else { slot = item_idx % CIN_POSTER_CACHE; if (g_cin_posters[slot].rgb) stbi_image_free(g_cin_posters[slot].rgb); }
+    g_cin_posters[slot].item_idx = item_idx;
+    g_cin_posters[slot].rgb = rgb;
+    g_cin_posters[slot].w = w;
+    g_cin_posters[slot].h = h;
+    return slot;
+}
+
+static void cin_ensure_hero(int item_idx) {
+    if (item_idx == g_cin_hero_item) return;
+    if (g_cin_hero_rgb) { stbi_image_free(g_cin_hero_rgb); g_cin_hero_rgb = NULL; }
+    g_cin_hero_w = g_cin_hero_h = 0;
+    g_cin_hero_item = item_idx;
+    if (item_idx < 0 || item_idx >= g_cin_count) return;
+    char bp[384];
+    snprintf(bp, sizeof bp, "%s/backdrop.jpg", g_cin_items[item_idx].dir);
+    int w = 0, h = 0, ch = 0;
+    unsigned char *rgb = stbi_load(bp, &w, &h, &ch, 3);
+    if (!rgb) {
+        snprintf(bp, sizeof bp, "%s/poster.jpg", g_cin_items[item_idx].dir);
+        rgb = stbi_load(bp, &w, &h, &ch, 3);
+    }
+    if (rgb && w > 0 && h > 0) { g_cin_hero_rgb = rgb; g_cin_hero_w = w; g_cin_hero_h = h; }
+    else if (rgb) stbi_image_free(rgb);
+}
+
+static void cin_scan_library(void) {
+    cin_free_cache();
+    g_cin_count = 0;
+    const char *sub[2] = { "shows", "movies" };
+    for (int t = 0; t < 2; t++) {
+        char root[320];
+        snprintf(root, sizeof root, "%s/%s", CINEMA_ROOT, sub[t]);
+        DIR *dp = opendir(root);
+        if (!dp) continue;
+        struct dirent *de;
+        while ((de = readdir(dp)) && g_cin_count < MAX_CIN_ITEMS) {
+            if (de->d_name[0] == '.') continue;
+            char dir[320];
+            snprintf(dir, sizeof dir, "%s/%s", root, de->d_name);
+            struct stat st;
+            if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+            CinItem *it = &g_cin_items[g_cin_count];
+            memset(it, 0, sizeof *it);
+            it->is_show = (t == 0);
+            it->poster_idx = -1;
+            snprintf(it->dir, sizeof it->dir, "%s", dir);
+            snprintf(it->title, sizeof it->title, "%s", de->d_name);
+            cin_load_meta(dir, it);
+
+            DIR *id = opendir(dir);
+            if (!id) continue;
+            struct dirent *fe;
+            int found_video = 0;
+            while ((fe = readdir(id))) {
+                const char *ext = strrchr(fe->d_name, '.');
+                if (!ext || (strcasecmp(ext, ".mp4") && strcasecmp(ext, ".mkv") && strcasecmp(ext, ".avi"))) continue;
+                found_video = 1;
+                if (it->is_show) {
+                    it->ep_count++;
+                    int s = 1, e = 1;
+                    if (sscanf(fe->d_name, "S%dE%d", &s, &e) == 2 || sscanf(fe->d_name, "s%de%d", &s, &e) == 2) {
+                        int seen = 0;
+                        for (int k = 0; k < it->season_count; k++) if (it->seasons[k] == s) seen = 1;
+                        if (!seen && it->season_count < 12) it->seasons[it->season_count++] = s;
+                    }
+                } else {
+                    snprintf(it->movie_path, sizeof it->movie_path, "%s/%s", dir, fe->d_name);
+                }
+            }
+            closedir(id);
+            if (found_video) g_cin_count++;
+        }
+        closedir(dp);
+    }
+    g_cin_sel = 0; g_cin_scroll = 0; g_cin_mode = 0;
+    cin_rebuild_filter();
+}
+
+static void cin_filter_eps_season(int item_idx) {
+    g_cin_ep_view_count = 0;
+    int target_s = 1;
+    CinItem *it = &g_cin_items[item_idx];
+    if (it->season_count > 0 && g_cin_season_sel < it->season_count) target_s = it->seasons[g_cin_season_sel];
+    for (int i = 0; i < g_cin_ep_count; i++) {
+        if (it->season_count == 0 || g_cin_eps[i].season == target_s)
+            g_cin_ep_view[g_cin_ep_view_count++] = i;
+    }
+    g_cin_ep_sel = 0; g_cin_ep_scroll = 0;
+}
+
+static void cin_open_detail(int item_idx) {
+    CinItem *it = &g_cin_items[item_idx];
+    g_cin_ep_count = 0;
+    g_cin_season_sel = 0;
+    if (it->is_show) {
+        DIR *dp = opendir(it->dir);
+        if (dp) {
+            struct dirent *de;
+            while ((de = readdir(dp)) && g_cin_ep_count < MAX_CIN_EPS) {
+                const char *ext = strrchr(de->d_name, '.');
+                if (!ext || (strcasecmp(ext, ".mp4") && strcasecmp(ext, ".mkv") && strcasecmp(ext, ".avi"))) continue;
+                CinEp *ep = &g_cin_eps[g_cin_ep_count++];
+                memset(ep, 0, sizeof *ep);
+                ep->season = 1; ep->episode = g_cin_ep_count;
+                sscanf(de->d_name, "S%dE%d", &ep->season, &ep->episode);
+                sscanf(de->d_name, "s%de%d", &ep->season, &ep->episode);
+                snprintf(ep->path, sizeof ep->path, "%s/%s", it->dir, de->d_name);
+                snprintf(ep->title, sizeof ep->title, "%s", de->d_name);
+                char *ed = strrchr(ep->title, '.'); if (ed) *ed = '\0';
+                char ip[384];
+                snprintf(ip, sizeof ip, "%s", ep->path);
+                char *id = strrchr(ip, '.');
+                if (id) strcpy(id, ".ini");
+                FILE *f = fopen(ip, "r");
+                if (f) {
+                    char ln[320];
+                    while (fgets(ln, sizeof ln, f)) {
+                        cin_trim_val(ln);
+                        char *eq = strchr(ln, '='); if (!eq) continue; *eq++ = '\0';
+                        if (!strcmp(ln, "season")) ep->season = atoi(eq);
+                        else if (!strcmp(ln, "episode")) ep->episode = atoi(eq);
+                        else if (!strcmp(ln, "title")) snprintf(ep->title, sizeof ep->title, "%s", eq);
+                        else if (!strcmp(ln, "overview")) snprintf(ep->overview, sizeof ep->overview, "%s", eq);
+                        else if (!strcmp(ln, "duration")) snprintf(ep->duration, sizeof ep->duration, "%s", eq);
+                    }
+                    fclose(f);
+                }
+            }
+            closedir(dp);
+        }
+        qsort(g_cin_eps, (size_t)g_cin_ep_count, sizeof(CinEp), cin_ep_cmp);
+    }
+    cin_filter_eps_season(item_idx);
+    cin_ensure_hero(item_idx);
+    g_cin_mode = 1;
+}
+
+static void fade_to_black(int steps);
+static void cin_play_file(const char *path) {
+    if (!path || !*path) return;
+    if (access("/usr/bin/mplayer", X_OK) != 0) { show_toast("Install MPlayer to play videos"); return; }
+    fade_to_black(6);
+    char cmd[512];
+    snprintf(cmd, sizeof cmd, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", path);
+    if (system(cmd) != 0) {}
+    g_need_full_redraw = 1;
+}
+
+static void draw_cin_wrapped(int x, int y, int max_w, int max_lines, const char *txt, Color col) {
+    char buf[360];
+    snprintf(buf, sizeof buf, "%s", txt ? txt : "");
+    char *p = buf;
+    int line = 0;
+    while (*p && line < max_lines) {
+        char cur[128] = "";
+        int clen = 0;
+        while (*p) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            char *sp = strchr(p, ' ');
+            int wlen = sp ? (int)(sp - p) : (int)strlen(p);
+            if (wlen > 90) wlen = 90;
+            char test[140];
+            if (clen == 0) { memcpy(test, p, (size_t)wlen); test[wlen] = '\0'; }
+            else { snprintf(test, sizeof test, "%s %.*s", cur, wlen, p); }
+            if (clen > 0 && text_width_sz(test, 0) > max_w) break;
+            snprintf(cur, sizeof cur, "%s", test);
+            clen = (int)strlen(cur);
+            p += wlen;
+            if (!sp) break;
+        }
+        draw_text_sz(x, y + line * 17, cur, 0, col, 255);
+        line++;
+    }
+}
+
+static void render_cinema(const Theme *th) {
+    (void)th;
+    Color bg = {13, 13, 16};
+    Color card = {24, 24, 30};
+    Color nred = {229, 9, 20};
+    Color white = {255, 255, 255};
+    Color muted = {168, 168, 180};
+    Color green = {70, 211, 105};
+    fill_screen(bg);
+
+    if (g_cin_view_count == 0) {
+        fill_rrect(22, 16, 28, 28, 6, nred, 255);
+        draw_text_centered_sz(36, 19, "A", 2, white, 255, 24);
+        draw_text_sz(60, 19, "ArcadiaFlix", 2, white, 255);
+        const char *tabs[3] = { "All", "TV Shows", "Movies" };
+        int tx = 410;
+        for (int t = 0; t < 3; t++) {
+            int pw = text_width_sz(tabs[t], 0) + 22;
+            fill_rrect(tx, 17, pw, 26, 13, t == g_cin_filter ? white : (Color){38, 38, 46}, 255);
+            draw_text_centered_sz(tx + pw / 2, 22, tabs[t], 0, t == g_cin_filter ? bg : muted, 255, pw - 8);
+            tx += pw + 8;
+        }
+        fill_rrect(80, 140, 480, 200, 16, card, 255);
+        stroke_rrect(80, 140, 480, 200, 16, 2, (Color){44, 44, 52}, 255);
+        draw_text_centered_sz(SCR_W / 2, 184, "Your Offline Library is Empty", 2, white, 255, 440);
+        draw_text_centered_sz(SCR_W / 2, 228, "Open Project Arcadia Manager > CINEMA tab", 0, muted, 255, 440);
+        draw_text_centered_sz(SCR_W / 2, 252, "Paste any video link to download, compress", 0, muted, 255, 440);
+        draw_text_centered_sz(SCR_W / 2, 276, "with IMDb cover art, and sync here.", 0, muted, 255, 440);
+        fill_rrect(0, SCR_H - 32, SCR_W, 32, 0, (Color){18, 18, 22}, 255);
+        draw_text_sz(24, SCR_H - 24, "L1/R1 Filter   B Back Home", 0, muted, 255);
+        return;
+    }
+
+    int item_idx = g_cin_view_idx[g_cin_sel];
+    CinItem *cur = &g_cin_items[item_idx];
+    cin_ensure_hero(item_idx);
+
+    if (g_cin_mode == 0) {
+        if (g_cin_hero_rgb) blit_rgb_rrect(0, 0, SCR_W, 252, 0, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
+        else fill_rect(0, 0, SCR_W, 252, (Color){28, 18, 22}, 255);
+        for (int y = 0; y < 252; y += 3) {
+            int a = (y < 70) ? (120 - y) : (y > 90 ? (int)((y - 90) * 1.58f) : 45);
+            if (a < 0) a = 0;
+            if (a > 248) a = 248;
+            fill_rect(0, y, SCR_W, 3, bg, (uint8_t)a);
+        }
+
+        fill_rrect(20, 14, 28, 28, 6, nred, 255);
+        draw_text_centered_sz(34, 17, "A", 2, white, 255, 24);
+        draw_text_sz(58, 17, "ArcadiaFlix", 2, white, 255);
+        const char *tabs[3] = { "All", "TV Shows", "Movies" };
+        int tx = 408;
+        for (int t = 0; t < 3; t++) {
+            int pw = text_width_sz(tabs[t], 0) + 22;
+            fill_rrect(tx, 15, pw, 26, 13, t == g_cin_filter ? white : (Color){34, 34, 42}, 220);
+            draw_text_centered_sz(tx + pw / 2, 20, tabs[t], 0, t == g_cin_filter ? bg : white, 255, pw - 8);
+            tx += pw + 8;
+        }
+
+        draw_text_sz(22, 118, cur->title, 3, white, 255);
+        char meta[140];
+        snprintf(meta, sizeof meta, "%s%s%s%s%s",
+                 cur->rating[0] ? cur->rating : "",
+                 cur->rating[0] ? " IMDb   " : "",
+                 cur->year[0] ? cur->year : "",
+                 cur->genres[0] ? "   " : "",
+                 cur->genres);
+        draw_text_sz(22, 158, meta, 0, cur->rating[0] ? green : muted, 255);
+        if (cur->overview[0]) draw_cin_wrapped(22, 180, 560, 1, cur->overview, (Color){222, 222, 232});
+
+        fill_rrect(22, 206, 118, 34, 8, white, 255);
+        draw_text_centered_sz(81, 214, cur->is_show ? "Episodes" : "Play Now", 0, bg, 255, 104);
+        fill_rrect(150, 206, 98, 34, 8, (Color){48, 48, 56}, 230);
+        draw_text_centered_sz(199, 214, cur->is_show ? "TV Show" : "Movie", 0, white, 255, 86);
+
+        draw_text_sz(22, 258, g_cin_filter == 1 ? "Downloaded TV Shows" : (g_cin_filter == 2 ? "Downloaded Movies" : "My Downloads"), 1, white, 255);
+        int cw = 102, ch = 148, gap = 14, sx0 = 22, sy0 = 286;
+        int vis = 5;
+        if (g_cin_sel < g_cin_scroll) g_cin_scroll = g_cin_sel;
+        if (g_cin_sel >= g_cin_scroll + vis) g_cin_scroll = g_cin_sel - vis + 1;
+        for (int k = 0; k < vis && g_cin_scroll + k < g_cin_view_count; k++) {
+            int gi = g_cin_view_idx[g_cin_scroll + k];
+            CinItem *it = &g_cin_items[gi];
+            int px = sx0 + k * (cw + gap);
+            int sel = (g_cin_scroll + k == g_cin_sel);
+            int pi = cin_load_poster(gi);
+            if (pi >= 0) blit_rgb_rrect(px, sy0, cw, ch, 8, g_cin_posters[pi].rgb, g_cin_posters[pi].w, g_cin_posters[pi].h);
+            else {
+                fill_rrect(px, sy0, cw, ch, 8, card, 255);
+                draw_text_centered_sz(px + cw / 2, sy0 + 62, it->title, 0, muted, 255, cw - 12);
+            }
+            fill_rrect(px + 6, sy0 + 6, 20, 18, 4, nred, 240);
+            draw_text_centered_sz(px + 16, sy0 + 7, "A", 0, white, 255, 16);
+            if (it->is_show && it->ep_count > 0) {
+                char eb[16]; snprintf(eb, sizeof eb, "%d Ep", it->ep_count);
+                fill_rrect(px + cw - 42, sy0 + ch - 22, 38, 18, 4, (Color){0, 0, 0}, 210);
+                draw_text_centered_sz(px + cw - 23, sy0 + ch - 21, eb, 0, white, 255, 34);
+            }
+            if (sel) stroke_rrect(px - 2, sy0 - 2, cw + 4, ch + 4, 10, 3, white, 255);
+        }
+
+        fill_rrect(0, SCR_H - 32, SCR_W, 32, 0, (Color){18, 18, 22}, 255);
+        draw_text_sz(22, SCR_H - 24, "L/R Browse   A Open   L1/R1 Filter   B Back Home", 0, muted, 255);
+        return;
+    }
+
+    if (g_cin_hero_rgb) blit_rgb_rrect(0, 0, SCR_W, 188, 0, g_cin_hero_rgb, g_cin_hero_w, g_cin_hero_h);
+    else fill_rect(0, 0, SCR_W, 188, (Color){26, 20, 24}, 255);
+    for (int y = 0; y < 188; y += 3) {
+        int a = 80 + (int)(y * 0.9f); if (a > 248) a = 248;
+        fill_rect(0, y, SCR_W, 3, bg, (uint8_t)a);
+    }
+
+    int pi = cin_load_poster(item_idx);
+    if (pi >= 0) blit_rgb_rrect(22, 22, 98, 144, 8, g_cin_posters[pi].rgb, g_cin_posters[pi].w, g_cin_posters[pi].h);
+    else fill_rrect(22, 22, 98, 144, 8, card, 255);
+    stroke_rrect(22, 22, 98, 144, 8, 1, (Color){70, 70, 82}, 255);
+
+    draw_text_sz(138, 22, cur->title, 2, white, 255);
+    char sub[160];
+    snprintf(sub, sizeof sub, "%s%s%s",
+             cur->rating[0] ? cur->rating : "",
+             cur->rating[0] ? " IMDb  " : "",
+             cur->year[0] ? cur->year : "");
+    draw_text_sz(138, 52, sub, 0, cur->rating[0] ? green : muted, 255);
+    if (cur->genres[0]) draw_text_sz(138, 72, cur->genres, 0, muted, 255);
+    if (cur->overview[0]) draw_cin_wrapped(138, 94, 480, 3, cur->overview, (Color){222, 222, 232});
+    if (cur->cast[0]) {
+        char cb[150]; snprintf(cb, sizeof cb, "Cast: %s", cur->cast);
+        draw_text_sz(138, 152, cb, 0, muted, 255);
+    }
+
+    if (!cur->is_show) {
+        fill_rrect(22, 198, 596, 44, 10, white, 255);
+        draw_text_centered_sz(SCR_W / 2, 210, "Play Movie", 1, bg, 255, 220);
+        draw_text_centered_sz(SCR_W / 2, 290, "Press A to watch offline in fullscreen", 0, muted, 255, 420);
+    } else {
+        int sx = 22;
+        int sc = cur->season_count > 0 ? cur->season_count : 1;
+        for (int k = 0; k < sc && k < 6; k++) {
+            int snum = cur->season_count > 0 ? cur->seasons[k] : 1;
+            char sb[20]; snprintf(sb, sizeof sb, "Season %d", snum);
+            int pw = text_width_sz(sb, 0) + 24;
+            fill_rrect(sx, 192, pw, 28, 14, k == g_cin_season_sel ? nred : card, 255);
+            draw_text_centered_sz(sx + pw / 2, 198, sb, 0, white, 255, pw - 8);
+            sx += pw + 8;
+        }
+        int vis = 4, ey0 = 232, eh = 50;
+        if (g_cin_ep_sel < g_cin_ep_scroll) g_cin_ep_scroll = g_cin_ep_sel;
+        if (g_cin_ep_sel >= g_cin_ep_scroll + vis) g_cin_ep_scroll = g_cin_ep_sel - vis + 1;
+        for (int k = 0; k < vis && g_cin_ep_scroll + k < g_cin_ep_view_count; k++) {
+            CinEp *ep = &g_cin_eps[g_cin_ep_view[g_cin_ep_scroll + k]];
+            int ry = ey0 + k * (eh + 5);
+            int sel = (g_cin_ep_scroll + k == g_cin_ep_sel);
+            fill_rrect(22, ry, SCR_W - 44, eh, 8, sel ? (Color){40, 40, 50} : card, 255);
+            if (sel) stroke_rrect(22, ry, SCR_W - 44, eh, 8, 2, white, 255);
+            char el[110]; snprintf(el, sizeof el, "%d. %s", ep->episode, ep->title);
+            draw_text_sz(36, ry + 7, el, 0, white, 255);
+            if (ep->duration[0]) {
+                int dw = text_width_sz(ep->duration, 0);
+                draw_text_sz(SCR_W - 38 - dw, ry + 7, ep->duration, 0, muted, 255);
+            }
+            if (ep->overview[0]) draw_cin_wrapped(36, ry + 26, SCR_W - 96, 1, ep->overview, muted);
+        }
+    }
+
+    fill_rrect(0, SCR_H - 32, SCR_W, 32, 0, (Color){18, 18, 22}, 255);
+    draw_text_sz(22, SCR_H - 24, cur->is_show ? "U/D Episode   L1/R1 Season   A Play   B Back" : "A Play Movie   B Back", 0, muted, 255);
+}
+
 static void render_browser(const Theme *th) {
     Color pulse = get_pulse_color(th);
     if (g_web_mode == 0) {
@@ -5590,6 +6079,7 @@ static void render_slide_power(const Theme *th) {
     if (g_prev_screen == SCR_SETTINGS) render_settings(th);
     else if (g_prev_screen == SCR_ALBUM) render_album(th);
     else if (g_prev_screen == SCR_FILES) render_files(th);
+    else if (g_prev_screen == SCR_CINEMA) render_cinema(th);
     else if (g_prev_screen == SCR_BROWSER) render_browser(th);
     else if (g_prev_screen == SCR_MEDIA) render_media(th);
     else render_home(th);
@@ -5699,6 +6189,7 @@ static void render_frame(const Theme *th) {
         case SCR_SLIDE_POWER: render_slide_power(th); break;
         case SCR_ALBUM:       render_album(th); break;
         case SCR_FILES:       render_files(th); break;
+        case SCR_CINEMA:      render_cinema(th); break;
         case SCR_BROWSER:     render_browser(th); break;
         case SCR_CONTROLLER:  render_controller(th); break;
         case SCR_MEDIA:       render_media(th); break;
@@ -6296,16 +6787,17 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         if (g_sel_dock == 0) { load_files_dir("/sdcard"); set_screen(SCR_FILES); }
                         else if (g_sel_dock == 1) { if (!g_album_loaded) load_album(); set_screen(SCR_ALBUM); }
                         else if (g_sel_dock == 2) { load_media_tab(0); set_screen(SCR_MEDIA); }
-                        else if (g_sel_dock == 3) { web_scan_pages(); g_web_mode = 0; g_web_hist_idx = 0; set_screen(SCR_BROWSER); }
-                        else if (g_sel_dock == 4) { pad_enter(active_theme()); }
-                        else if (g_sel_dock == 5) {
+                        else if (g_sel_dock == 3) { cin_scan_library(); set_screen(SCR_CINEMA); }
+                        else if (g_sel_dock == 4) { web_scan_pages(); g_web_mode = 0; g_web_hist_idx = 0; set_screen(SCR_BROWSER); }
+                        else if (g_sel_dock == 5) { pad_enter(active_theme()); }
+                        else if (g_sel_dock == 6) {
                             g_dark = (g_dark + 1) % 3;
                             if (g_dark == 2) g_theme_glow = 1;
                             save_config();
                             show_toast(g_dark == 2 ? "OLED Glow Theme" : (g_dark == 1 ? "Basic Black Theme" : "Basic White Theme"));
                         }
-                        else if (g_sel_dock == 6) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
-                        else if (g_sel_dock == 7) { enter_real_sleep(); }
+                        else if (g_sel_dock == 7) { g_set_in_pane = 0; refresh_usb_status(); set_screen(SCR_SETTINGS); }
+                        else if (g_sel_dock == 8) { enter_real_sleep(); }
                     }
                 } else if (g_screen == SCR_OPTIONS && g_filtered_count > 0) {
                     GameEntry *g = &g_games[g_filtered[g_sel_game]];
@@ -6509,6 +7001,15 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                             }
                         }
                     }
+                } else if (g_screen == SCR_CINEMA && g_cin_view_count > 0) {
+                    int item_idx = g_cin_view_idx[g_cin_sel];
+                    if (g_cin_mode == 0) {
+                        cin_open_detail(item_idx);
+                    } else if (!g_cin_items[item_idx].is_show) {
+                        cin_play_file(g_cin_items[item_idx].movie_path);
+                    } else if (g_cin_ep_view_count > 0) {
+                        cin_play_file(g_cin_eps[g_cin_ep_view[g_cin_ep_sel]].path);
+                    }
                 } else if (g_screen == SCR_BROWSER) {
                     if (g_web_mode == 0 && g_web_count > 0) {
                         web_open_page(g_web_pages[g_web_sel].path, 1);
@@ -6606,6 +7107,9 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             else if (g_album_mode == 1) g_album_mode = 0;
             else if (g_album_pick_wp) { g_album_pick_wp = 0; set_screen(SCR_SETTINGS); }
             else set_screen(SCR_HOME);
+        } else if (g_screen == SCR_CINEMA) {
+            if (g_cin_mode == 1) g_cin_mode = 0;
+            else { cin_free_cache(); set_screen(SCR_HOME); }
         } else if (g_screen == SCR_BROWSER) {
             if (g_web_mode == 1) {
                 if (g_web_menu_open) { g_web_menu_open = 0; }
@@ -6795,6 +7299,30 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     if (g_screen == SCR_FILES) {
         if (code == KEY_UP && g_file_sel > 0) g_file_sel--;
         else if (code == KEY_DOWN && g_file_sel + 1 < g_file_count) g_file_sel++;
+        return;
+    }
+    if (g_screen == SCR_CINEMA) {
+        if (g_cin_mode == 0) {
+            if (code == KEY_LEFT && g_cin_sel > 0) g_cin_sel--;
+            else if (code == KEY_RIGHT && g_cin_sel + 1 < g_cin_view_count) g_cin_sel++;
+            else if (code == KEY_TAB || code == KEY_BACKSPACE || code == KEY_SPACE) {
+                int dir = (code == KEY_TAB) ? -1 : 1;
+                g_cin_filter = (g_cin_filter + dir + 3) % 3;
+                cin_rebuild_filter();
+            }
+        } else if (g_cin_view_count > 0) {
+            int item_idx = g_cin_view_idx[g_cin_sel];
+            CinItem *it = &g_cin_items[item_idx];
+            if (it->is_show) {
+                if (code == KEY_UP && g_cin_ep_sel > 0) g_cin_ep_sel--;
+                else if (code == KEY_DOWN && g_cin_ep_sel + 1 < g_cin_ep_view_count) g_cin_ep_sel++;
+                else if ((code == KEY_TAB || code == KEY_BACKSPACE) && it->season_count > 1) {
+                    int dir = (code == KEY_TAB) ? -1 : 1;
+                    g_cin_season_sel = (g_cin_season_sel + dir + it->season_count) % it->season_count;
+                    cin_filter_eps_season(item_idx);
+                }
+            }
+        }
         return;
     }
     if (g_screen == SCR_BROWSER) {
@@ -7236,7 +7764,7 @@ int main(int argc, char **argv) {
                 g_opt_sel = 0;
                 set_screen(SCR_OPTIONS);
                 g_need_full_redraw = 1;
-            } else if (g_zone == 1 && g_sel_dock == 7) {
+            } else if (g_zone == 1 && g_sel_dock == 8) {
                 g_a_long_fired = 1;
                 g_slide_pos = 0.0f; g_slide_right_key = 0; g_slide_right_axis = 0;
                 set_screen(SCR_SLIDE_POWER);

@@ -1,11 +1,11 @@
 {
-  "app_version": "2.1.2.0",
+  "app_version": "2.1.3.0",
   "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-  "app_sha256": "fc421752c182feefb79080e07ee7136b5ff907d1166b6dfe8df7042fbabcbfc4",
-  "app_size": 150528,
+  "app_sha256": "90fcaecca7e3470f7fe760f017a9cf8b7f2152d407ae71b540ca98655a243b39",
+  "app_size": 174080,
   "os_tag": "v2.1",
-  "os_version": "2.1.1",
-  "os_sha256": "64609b96d4f3d94b130525f635622f8c2e36b74a31dab01b82732d2f2d0f6829",
-  "os_size_gz": 514765290,
-  "notes": "In-app Check for Updates (no SD needed) + Manager self-updater, double-tap FN real backlight screen-off in Controller mode, Xbox 360 XInput (045E:028E), L2/R2 fix, AutoHotkey Deck macros, and libretro fast-forward (1.5x..3x)."
+  "os_version": "2.1.3",
+  "os_sha256": "bab3dd20d25e68fbd1219a6901664086910daab6e1b3eed7fad7a072d9a2dc76",
+  "os_size_gz": 514756925,
+  "notes": "ArcadiaFlix offline Netflix-style Shows & Movies app (IMDb/Cinemeta posters & metadata, hidden from Media > Videos), headless link downloader + R36S compressor, offline PC queue + Sync (deletes PC copies after transfer), self-updater, 2xFN real backlight-off, XInput Xbox 360 pad, Deck macros & fast-forward."
 }

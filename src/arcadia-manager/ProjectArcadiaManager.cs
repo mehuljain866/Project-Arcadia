@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.2.0")]
-[assembly: AssemblyFileVersion("2.1.2.0")]
-[assembly: AssemblyInformationalVersion("2.1.2")]
+[assembly: AssemblyVersion("2.1.3.0")]
+[assembly: AssemblyFileVersion("2.1.3.0")]
+[assembly: AssemblyInformationalVersion("2.1.3")]
 
 namespace ProjectArcadiaManager
 {
@@ -264,11 +264,26 @@ namespace ProjectArcadiaManager
         private Panel _pageScreen;
         private Panel _pageTools;
         private Panel _pageDeck;
+        private Panel _pageCinema;
         private Panel _pageWeb;
         private Panel _pageGuide;
         private Panel _pageAbout;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
+        private NeoCard _cardCinGrab, _cardCinQueue;
+
+        // Offline Cinema / ArcadiaFlix state (saved to games\cinema\, never videos\)
+        private string _ytDlpPath = "";
+        private string _cinPosterUrl = "", _cinBackdropUrl = "", _cinImdbId = "", _cinYear = "", _cinRating = "", _cinGenres = "", _cinCast = "", _cinOverview = "";
+        private string _cinEpTitleFetched = "", _cinEpOverviewFetched = "", _cinEpDurFetched = "";
+        private TextBox _cinUrlBox, _cinRefBox, _cinTitleBox, _cinEpTitleBox;
+        private ComboBox _cinKindBox;
+        private NumericUpDown _cinSeasonNum, _cinEpNum;
+        private PictureBox _cinPosterPic;
+        private Label _cinMetaLbl, _cinStatusLbl, _cinTargetLbl, _cinToolLbl;
+        private NeoButton _cinFetchBtn, _cinGrabBtn, _cinSyncBtn, _cinRefreshBtn, _cinDelBtn;
+        private ListBox _cinQueueList;
+        private List<string> _cinQueueDirs = new List<string>();
         private Panel _updBanner;
         private Label _updBannerLbl;
         private NeoButton _btnCheckUpd, _btnUpdateApp;
@@ -524,30 +539,32 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(72, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(58, 38), Location = new Point(95, 10) };
-            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(56, 38), Location = new Point(158, 10) };
-            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(64, 38), Location = new Point(219, 10) };
-            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(56, 38), Location = new Point(288, 10) };
-            NeoButton t5 = new NeoButton { Text = "DECK", Size = new Size(54, 38), Location = new Point(349, 10) };
-            NeoButton t6 = new NeoButton { Text = "WEB", Size = new Size(48, 38), Location = new Point(408, 10) };
-            NeoButton t7 = new NeoButton { Text = "GUIDE", Size = new Size(58, 38), Location = new Point(461, 10) };
-            NeoButton t8 = new NeoButton { Text = "ABOUT", Size = new Size(58, 38), Location = new Point(524, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(66, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(54, 38), Location = new Point(88, 10) };
+            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(52, 38), Location = new Point(146, 10) };
+            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(58, 38), Location = new Point(202, 10) };
+            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(52, 38), Location = new Point(264, 10) };
+            NeoButton t5 = new NeoButton { Text = "DECK", Size = new Size(48, 38), Location = new Point(320, 10) };
+            NeoButton t6 = new NeoButton { Text = "CINEMA", Size = new Size(62, 38), Location = new Point(372, 10) };
+            NeoButton t7 = new NeoButton { Text = "WEB", Size = new Size(44, 38), Location = new Point(438, 10) };
+            NeoButton t8 = new NeoButton { Text = "GUIDE", Size = new Size(52, 38), Location = new Point(486, 10) };
+            NeoButton t9 = new NeoButton { Text = "ABOUT", Size = new Size(54, 38), Location = new Point(542, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
             t3.Click += (s, e) => { SwitchTab(3); if (string.IsNullOrWhiteSpace(_scrIpBox.Text)) DetectConsoleUsbIpAsync(); };
             t4.Click += (s, e) => { SwitchTab(4); DetectFfmpeg(); DetectTargetAsync(); };
             t5.Click += (s, e) => { SwitchTab(5); DetectTargetAsync(); LoadDeckIniFromDevice(); };
-            t6.Click += (s, e) => { SwitchTab(6); DetectTargetAsync(); RefreshWebSavedList(); };
-            t7.Click += (s, e) => SwitchTab(7);
+            t6.Click += (s, e) => { SwitchTab(6); DetectFfmpeg(); DetectYtDlp(); DetectTargetAsync(); RefreshCinemaQueue(); };
+            t7.Click += (s, e) => { SwitchTab(7); DetectTargetAsync(); RefreshWebSavedList(); };
             t8.Click += (s, e) => SwitchTab(8);
-            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8 };
+            t9.Click += (s, e) => SwitchTab(9);
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
 
-            _statusLocal = new Label { Location = new Point(594, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(594, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(608, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(608, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
@@ -556,6 +573,7 @@ namespace ProjectArcadiaManager
             _pageScreen = BuildScreenPage();
             _pageTools = BuildToolsPage();
             _pageDeck = BuildDeckPage();
+            _pageCinema = BuildCinemaPage();
             _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
@@ -565,6 +583,7 @@ namespace ProjectArcadiaManager
             host.Controls.Add(_pageScreen);
             host.Controls.Add(_pageTools);
             host.Controls.Add(_pageDeck);
+            host.Controls.Add(_pageCinema);
             host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
@@ -2123,6 +2142,547 @@ namespace ProjectArcadiaManager
             }
         }
 
+        private Panel BuildCinemaPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+
+            _cardCinGrab = new NeoCard { Dock = DockStyle.Fill, HeaderText = "VIDEO GRABBER  ->  ARCADIAFLIX (OFFLINE)", Margin = new Padding(2, 0, 8, 2) };
+            _cinToolLbl = new Label { Location = new Point(16, 38), Size = new Size(420, 20), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Checking yt-dlp & FFmpeg (headless, zero browser windows)..." };
+
+            Label uLbl = new Label { Text = "VIDEO LINK (YouTube, HLS .m3u8, DASH .mpd, MP4, any link)", Location = new Point(16, 62), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _cinUrlBox = new TextBox { Location = new Point(16, 80), Size = new Size(420, 25), Font = new Font("Consolas", 8.8f) };
+
+            Label rLbl = new Label { Text = "OPTIONAL REFERER HEADER (for protected HLS/stream links)", Location = new Point(16, 110), AutoSize = true, Font = new Font("Segoe UI", 7.6f, FontStyle.Bold) };
+            _cinRefBox = new TextBox { Location = new Point(16, 128), Size = new Size(420, 23), Font = new Font("Consolas", 8.4f) };
+
+            Label kLbl = new Label { Text = "TYPE", Location = new Point(16, 158), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _cinKindBox = new ComboBox { Location = new Point(16, 176), Size = new Size(146, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
+            _cinKindBox.Items.AddRange(new object[] { "TV Show Episode", "Movie" });
+            _cinKindBox.SelectedIndex = 0;
+
+            Label tLbl = new Label { Text = "SHOW / MOVIE TITLE  (for IMDb poster & grouping)", Location = new Point(172, 158), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _cinTitleBox = new TextBox { Location = new Point(172, 176), Size = new Size(264, 25), Font = new Font("Segoe UI", 9.0f, FontStyle.Bold) };
+
+            Label sLbl = new Label { Text = "SEASON", Location = new Point(16, 210), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _cinSeasonNum = new NumericUpDown { Location = new Point(16, 228), Size = new Size(72, 25), Minimum = 1, Maximum = 99, Value = 1 };
+            Label eLbl = new Label { Text = "EPISODE", Location = new Point(98, 210), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _cinEpNum = new NumericUpDown { Location = new Point(98, 228), Size = new Size(72, 25), Minimum = 1, Maximum = 999, Value = 1 };
+            Label etLbl = new Label { Text = "EPISODE TITLE (optional — auto-fetched from IMDb/Cinemeta)", Location = new Point(180, 210), AutoSize = true, Font = new Font("Segoe UI", 7.6f, FontStyle.Bold) };
+            _cinEpTitleBox = new TextBox { Location = new Point(180, 228), Size = new Size(256, 25), Font = new Font("Segoe UI", 8.8f) };
+
+            _cinFetchBtn = new NeoButton { Text = "FETCH IMDb POSTER & INFO", Location = new Point(16, 266), Size = new Size(204, 38) };
+            _cinFetchBtn.Click += (s, e) => FetchCinemaMetadataAsync();
+            _cinGrabBtn = new NeoButton { Text = "GRAB & COMPRESS (R36S)", Location = new Point(228, 266), Size = new Size(208, 38) };
+            _cinGrabBtn.Click += (s, e) => GrabAndCompressCinemaAsync();
+
+            _cinStatusLbl = new Label
+            {
+                Location = new Point(16, 316), Size = new Size(420, 118), Font = new Font("Segoe UI", 8.3f),
+                Text = "Compresses to 640x480 H.264 baseline (700k) + AAC 96k.\r\n" +
+                       "Saved strictly under games\\cinema\\ (never appears in Media > Videos).\r\n" +
+                       "No SD card plugged in? Staged in cinema-queue\\ until you click SYNC."
+            };
+
+            _cardCinGrab.Controls.AddRange(new Control[] { _cinToolLbl, uLbl, _cinUrlBox, rLbl, _cinRefBox, kLbl, _cinKindBox, tLbl, _cinTitleBox, sLbl, _cinSeasonNum, eLbl, _cinEpNum, etLbl, _cinEpTitleBox, _cinFetchBtn, _cinGrabBtn, _cinStatusLbl });
+
+            _cardCinQueue = new NeoCard { Dock = DockStyle.Fill, HeaderText = "IMDb PREVIEW  &  OFFLINE QUEUE SYNC", Margin = new Padding(8, 0, 2, 2) };
+            _cinPosterPic = new PictureBox { Location = new Point(16, 42), Size = new Size(104, 152), SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle };
+            _cinMetaLbl = new Label { Location = new Point(132, 42), Size = new Size(302, 152), Font = new Font("Segoe UI", 8.3f), Text = "Enter a Show/Movie title and click [FETCH IMDb POSTER & INFO] to preview poster, rating, cast & synopsis (no API key needed)." };
+
+            _cinTargetLbl = new Label { Location = new Point(16, 206), Size = new Size(418, 22), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Staged on PC (cinema-queue\\). Sync deletes PC copies after transfer." };
+            _cinQueueList = new ListBox { Location = new Point(16, 232), Size = new Size(418, 174), Font = new Font("Consolas", 8.6f) };
+
+            _cinSyncBtn = new NeoButton { Text = "SYNC QUEUE -> SD / CONSOLE", Location = new Point(16, 416), Size = new Size(236, 42) };
+            _cinSyncBtn.Click += (s, e) => SyncCinemaQueueAsync();
+            _cinRefreshBtn = new NeoButton { Text = "REFRESH", Location = new Point(260, 416), Size = new Size(84, 42) };
+            _cinRefreshBtn.Click += (s, e) => { DetectTargetAsync(); RefreshCinemaQueue(); };
+            _cinDelBtn = new NeoButton { Text = "DELETE", Location = new Point(352, 416), Size = new Size(82, 42) };
+            _cinDelBtn.Click += (s, e) => DeleteSelectedCinemaQueue();
+
+            _cardCinQueue.Controls.AddRange(new Control[] { _cinPosterPic, _cinMetaLbl, _cinTargetLbl, _cinQueueList, _cinSyncBtn, _cinRefreshBtn, _cinDelBtn });
+
+            grid.Controls.Add(_cardCinGrab, 0, 0);
+            grid.Controls.Add(_cardCinQueue, 1, 0);
+            p.Controls.Add(grid);
+            return p;
+        }
+
+        private void DetectYtDlp()
+        {
+            string found = "";
+            string local = Path.Combine(_exeDir, "yt-dlp.exe");
+            if (File.Exists(local)) found = local;
+            if (string.IsNullOrEmpty(found))
+            {
+                try
+                {
+                    var psi = new ProcessStartInfo("where.exe", "yt-dlp") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                    using (var pr = Process.Start(psi))
+                    {
+                        string o = pr.StandardOutput.ReadToEnd().Trim();
+                        pr.WaitForExit(3000);
+                        if (pr.ExitCode == 0 && !string.IsNullOrEmpty(o)) found = o.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Trim();
+                    }
+                }
+                catch { }
+            }
+            _ytDlpPath = found;
+            if (_cinToolLbl != null)
+            {
+                string ff = !string.IsNullOrEmpty(_ffmpegPath) ? "OK" : "MISSING";
+                string yd = !string.IsNullOrEmpty(_ytDlpPath) ? "OK" : "missing (direct/HLS only)";
+                _cinToolLbl.Text = "FFmpeg: " + ff + "   |   yt-dlp: " + yd + "   |   Headless (no popup windows)";
+            }
+        }
+
+        private static string CleanCinemaTitle(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string s = Regex.Replace(raw, @"\.(mp4|mkv|avi|mov|webm|m4v|ts)$", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(\[[^\]]*\]|\((?!(?:19|20)\d{2}\))[^)]*\))", " ");
+            s = Regex.Replace(s, @"\bS\d{1,2}[\s._-]*E\d{1,3}\b.*$", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\b(2160p|1080p|720p|480p|4k|web-?dl|webrip|bluray|bdrip|x264|x265|hevc|aac|hdr|yify|rarbg)\b", " ", RegexOptions.IgnoreCase);
+            s = s.Replace('.', ' ').Replace('_', ' ').Trim();
+            s = Regex.Replace(s, @"\s+", " ");
+            return s;
+        }
+
+        private static string SanitizeIniVal(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ").Trim();
+        }
+
+        private void FetchCinemaMetadataAsync()
+        {
+            string q = CleanCinemaTitle(_cinTitleBox.Text);
+            if (string.IsNullOrWhiteSpace(q))
+            {
+                MessageBox.Show("Enter a Show or Movie title first.", "Title Needed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            bool isShow = (_cinKindBox.SelectedIndex == 0);
+            int season = (int)_cinSeasonNum.Value;
+            int ep = (int)_cinEpNum.Value;
+            _cinFetchBtn.Enabled = false;
+            _cinFetchBtn.Text = "FETCHING...";
+            _cinMetaLbl.Text = "Looking up \"" + q + "\" on IMDb & Cinemeta (keyless)...";
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    // Keyless IMDb suggestion + Cinemeta lookup (same pipeline as PixelStreamer)
+                    char first = 'a';
+                    foreach (char c in q.ToLowerInvariant()) { if (char.IsLetterOrDigit(c)) { first = c; break; } }
+                    string enc = Uri.EscapeDataString(q.ToLowerInvariant());
+                    string suggJson = HttpGetTextWithCurlFallback("https://v3.sg.media-imdb.com/suggestion/" + first + "/" + enc + ".json", 10);
+                    string imdbId = "", title = q, year = "", cast = "", posterUrl = "", backdropUrl = "", overview = "", rating = "", genres = "";
+                    string epTitle = "", epOv = "", epDur = "";
+
+                    if (!string.IsNullOrEmpty(suggJson))
+                    {
+                        Match idm = Regex.Match(suggJson, "\"id\"\\s*:\\s*\"(tt\\d+)\"");
+                        if (idm.Success) imdbId = idm.Groups[1].Value;
+                        Match lm = Regex.Match(suggJson, "\"l\"\\s*:\\s*\"([^\"]+)\"");
+                        if (lm.Success) title = lm.Groups[1].Value;
+                        Match ym = Regex.Match(suggJson, "\"y\"\\s*:\\s*(\\d{4})");
+                        if (ym.Success) year = ym.Groups[1].Value;
+                        Match sm = Regex.Match(suggJson, "\"s\"\\s*:\\s*\"([^\"]+)\"");
+                        if (sm.Success) cast = sm.Groups[1].Value;
+                        Match pm = Regex.Match(suggJson, "\"imageUrl\"\\s*:\\s*\"([^\"]+)\"");
+                        if (pm.Success) posterUrl = Regex.Replace(pm.Groups[1].Value, @"\._V1_.*\.jpg$", "._V1_UX600_.jpg");
+                    }
+
+                    if (!string.IsNullOrEmpty(imdbId))
+                    {
+                        backdropUrl = "https://images.metahub.space/background/medium/" + imdbId + "/img";
+                        if (string.IsNullOrEmpty(posterUrl)) posterUrl = "https://images.metahub.space/poster/medium/" + imdbId + "/img";
+                        string cType = isShow ? "series" : "movie";
+                        string cmJson = HttpGetTextWithCurlFallback("https://v3-cinemeta.strem.io/meta/" + cType + "/" + imdbId + ".json", 10);
+                        if (!string.IsNullOrEmpty(cmJson))
+                        {
+                            string cn = ExtractJsonString(cmJson, "name"); if (!string.IsNullOrEmpty(cn)) title = cn;
+                            string cr = ExtractJsonString(cmJson, "imdbRating"); if (!string.IsNullOrEmpty(cr)) rating = cr;
+                            string cd = ExtractJsonString(cmJson, "description"); if (!string.IsNullOrEmpty(cd)) overview = cd;
+                            string cri = ExtractJsonString(cmJson, "releaseInfo"); if (!string.IsNullOrEmpty(cri) && cri.Length >= 4) year = cri.Substring(0, 4);
+                            Match gm = Regex.Match(cmJson, "\"genres\"\\s*:\\s*\\[([^\\]]+)\\]");
+                            if (gm.Success)
+                            {
+                                var gList = new List<string>();
+                                foreach (Match gi in Regex.Matches(gm.Groups[1].Value, "\"([^\"]+)\""))
+                                    if (gList.Count < 3) gList.Add(gi.Groups[1].Value);
+                                genres = string.Join(" · ", gList);
+                            }
+                            if (isShow)
+                            {
+                                Match em = Regex.Match(cmJson, "\"season\"\\s*:\\s*" + season + "\\s*,\\s*\"(?:number|episode)\"\\s*:\\s*" + ep + "[^\\}]*\"name\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
+                                if (em.Success) epTitle = em.Groups[1].Value;
+                                Match eov = Regex.Match(cmJson, "\"season\"\\s*:\\s*" + season + "\\s*,\\s*\"(?:number|episode)\"\\s*:\\s*" + ep + "[^\\}]*\"overview\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
+                                if (eov.Success) epOv = eov.Groups[1].Value;
+                                epDur = "S" + season + "E" + ep;
+                            }
+                        }
+                    }
+
+                    Image previewImg = null;
+                    if (!string.IsNullOrEmpty(posterUrl))
+                    {
+                        try
+                        {
+                            using (WebClient wc = new WebClient())
+                            {
+                                wc.Headers.Add("User-Agent", "Mozilla/5.0");
+                                byte[] bytes = wc.DownloadData(posterUrl);
+                                using (var ms = new MemoryStream(bytes)) previewImg = Image.FromStream(ms);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    Invoke((Action)(() =>
+                    {
+                        _cinImdbId = imdbId; _cinYear = year; _cinRating = rating; _cinGenres = genres; _cinCast = cast; _cinOverview = overview;
+                        _cinPosterUrl = posterUrl; _cinBackdropUrl = backdropUrl;
+                        _cinEpTitleFetched = epTitle; _cinEpOverviewFetched = epOv; _cinEpDurFetched = epDur;
+                        if (!string.IsNullOrEmpty(title)) _cinTitleBox.Text = title;
+                        if (isShow && !string.IsNullOrEmpty(epTitle) && string.IsNullOrWhiteSpace(_cinEpTitleBox.Text)) _cinEpTitleBox.Text = epTitle;
+                        if (_cinPosterPic.Image != null) _cinPosterPic.Image.Dispose();
+                        _cinPosterPic.Image = previewImg;
+                        _cinMetaLbl.Text = title + (string.IsNullOrEmpty(year) ? "" : " (" + year + ")") +
+                            (string.IsNullOrEmpty(rating) ? "" : "\r\nIMDb: " + rating + " / 10") +
+                            (string.IsNullOrEmpty(genres) ? "" : "\r\n" + genres) +
+                            (string.IsNullOrEmpty(imdbId) ? "" : "\r\nID: " + imdbId) +
+                            (string.IsNullOrEmpty(overview) ? "\r\n(No synopsis found)" : "\r\n\r\n" + (overview.Length > 190 ? overview.Substring(0, 190) + "..." : overview));
+                        _cinFetchBtn.Enabled = true;
+                        _cinFetchBtn.Text = "FETCH IMDb POSTER & INFO";
+                        Log("[Cinema] Fetched IMDb metadata for " + title + (string.IsNullOrEmpty(imdbId) ? "" : " (" + imdbId + ")"));
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        _cinFetchBtn.Enabled = true;
+                        _cinFetchBtn.Text = "FETCH IMDb POSTER & INFO";
+                        _cinMetaLbl.Text = "Lookup failed: " + ex.Message;
+                    }));
+                }
+            });
+        }
+
+        private static void SaveResizedJpeg(string url, string outPath, int targetW, int targetH)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try
+            {
+                using (WebClient wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "Mozilla/5.0");
+                    byte[] data = wc.DownloadData(url);
+                    using (var ms = new MemoryStream(data))
+                    using (var src = Image.FromStream(ms))
+                    using (var bmp = new Bitmap(targetW, targetH))
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        // Cover crop cleanly
+                        double sr = (double)src.Width / src.Height;
+                        double dr = (double)targetW / targetH;
+                        Rectangle srcRect;
+                        if (sr > dr)
+                        {
+                            int nw = (int)(src.Height * dr);
+                            srcRect = new Rectangle((src.Width - nw) / 2, 0, nw, src.Height);
+                        }
+                        else
+                        {
+                            int nh = (int)(src.Width / dr);
+                            srcRect = new Rectangle(0, (src.Height - nh) / 2, src.Width, nh);
+                        }
+                        g.DrawImage(src, new Rectangle(0, 0, targetW, targetH), srcRect, GraphicsUnit.Pixel);
+                        bmp.Save(outPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private string GetCinemaQueueRoot() { return Path.Combine(_exeDir, "cinema-queue"); }
+
+        private void GrabAndCompressCinemaAsync()
+        {
+            string url = _cinUrlBox.Text.Trim();
+            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("Paste a valid http:// or https:// video link first.", "Invalid Link", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (string.IsNullOrEmpty(_ffmpegPath)) DetectFfmpeg();
+            if (string.IsNullOrEmpty(_ffmpegPath))
+            {
+                MessageBox.Show("FFmpeg is required to compress videos for the R36S.", "FFmpeg Missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (string.IsNullOrEmpty(_ytDlpPath)) DetectYtDlp();
+
+            string referer = _cinRefBox.Text.Trim();
+            bool isShow = (_cinKindBox.SelectedIndex == 0);
+            string title = string.IsNullOrWhiteSpace(_cinTitleBox.Text) ? (isShow ? "My Show" : "My Movie") : _cinTitleBox.Text.Trim();
+            int season = (int)_cinSeasonNum.Value;
+            int ep = (int)_cinEpNum.Value;
+            string epTitle = string.IsNullOrWhiteSpace(_cinEpTitleBox.Text) ? _cinEpTitleFetched : _cinEpTitleBox.Text.Trim();
+            string epOv = _cinEpOverviewFetched;
+            string slug = Slugify(title);
+            string sub = isShow ? "shows" : "movies";
+            string fileStem = isShow ? string.Format("S{0:D2}E{1:D2}", season, ep) : "movie";
+
+            string pUrl = _cinPosterUrl, bUrl = _cinBackdropUrl;
+            string mYear = _cinYear, mRating = _cinRating, mGenres = _cinGenres, mCast = _cinCast, mOv = _cinOverview, mImdb = _cinImdbId;
+
+            _cinGrabBtn.Enabled = false;
+            _cinGrabBtn.Text = "GRABBING...";
+            _cinStatusLbl.Text = "Downloading headlessly (no popup windows)...";
+
+            Task.Run(() =>
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "arcadia-cinema-dl");
+                Directory.CreateDirectory(tmpDir);
+                string rawFile = Path.Combine(tmpDir, "raw_" + DateTime.UtcNow.Ticks + ".mp4");
+                try
+                {
+                    // 1. Download via yt-dlp (headless, supports YouTube/HLS/DASH/social/direct) OR ffmpeg direct/HLS fallback
+                    bool downloaded = false;
+                    if (!string.IsNullOrEmpty(_ytDlpPath))
+                    {
+                        string refArg = string.IsNullOrEmpty(referer) ? "" : " --referer \"" + referer + "\"";
+                        string yArgs = "--no-warnings --no-playlist -f \"bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best\" --merge-output-format mp4" +
+                                       refArg + " -o \"" + rawFile + "\" \"" + url + "\"";
+                        var psi = new ProcessStartInfo(_ytDlpPath, yArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+                        using (var pr = Process.Start(psi))
+                        {
+                            pr.StandardOutput.ReadToEnd();
+                            pr.StandardError.ReadToEnd();
+                            pr.WaitForExit();
+                            downloaded = (pr.ExitCode == 0 && File.Exists(rawFile) && new FileInfo(rawFile).Length > 10000);
+                        }
+                    }
+                    if (!downloaded)
+                    {
+                        string hdr = string.IsNullOrEmpty(referer) ? "" : "-headers \"Referer: " + referer + "\r\nUser-Agent: Mozilla/5.0\r\n\" ";
+                        string fArgs = "-y " + hdr + "-i \"" + url + "\" -c copy \"" + rawFile + "\"";
+                        var psi = new ProcessStartInfo(_ffmpegPath, fArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                        using (var pr = Process.Start(psi))
+                        {
+                            pr.StandardError.ReadToEnd();
+                            pr.WaitForExit();
+                            downloaded = (pr.ExitCode == 0 && File.Exists(rawFile) && new FileInfo(rawFile).Length > 10000);
+                        }
+                    }
+                    if (!downloaded) throw new Exception("Could not download video from this link (try adding a Referer header if protected).");
+
+                    Invoke((Action)(() => { _cinStatusLbl.Text = "Compressing to R36S 640x480 H.264 baseline (700k)..."; }));
+
+                    // Determine destination: directly to SD\nzeus\games\cinema\ if plugged in, ELSE PC temp queue\cinema-queue\
+                    bool directSd = !string.IsNullOrEmpty(_detectedSdRoot);
+                    string targetRoot = directSd ? Path.Combine(_detectedSdRoot, "cinema") : GetCinemaQueueRoot();
+                    string destDir = Path.Combine(targetRoot, sub, slug);
+                    Directory.CreateDirectory(destDir);
+
+                    string finalMp4 = Path.Combine(destDir, fileStem + ".mp4");
+                    string cArgs = "-y -i \"" + rawFile + "\" -vf \"scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,fps=30\" " +
+                                   "-c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p -b:v 700k -maxrate 900k -bufsize 1200k " +
+                                   "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + finalMp4 + "\"";
+                    var cpsi = new ProcessStartInfo(_ffmpegPath, cArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                    using (var pr = Process.Start(cpsi))
+                    {
+                        pr.StandardError.ReadToEnd();
+                        pr.WaitForExit();
+                        if (pr.ExitCode != 0 || !File.Exists(finalMp4)) throw new Exception("FFmpeg compression failed (code " + pr.ExitCode + ").");
+                    }
+
+                    // Save poster, backdrop, meta.ini & episode .ini
+                    if (!File.Exists(Path.Combine(destDir, "poster.jpg")) && !string.IsNullOrEmpty(pUrl))
+                        SaveResizedJpeg(pUrl, Path.Combine(destDir, "poster.jpg"), 180, 270);
+                    if (!File.Exists(Path.Combine(destDir, "backdrop.jpg")) && !string.IsNullOrEmpty(bUrl))
+                        SaveResizedJpeg(bUrl, Path.Combine(destDir, "backdrop.jpg"), 640, 360);
+
+                    string metaIni =
+                        "type=" + (isShow ? "show" : "movie") + "\n" +
+                        "title=" + SanitizeIniVal(title) + "\n" +
+                        "year=" + SanitizeIniVal(mYear) + "\n" +
+                        "rating=" + SanitizeIniVal(mRating) + "\n" +
+                        "genres=" + SanitizeIniVal(mGenres) + "\n" +
+                        "cast=" + SanitizeIniVal(mCast) + "\n" +
+                        "overview=" + SanitizeIniVal(mOv) + "\n" +
+                        "imdb=" + SanitizeIniVal(mImdb) + "\n";
+                    File.WriteAllText(Path.Combine(destDir, "meta.ini"), metaIni, new System.Text.UTF8Encoding(false));
+
+                    if (isShow)
+                    {
+                        string epIni =
+                            "season=" + season + "\n" +
+                            "episode=" + ep + "\n" +
+                            "title=" + SanitizeIniVal(string.IsNullOrEmpty(epTitle) ? ("Episode " + ep) : epTitle) + "\n" +
+                            "overview=" + SanitizeIniVal(epOv) + "\n" +
+                            "duration=S" + season + "E" + ep + "\n";
+                        File.WriteAllText(Path.Combine(destDir, fileStem + ".ini"), epIni, new System.Text.UTF8Encoding(false));
+                    }
+
+                    long mb = Math.Max(1, new FileInfo(finalMp4).Length / 1048576);
+                    string where = directSd ? ("SD:\\nzeus\\games\\cinema\\" + sub + "\\" + slug + "\\") : ("PC Queue (cinema-queue\\" + sub + "\\" + slug + "\\) — click SYNC when SD/USB is plugged in!");
+
+                    Invoke((Action)(() =>
+                    {
+                        _cinGrabBtn.Enabled = true;
+                        _cinGrabBtn.Text = "GRAB & COMPRESS (R36S)";
+                        _cinStatusLbl.Text = "Done! " + fileStem + ".mp4 (" + mb + " MB)\r\nSaved to: " + where;
+                        Log("[Cinema] Ready: " + title + " " + fileStem + " (" + mb + " MB) -> " + where);
+                        if (isShow) _cinEpNum.Value = Math.Min(999, ep + 1);
+                        RefreshCinemaQueue();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        _cinGrabBtn.Enabled = true;
+                        _cinGrabBtn.Text = "GRAB & COMPRESS (R36S)";
+                        _cinStatusLbl.Text = "Error: " + ex.Message;
+                        Log("[Cinema] Error: " + ex.Message);
+                    }));
+                }
+                finally
+                {
+                    try { if (File.Exists(rawFile)) File.Delete(rawFile); } catch { }
+                }
+            });
+        }
+
+        private void RefreshCinemaQueue()
+        {
+            if (_cinQueueList == null) return;
+            _cinQueueList.Items.Clear();
+            _cinQueueDirs.Clear();
+            if (_cinTargetLbl != null)
+            {
+                _cinTargetLbl.Text = !string.IsNullOrEmpty(_detectedSdRoot)
+                    ? "Target: SD Card (" + _detectedSdRoot + "\\cinema\\) — SYNC moves queued files & deletes PC copies"
+                    : (_detectedMtp ? "Target: USB MTP (Games\\cinema\\) — SYNC moves queued files & deletes PC copies"
+                                    : "No SD/USB detected — downloads stay in cinema-queue\\ until you click SYNC.");
+            }
+            string qRoot = GetCinemaQueueRoot();
+            if (!Directory.Exists(qRoot)) return;
+            foreach (string sub in new[] { "shows", "movies" })
+            {
+                string sd = Path.Combine(qRoot, sub);
+                if (!Directory.Exists(sd)) continue;
+                foreach (string dir in Directory.GetDirectories(sd))
+                {
+                    long bytes = 0; int mp4s = 0;
+                    foreach (string f in Directory.GetFiles(dir))
+                    {
+                        bytes += new FileInfo(f).Length;
+                        if (f.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) mp4s++;
+                    }
+                    if (mp4s == 0 && bytes == 0) continue;
+                    string tag = sub == "shows" ? "[SHOW]" : "[MOVIE]";
+                    _cinQueueDirs.Add(dir);
+                    _cinQueueList.Items.Add(tag + " " + Path.GetFileName(dir) + "  (" + mp4s + " video, " + Math.Max(1, bytes / 1048576) + " MB)");
+                }
+            }
+        }
+
+        private void DeleteSelectedCinemaQueue()
+        {
+            int idx = _cinQueueList.SelectedIndex;
+            if (idx < 0 || idx >= _cinQueueDirs.Count) return;
+            try
+            {
+                Directory.Delete(_cinQueueDirs[idx], true);
+                Log("[Cinema] Deleted queued item " + Path.GetFileName(_cinQueueDirs[idx]));
+                RefreshCinemaQueue();
+            }
+            catch (Exception ex) { _cinStatusLbl.Text = "Delete failed: " + ex.Message; }
+        }
+
+        private void SyncCinemaQueueAsync()
+        {
+            string qRoot = GetCinemaQueueRoot();
+            if (!Directory.Exists(qRoot)) { _cinStatusLbl.Text = "Queue is empty."; return; }
+            if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
+            {
+                MessageBox.Show("Plug in your R36S SD card (mount via ACTIONS > Open Card) or connect USB MTP first.\r\n\r\nYour downloads are safely waiting in:\r\n" + qRoot, "No Device Connected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            _cinSyncBtn.Enabled = false;
+            _cinSyncBtn.Text = "SYNCING...";
+            _cinStatusLbl.Text = "Syncing queued Cinema shows/movies & freeing PC disk space...";
+
+            Task.Run(() =>
+            {
+                int moved = 0;
+                try
+                {
+                    foreach (string sub in new[] { "shows", "movies" })
+                    {
+                        string srcSub = Path.Combine(qRoot, sub);
+                        if (!Directory.Exists(srcSub)) continue;
+                        foreach (string srcDir in Directory.GetDirectories(srcSub))
+                        {
+                            string slug = Path.GetFileName(srcDir);
+                            string[] files = Directory.GetFiles(srcDir);
+                            if (files.Length == 0) { Directory.Delete(srcDir, true); continue; }
+                            foreach (string f in files)
+                            {
+                                string fn = Path.GetFileName(f);
+                                long srcLen = new FileInfo(f).Length;
+                                if (!string.IsNullOrEmpty(_detectedSdRoot))
+                                {
+                                    string dstDir = Path.Combine(_detectedSdRoot, "cinema", sub, slug);
+                                    Directory.CreateDirectory(dstDir);
+                                    string dst = Path.Combine(dstDir, fn);
+                                    File.Copy(f, dst, true);
+                                    if (!File.Exists(dst) || new FileInfo(dst).Length != srcLen)
+                                        throw new Exception("Verify failed after copying " + fn);
+                                }
+                                else
+                                {
+                                    CopyFileToMtpStorage(f, "Games", "cinema\\" + sub + "\\" + slug);
+                                }
+                                // Verified on device -> delete from PC queue immediately!
+                                File.Delete(f);
+                                moved++;
+                            }
+                            if (Directory.GetFileSystemEntries(srcDir).Length == 0) Directory.Delete(srcDir, true);
+                        }
+                    }
+                    Invoke((Action)(() =>
+                    {
+                        _cinSyncBtn.Enabled = true;
+                        _cinSyncBtn.Text = "SYNC QUEUE -> SD / CONSOLE";
+                        _cinStatusLbl.Text = "Synced " + moved + " file(s) to " + (!string.IsNullOrEmpty(_detectedSdRoot) ? "SD:\\nzeus\\games\\cinema\\" : "USB MTP Games\\cinema\\") + "\r\nRemoved media copies from PC queue!";
+                        Log("[Cinema] Synced " + moved + " file(s) and cleaned PC queue.");
+                        RefreshCinemaQueue();
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        _cinSyncBtn.Enabled = true;
+                        _cinSyncBtn.Text = "SYNC QUEUE -> SD / CONSOLE";
+                        _cinStatusLbl.Text = "Sync error: " + ex.Message;
+                        Log("[Cinema] Sync error: " + ex.Message);
+                        RefreshCinemaQueue();
+                    }));
+                }
+            });
+        }
+
         private Panel BuildWebPage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -2956,15 +3516,16 @@ namespace ProjectArcadiaManager
             _pageScreen.Visible = (idx == 3);
             _pageTools.Visible = (idx == 4);
             _pageDeck.Visible = (idx == 5);
-            _pageWeb.Visible = (idx == 6);
-            _pageGuide.Visible = (idx == 7);
-            _pageAbout.Visible = (idx == 8);
+            _pageCinema.Visible = (idx == 6);
+            _pageWeb.Visible = (idx == 7);
+            _pageGuide.Visible = (idx == 8);
+            _pageAbout.Visible = (idx == 9);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Yellow, _th.Violet, _th.Yellow, _th.Lime };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Yellow, _th.Coral, _th.Violet, _th.Yellow, _th.Lime };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -2990,8 +3551,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardDeckGrid, _cardDeckEdit, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardDeckGrid, _cardDeckEdit, _cardCinGrab, _cardCinQueue, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Coral, _th.Yellow, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -3109,6 +3670,21 @@ namespace ProjectArcadiaManager
                 _deckKindBox.BackColor = _th.LogBg; _deckKindBox.ForeColor = _th.Text;
                 foreach (Label dl in new[] { _deckTargetLbl, _deckHelpLbl, _deckStatusLbl }) { dl.ForeColor = _th.Text; dl.BackColor = _th.Card; }
                 RefreshDeckGridUI();
+            }
+            if (_cinFetchBtn != null)
+            {
+                _cinFetchBtn.FillColor = _th.Yellow; _cinFetchBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _cinGrabBtn.FillColor = _th.Coral; _cinGrabBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _cinSyncBtn.FillColor = _th.Mint; _cinSyncBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _cinRefreshBtn.FillColor = _th.NeutralBtn; _cinRefreshBtn.InkColor = _th.Text;
+                _cinDelBtn.FillColor = _th.Coral; _cinDelBtn.InkColor = Color.FromArgb(17, 17, 17);
+                foreach (NeoButton cb in new[] { _cinFetchBtn, _cinGrabBtn, _cinSyncBtn, _cinRefreshBtn, _cinDelBtn })
+                { cb.BorderColor = _th.Border; cb.ShadowColor = _th.Shadow; cb.Invalidate(); }
+                foreach (TextBox tb in new[] { _cinUrlBox, _cinRefBox, _cinTitleBox, _cinEpTitleBox }) { tb.BackColor = _th.LogBg; tb.ForeColor = _th.Text; }
+                _cinKindBox.BackColor = _th.LogBg; _cinKindBox.ForeColor = _th.Text;
+                _cinQueueList.BackColor = _th.LogBg; _cinQueueList.ForeColor = _th.Text;
+                _cinPosterPic.BackColor = _th.LogBg;
+                foreach (Label cl in new[] { _cinToolLbl, _cinStatusLbl, _cinMetaLbl, _cinTargetLbl }) { cl.ForeColor = _th.Text; cl.BackColor = _th.Card; }
             }
             if (_webFetchBtn != null)
             {
