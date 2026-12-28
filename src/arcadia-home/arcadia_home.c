@@ -348,8 +348,78 @@ static int g_music_idx = -1;
 static int g_music_paused = 0;
 static int g_music_view = 0; /* 0 = list, 1 = iPod Classic Now Playing, 2 = Full Lyrics, 3 = Cover Flow */
 static int g_swap_lr_music = 1; /* 1 = flip L1/R1 & L2/R2 in Music for R36S V2.7 clone shoulder polarity */
+static char g_console_product[48] = "R36S V2.7";
+static char g_console_model[48]   = "HC16E3100";
+static char g_console_soc[32]     = "hichip";
+static int g_console_has_shared_sticks = 1;
 static int g_bat_adc_raw = -1, g_bat_ref_raw = -1, g_bat_chg_raw = -1;
 static char g_bat_status_str[24] = "";
+
+static void trim_nl(char *s) {
+    char *p = strpbrk(s, "\r\n");
+    if (p) *p = '\0';
+}
+
+static void load_console_conf(void) {
+    /* 1. Try explicit per-console config (/etc/arcadia/console.conf or /etc/nzeus/console.conf) */
+    const char *paths[2] = { "/etc/arcadia/console.conf", "/etc/nzeus/console.conf" };
+    int loaded = 0;
+    for (int i = 0; i < 2 && !loaded; i++) {
+        FILE *f = fopen(paths[i], "r");
+        if (!f) continue;
+        loaded = 1;
+        char ln[192];
+        while (fgets(ln, sizeof ln, f)) {
+            trim_nl(ln);
+            if (!ln[0] || ln[0] == '#') continue;
+            char *eq = strchr(ln, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            char *k = ln, *v = eq + 1;
+            if (!strcmp(k, "product") || !strcmp(k, "NAME"))
+                snprintf(g_console_product, sizeof g_console_product, "%s", v);
+            else if (!strcmp(k, "model") || !strcmp(k, "SOC"))
+                snprintf(g_console_model, sizeof g_console_model, "%s", v);
+            else if (!strcmp(k, "soc_family") || !strcmp(k, "BOARD"))
+                snprintf(g_console_soc, sizeof g_console_soc, "%s", v);
+            else if (!strcmp(k, "swap_lr_music"))
+                g_swap_lr_music = (atoi(v) != 0);
+            else if (!strcmp(k, "shared_sticks"))
+                g_console_has_shared_sticks = (atoi(v) != 0);
+        }
+        fclose(f);
+    }
+    if (loaded) return;
+
+    /* 2. Auto-detect via /proc/device-tree/model when running without console.conf */
+    FILE *mf = fopen("/proc/device-tree/model", "r");
+    if (mf) {
+        char md[128] = "";
+        size_t n = fread(md, 1, sizeof md - 1, mf);
+        fclose(mf);
+        md[n] = '\0';
+        trim_nl(md);
+        if (strcasestr(md, "rk3326") || strcasestr(md, "r36s-v12") || strcasestr(md, "r36h") ||
+            strcasestr(md, "rg351") || strcasestr(md, "r35s")) {
+            snprintf(g_console_product, sizeof g_console_product, "%s",
+                     strcasestr(md, "r36h") ? "R36H" : "R36S (RK3326)");
+            snprintf(g_console_model, sizeof g_console_model, "RK3326");
+            snprintf(g_console_soc, sizeof g_console_soc, "rk3326");
+            g_swap_lr_music = 0;
+            g_console_has_shared_sticks = 0;
+        } else if (strcasestr(md, "a33") || strcasestr(md, "sun8i") || strcasestr(md, "ga36")) {
+            snprintf(g_console_product, sizeof g_console_product, "R36S (GA36-A33)");
+            snprintf(g_console_model, sizeof g_console_model, "Allwinner A33");
+            snprintf(g_console_soc, sizeof g_console_soc, "a33");
+            g_swap_lr_music = 0;
+            g_console_has_shared_sticks = 0;
+        } else if (md[0] && !strcasestr(md, "hc16") && !strcasestr(md, "hichip")) {
+            snprintf(g_console_product, sizeof g_console_product, "%.40s", md);
+            g_swap_lr_music = 0;
+            g_console_has_shared_sticks = 0;
+        }
+    }
+}
 
 #define MAX_CF_CACHE 16
 #define CF_SZ 128
@@ -1266,18 +1336,41 @@ static int hw_apply_volume(int pct) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     g_volume = pct;
-    int byte = (pct * pct * 255 + 5000) / 10000;
     int fd = open("/dev/snd/controlC0", O_RDWR | O_CLOEXEC);
     if (fd < 0) return -1;
-    struct snd_ctl_elem_value v;
-    memset(&v, 0, sizeof v);
-    v.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
-    snprintf((char *)v.id.name, sizeof v.id.name, "Master Playback Volume");
-    for (size_t i = 0; i < sizeof v.value.integer.value / sizeof v.value.integer.value[0]; i++)
-        v.value.integer.value[i] = byte;
-    int r = ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v);
+    static const char *const k_mixers[] = {
+        "Master Playback Volume", /* HiChip E3100 */
+        "Playback",               /* Rockchip RK817 (R36S/R36H RK3326) */
+        "Playback Volume",
+        "DAC Playback Volume",    /* Allwinner A33 sunxi codec */
+        "Headphone Playback Volume",
+        "Speaker Playback Volume"
+    };
+    int r = -1;
+    for (size_t m = 0; m < sizeof k_mixers / sizeof k_mixers[0]; m++) {
+        struct snd_ctl_elem_info info;
+        memset(&info, 0, sizeof info);
+        info.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+        snprintf((char *)info.id.name, sizeof info.id.name, "%s", k_mixers[m]);
+        if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0) continue;
+        long lo = info.value.integer.min;
+        long hi = info.value.integer.max;
+        if (hi <= lo) continue;
+        long val = lo + ((long)(pct * pct) * (hi - lo) + 5000L) / 10000L;
+        if (val < lo) val = lo;
+        if (val > hi) val = hi;
+        struct snd_ctl_elem_value v;
+        memset(&v, 0, sizeof v);
+        v.id.iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+        snprintf((char *)v.id.name, sizeof v.id.name, "%s", k_mixers[m]);
+        unsigned cnt = info.count ? info.count : 2;
+        if (cnt > 8) cnt = 8;
+        for (unsigned i = 0; i < cnt; i++)
+            v.value.integer.value[i] = val;
+        if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v) == 0) { r = 0; break; }
+    }
     close(fd);
-    return r < 0 ? -1 : 0;
+    return r;
 }
 
 static int hw_apply_speaker(int on) {
@@ -3056,17 +3149,47 @@ static void update_status(uint64_t cur_ms) {
             closedir(pd);
         }
     }
+    int raw = -1;
+    int chg = -1;
+    g_bat_status_str[0] = '\0';
     {
-        FILE *sf = fopen("/sys/class/power_supply/battery/status", "r");
-        if (sf) {
-            if (fgets(g_bat_status_str, sizeof g_bat_status_str, sf)) {
-                char *nl = strpbrk(g_bat_status_str, "\r\n"); if (nl) *nl = '\0';
+        /* Generic multi-SoC scan: works on HiChip (battery/charger), RK3326 (rk817-battery/rk817-charger),
+         * and Allwinner A33 (axp20x-battery/axp20x-usb) */
+        DIR *ps = opendir("/sys/class/power_supply");
+        if (ps) {
+            struct dirent *de;
+            while ((de = readdir(ps))) {
+                if (de->d_name[0] == '.') continue;
+                char tp[256], tstr[32] = "";
+                snprintf(tp, sizeof tp, "/sys/class/power_supply/%s/type", de->d_name);
+                FILE *tf = fopen(tp, "r");
+                if (tf) {
+                    if (fgets(tstr, sizeof tstr, tf)) trim_nl(tstr);
+                    fclose(tf);
+                }
+                if (!strcasecmp(tstr, "Battery") && raw < 0) {
+                    char cp[256], sp[256];
+                    snprintf(cp, sizeof cp, "/sys/class/power_supply/%s/capacity", de->d_name);
+                    int c = read_int_file(cp);
+                    if (c >= 0 && c <= 100) raw = c;
+                    snprintf(sp, sizeof sp, "/sys/class/power_supply/%s/status", de->d_name);
+                    FILE *sf = fopen(sp, "r");
+                    if (sf) {
+                        if (fgets(g_bat_status_str, sizeof g_bat_status_str, sf)) trim_nl(g_bat_status_str);
+                        fclose(sf);
+                    }
+                } else if (!strcasecmp(tstr, "USB") || !strcasecmp(tstr, "Mains")) {
+                    char op[256];
+                    snprintf(op, sizeof op, "/sys/class/power_supply/%s/online", de->d_name);
+                    int o = read_int_file(op);
+                    if (o == 1) chg = 1;
+                    else if (o == 0 && chg < 0) chg = 0;
+                }
             }
-            fclose(sf);
+            closedir(ps);
         }
     }
-
-    int raw = read_int_file("/sys/class/power_supply/battery/capacity");
+    if (raw < 0) raw = read_int_file("/sys/class/power_supply/battery/capacity");
     if (raw < 0) raw = read_int_file("/sys/class/power_supply/BAT0/capacity");
     if (raw < 0) {
         /* HiChip fallback: stock_levels (~128 empty .. ~175 full) */
@@ -3088,8 +3211,9 @@ static void update_status(uint64_t cur_ms) {
         g_bat_smooth = sum / g_bat_filled;
     }
 
-    int chg = read_int_file("/sys/class/power_supply/charger/online");
+    if (chg < 0) chg = read_int_file("/sys/class/power_supply/charger/online");
     int new_chg = (chg >= 0) ? (chg == 1) : (stock_level_val("charger") >= 64);
+    if (!strcasecmp(g_bat_status_str, "Charging")) new_chg = 1;
     if (g_prev_charging == 0 && new_chg == 1) g_charge_anim_t = 2.6f;
     g_prev_charging = new_chg;
     g_charging = new_chg;
@@ -3843,7 +3967,7 @@ static void render_settings(const Theme *th) {
         else
             snprintf(bat_s, sizeof bat_s, "%d%% %s", g_bat_smooth, g_charging ? "(Chg)" : "");
         const char *klabels[5] = { "Product", "Model", "OS", "Battery", "Games" };
-        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1.5", bat_s, games_s };
+        const char *kvals[5]   = { g_console_product, g_console_model, "Arcadia v2.1.5", bat_s, games_s };
         for (int i = 0; i < 5; i++) {
             int rowy = 174 + i * 30;
             draw_text_sz(tx, rowy, klabels[i], 0, th->muted, 255);
@@ -5605,9 +5729,14 @@ static void render_controller(const Theme *th) {
     draw_text_sz(22, 228, "D-Pad -> Left Stick", 0, th->accent, 255);
     draw_text_sz(22, 250, "FN+SEL -> Stick / Hat", 0, th->muted, 255);
     draw_text_sz(22, 272, "         / Both", 0, th->muted, 255);
-    draw_text_sz(22, 310, "Note: R36S V2.7 clone", 0, th->muted, 255);
-    draw_text_sz(22, 330, "sticks share PCB traces", 0, th->muted, 255);
-    draw_text_sz(22, 350, "with D-Pad & ABXY.", 0, th->muted, 255);
+    if (g_console_has_shared_sticks) {
+        draw_text_sz(22, 310, "Note: R36S V2.7 clone", 0, th->muted, 255);
+        draw_text_sz(22, 330, "sticks share PCB traces", 0, th->muted, 255);
+        draw_text_sz(22, 350, "with D-Pad & ABXY.", 0, th->muted, 255);
+    } else {
+        draw_text_sz(22, 310, "Independent dual sticks", 0, th->muted, 255);
+        draw_text_sz(22, 330, "via ADC/EV_ABS.", 0, th->muted, 255);
+    }
 
     draw_text_sz(446, 146, "RIGHT SIDE", 0, badge, 255);
     draw_text_sz(446, 174, "R1 -> RB", 0, th->text, 255);
@@ -6595,8 +6724,12 @@ static void launch_game_path(const char *path, int cidx) {
             /* Inject universal fast-forward shim (FN+R2/L2: 1x/1.5x/1.75x/2x/3x + top-right HUD badge) */
             if (access("/usr/local/lib/arcadia/libarcadia_ff.so", R_OK) == 0)
                 setenv("LD_PRELOAD", "/usr/local/lib/arcadia/libarcadia_ff.so", 1);
-            /* -m int uses fast exact integer scaling on 640x480 (no slow fractional CPU scaling!) */
-            execl(emu_bin, "nzeus-emulators", "--play", "-m", "int", core_path, path, save_dir, (char *)NULL);
+            if (access(emu_bin, X_OK) == 0) {
+                /* -m int uses fast exact integer scaling on 640x480 (no slow fractional CPU scaling!) */
+                execl(emu_bin, "nzeus-emulators", "--play", "-m", "int", core_path, path, save_dir, (char *)NULL);
+            } else if (access("/usr/bin/retroarch", X_OK) == 0) {
+                execl("/usr/bin/retroarch", "retroarch", "-L", core_path, path, (char *)NULL);
+            }
         }
         _exit(127);
     }
@@ -7685,6 +7818,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
 }
 
 int main(int argc, char **argv) {
+    load_console_conf();
     load_font();
     load_console_icons();
     load_r36s_sprite();
