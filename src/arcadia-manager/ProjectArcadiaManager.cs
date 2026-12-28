@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.1")]
-[assembly: AssemblyFileVersion("2.1.5.1")]
+[assembly: AssemblyVersion("2.1.5.2")]
+[assembly: AssemblyFileVersion("2.1.5.2")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -4283,19 +4283,61 @@ namespace ProjectArcadiaManager
                     {
                         CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden
                     });
-                    Invoke((Action)(() => Application.Exit()));
+                    SafeUi(() => Application.Exit());
                 }
                 catch (Exception ex)
                 {
-                    Invoke((Action)(() =>
+                    SafeUi(() =>
                     {
                         if (_btnUpdateApp != null) { _btnUpdateApp.Enabled = true; _btnUpdateApp.Text = _appUpdateAvail ? ("UPDATE -> v" + _latestAppVer) : "UPDATE APP"; }
                         if (_updBannerLbl != null) _updBannerLbl.Text = "App update failed: " + ex.Message;
                         Log("[SelfUpdate] Error: " + ex.Message);
                         MessageBox.Show("Failed to update Project Arcadia Manager:\n" + ex.Message, "Update Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }));
+                    });
                 }
             });
+        }
+
+        private void DownloadScriptWithFallback(string url, string destPath)
+        {
+            string tmp = destPath + ".part";
+            try
+            {
+                using (WebClient wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                    wc.DownloadFile(url, tmp);
+                }
+                if (File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+                {
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                    File.Move(tmp, destPath);
+                    return;
+                }
+            }
+            catch { }
+
+            try
+            {
+                var psi = new ProcessStartInfo("curl.exe", "-4 -fsSL --retry 3 --connect-timeout 15 --max-time 45 -H \"User-Agent: Project-Arcadia-Manager\" -o \"" + tmp + "\" \"" + url + "\"")
+                {
+                    CreateNoWindow = true, UseShellExecute = false
+                };
+                using (var p = Process.Start(psi))
+                {
+                    p.WaitForExit(50000);
+                    if (p.ExitCode == 0 && File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+                    {
+                        if (File.Exists(destPath)) File.Delete(destPath);
+                        File.Move(tmp, destPath);
+                        return;
+                    }
+                }
+            }
+            catch { }
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            if (!File.Exists(destPath))
+                throw new Exception("Could not download " + Path.GetFileName(destPath) + " from GitHub (check internet or keep more\\installer\\ beside the EXE).");
         }
 
         private string ResolveScriptDir(string scriptName)
@@ -4310,22 +4352,20 @@ namespace ProjectArcadiaManager
 
             string tempDir = Path.Combine(Path.GetTempPath(), "arcadia-manager-scripts");
             Directory.CreateDirectory(tempDir);
-            using (WebClient wc = new WebClient())
+            string psmPath = Path.Combine(tempDir, "NzeusCard.psm1");
+            string scrPath = Path.Combine(tempDir, scriptName);
+            Log("Fetching NzeusCard.psm1...");
+            DownloadScriptWithFallback(RawInstallerBase + "NzeusCard.psm1", psmPath);
+            Log("Fetching " + scriptName + "...");
+            DownloadScriptWithFallback(RawInstallerBase + scriptName, scrPath);
+            if (scriptName == "close-card.ps1")
             {
-                wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
-                Log("Fetching NzeusCard.psm1...");
-                wc.DownloadFile(RawInstallerBase + "NzeusCard.psm1", Path.Combine(tempDir, "NzeusCard.psm1"));
-                Log("Fetching " + scriptName + "...");
-                wc.DownloadFile(RawInstallerBase + scriptName, Path.Combine(tempDir, scriptName));
-                if (scriptName == "close-card.ps1")
-                {
-                    Log("Fetching fetch-covers.ps1...");
-                    wc.DownloadFile(RawInstallerBase + "fetch-covers.ps1", Path.Combine(tempDir, "fetch-covers.ps1"));
-                }
-                if (scriptName == "new-card.ps1")
-                {
-                    try { wc.DownloadFile(RawInstallerBase + "rescue-board.scr", Path.Combine(tempDir, "rescue-board.scr")); } catch { }
-                }
+                Log("Fetching fetch-covers.ps1...");
+                DownloadScriptWithFallback(RawInstallerBase + "fetch-covers.ps1", Path.Combine(tempDir, "fetch-covers.ps1"));
+            }
+            if (scriptName == "new-card.ps1")
+            {
+                try { DownloadScriptWithFallback(RawInstallerBase + "rescue-board.scr", Path.Combine(tempDir, "rescue-board.scr")); } catch { }
             }
             return tempDir;
         }
@@ -4358,6 +4398,7 @@ namespace ProjectArcadiaManager
                 catch (Exception ex)
                 {
                     Log("Error: " + ex.Message);
+                    SafeUi(() => MessageBox.Show("Could not launch " + scriptName + ":\n\n" + ex.Message, "Script Launch Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
                 }
             });
         }

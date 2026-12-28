@@ -1,8 +1,8 @@
 {
-    "app_version":  "2.1.5.1",
+    "app_version":  "2.1.5.2",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "a7c81c705a893e9fbabfaf4a912dc6f312c2fb1f9d0751b9cc0e6a2e548add97",
-    "app_size":  180224,
+    "app_sha256":  "8ae64e865a5bbc5e86dcf9b3b0f26da1964d8b34b923143f222f6a71091aa6fe",
+    "app_size":  181760,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "65498c956a5161acd4c8f8585027a4d580228683f321650aa5daf647ac483605",

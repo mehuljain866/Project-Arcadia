@@ -29,7 +29,7 @@ try {
     if (-not $drive) { throw "Windows did not assign a drive letter." }
 
     if (Test-Path -LiteralPath (Join-Path $drive "nzeus")) {
-        foreach ($rel in @("videos", "music", "pictures", "nzeus\games\roms\gba")) {
+        foreach ($rel in @("videos", "music", "pictures", "nzeus\games\roms\gba", "nzeus\games\cinema\shows", "nzeus\games\cinema\movies", "nzeus\games\web")) {
             New-Item -ItemType Directory -Force -Path (Join-Path $drive $rel) | Out-Null
         }
     }
