@@ -1,35 +1,130 @@
 #!/bin/sh
-# Non-destructive Project Arcadia overlay installer for Allwinner A33 clones (GA36-MB, armv7hf).
-# Never modifies bootloader, kernel, script.bin, or DTB files!
+# Hardened non-destructive Project Arcadia overlay installer for Allwinner A33 clones (GA36-MB, armv7hf).
+# NEVER modifies bootloader, kernel, script.bin, or .dtb files.
+# Fails loudly if any required component cannot be installed.
 set -eu
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
+LOG="/tmp/arcadia-overlay-install.log"
+BACKUP_DIR="/etc/arcadia/backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo orig)"
+UNINSTALL="/usr/local/bin/arcadia-uninstall-overlay.sh"
+
+log() { printf '%s\n' "$*" | tee -a "$LOG"; }
+fail() { log "ERROR: $*"; exit 1; }
+
+: > "$LOG"
+log "=== Project Arcadia Allwinner A33 Overlay Installer ==="
+log "Source: $DIR"
+
 ARCH="$(uname -m)"
 case "$ARCH" in
     armv7*|armhf) ;;
-    *) echo "Warning: expected armv7l/armv7hf host, got '$ARCH'. Aborting." >&2; exit 1 ;;
+    *) fail "Expected armv7l/armv7hf host, got '$ARCH'." ;;
 esac
 
-echo "=== Installing Project Arcadia Allwinner A33 (armv7hf) overlay ==="
-install -d /etc/arcadia /usr/local/bin /sdcard/nzeus/games/cores/retro-j2me /sdcard/nzeus/games/roms/native 2>/dev/null || true
+for req in console.conf bin/arcadia-home bin/nano_j2me_libretro.so; do
+    [ -f "$DIR/$req" ] || fail "Missing required file: $DIR/$req"
+done
 
-[ -w /etc/arcadia ] && install -m 0644 "$DIR/console.conf" /etc/arcadia/console.conf || true
-[ -f "$DIR/bin/arcadia-home" ] && [ -w /usr/local/bin ] && install -m 0755 "$DIR/bin/arcadia-home" /usr/local/bin/arcadia-home || true
-[ -f "$DIR/bin/arcadia-j2me" ] && [ -w /usr/local/bin ] && install -m 0755 "$DIR/bin/arcadia-j2me" /usr/local/bin/arcadia-j2me || true
+CORES_DIR=""
+for cand in "$HOME/.config/retroarch/cores" "/storage/.config/retroarch/cores" "/roms/cores" "/sdcard/nzeus/games/cores/retro-j2me"; do
+    parent="$(dirname "$cand")"
+    if [ -d "$cand" ] && [ -w "$cand" ]; then
+        CORES_DIR="$cand"
+        break
+    elif [ ! -d "$cand" ] && [ -d "$parent" ] && [ -w "$parent" ]; then
+        if mkdir -p "$cand" 2>/dev/null; then
+            CORES_DIR="$cand"
+            break
+        fi
+    fi
+done
+[ -n "$CORES_DIR" ] || fail "No writable RetroArch cores directory found."
 
-if [ -f "$DIR/bin/nano_j2me_libretro.so" ]; then
-    for ra_dir in "$HOME/.config/retroarch/cores" "/storage/.config/retroarch/cores" "/tmp/cores" "/sdcard/nzeus/games/cores/retro-j2me"; do
-        if [ -d "$ra_dir" ] && [ -w "$ra_dir" ]; then
-            install -m 0755 "$DIR/bin/nano_j2me_libretro.so" "$ra_dir/nano_j2me_libretro.so"
-            echo "Installed nano_j2me_libretro.so -> $ra_dir/"
+NATIVE_DIR=""
+for cand in "/storage/roms/ports/arcadia-native" "/roms/ports/arcadia-native" "/sdcard/nzeus/games/roms/native"; do
+    parent="$(dirname "$cand")"
+    if [ -d "$parent" ] && [ -w "$parent" ]; then
+        mkdir -p "$cand" && NATIVE_DIR="$cand" && break
+    fi
+done
+
+install -d /etc/arcadia /usr/local/bin || fail "Cannot create /etc/arcadia or /usr/local/bin."
+[ -w /etc/arcadia ] && [ -w /usr/local/bin ] || fail "/etc/arcadia or /usr/local/bin is read-only (cannot install overlay on immutable rootfs)."
+
+backup_if_exists() {
+    target="$1"
+    if [ -e "$target" ]; then
+        mkdir -p "$BACKUP_DIR"
+        cp -a "$target" "$BACKUP_DIR/" || fail "Failed to back up $target"
+        log "Backed up: $target -> $BACKUP_DIR/"
+    fi
+}
+
+INSTALLED_LIST=""
+record() { INSTALLED_LIST="$INSTALLED_LIST $1"; }
+
+backup_if_exists /etc/arcadia/console.conf
+install -m 0644 "$DIR/console.conf" /etc/arcadia/console.conf || fail "Failed to install console.conf"
+record /etc/arcadia/console.conf
+
+backup_if_exists /usr/local/bin/arcadia-home
+install -m 0755 "$DIR/bin/arcadia-home" /usr/local/bin/arcadia-home || fail "Failed to install arcadia-home"
+record /usr/local/bin/arcadia-home
+
+if [ -f "$DIR/arcadia-perf-tune.sh" ]; then
+    install -m 0755 "$DIR/arcadia-perf-tune.sh" /usr/local/bin/arcadia-perf-tune.sh || fail "Failed to install arcadia-perf-tune.sh"
+    record /usr/local/bin/arcadia-perf-tune.sh
+fi
+if [ -f "$DIR/arcadia-bt-pad.sh" ]; then
+    install -m 0755 "$DIR/arcadia-bt-pad.sh" /usr/local/bin/arcadia-bt-pad.sh || fail "Failed to install arcadia-bt-pad.sh"
+    record /usr/local/bin/arcadia-bt-pad.sh
+fi
+for opt_bin in arcadia-screen arcadia-usbhid; do
+    if [ -f "$DIR/bin/$opt_bin" ]; then
+        install -m 0755 "$DIR/bin/$opt_bin" "/usr/local/bin/$opt_bin" && record "/usr/local/bin/$opt_bin" || log "WARN: optional $opt_bin skipped"
+    fi
+done
+
+backup_if_exists "$CORES_DIR/nano_j2me_libretro.so"
+install -m 0755 "$DIR/bin/nano_j2me_libretro.so" "$CORES_DIR/nano_j2me_libretro.so" || fail "Failed to install nano_j2me_libretro.so"
+record "$CORES_DIR/nano_j2me_libretro.so"
+
+[ -f "$DIR/bin/nano_j2me_libretro.info" ] && install -m 0644 "$DIR/bin/nano_j2me_libretro.info" "$CORES_DIR/nano_j2me_libretro.info" && record "$CORES_DIR/nano_j2me_libretro.info"
+[ -f "$DIR/bin/nano_j2me_LICENSE.txt" ] && install -m 0644 "$DIR/bin/nano_j2me_LICENSE.txt" "$CORES_DIR/nano_j2me_LICENSE.txt" && record "$CORES_DIR/nano_j2me_LICENSE.txt"
+
+OPT_OK=0
+OPT_FAIL=0
+if [ -n "$NATIVE_DIR" ] && [ -d "$DIR/bin/native" ]; then
+    for g in "$DIR/bin/native"/*.arc; do
+        [ -f "$g" ] || continue
+        dst="$NATIVE_DIR/$(basename "$g")"
+        if install -m 0755 "$g" "$dst" 2>>"$LOG"; then
+            record "$dst"
+            OPT_OK=$((OPT_OK + 1))
+        else
+            log "WARN: could not install optional game $g -> $dst"
+            OPT_FAIL=$((OPT_FAIL + 1))
         fi
     done
+else
+    log "WARN: no writable native games dir found; skipped optional .arc games."
 fi
 
-if [ -d "$DIR/bin/native" ] && [ -w /sdcard/nzeus/games/roms/native ]; then
-    for g in "$DIR/bin/native"/*.arc; do
-        [ -f "$g" ] && install -m 0755 "$g" "/sdcard/nzeus/games/roms/native/$(basename "$g")"
-    done
-fi
+cat > "$UNINSTALL" <<EOF
+#!/bin/sh
+set -eu
+for f in $INSTALLED_LIST; do
+    rm -f "\$f"
+done
+echo "Removed Project Arcadia Allwinner A33 overlay files."
+[ -d "$BACKUP_DIR" ] && echo "Backups kept in: $BACKUP_DIR"
+EOF
+chmod 0755 "$UNINSTALL"
 
-echo "Done! Check your RetroArch cores folder for nano_j2me_libretro.so."
+log "=== INSTALLED OK ==="
+log "  Frontend:   /usr/local/bin/arcadia-home"
+log "  J2ME core:  $CORES_DIR/nano_j2me_libretro.so"
+log "  Native:     $OPT_OK installed, $OPT_FAIL skipped"
+log "  Log:        $LOG"
+log "  Uninstall:  $UNINSTALL"

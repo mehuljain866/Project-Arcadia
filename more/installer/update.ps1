@@ -118,16 +118,44 @@ try {
         return [string]$resp.Content
     }
 
+    $osTagHint = ""
     try {
-        $relJson = Fetch-UrlText $ApiUrl 20
-        $rel = $relJson | ConvertFrom-Json
+        $vJsonText = Fetch-UrlText "$RawBase/more/version.json" 12
+        $vObj = $vJsonText | ConvertFrom-Json
+        if ($vObj.os_tag) { $osTagHint = "$($vObj.os_tag)".Trim() }
+        if ($vObj.os_sha256) { $expectedSha = "$($vObj.os_sha256)".Trim().ToLower() }
+    } catch { }
+
+    $apiUrls = @($ApiUrl)
+    if ($osTagHint) {
+        $apiUrls = @("https://api.github.com/repos/$RepoOwner/$RepoName/releases/tags/$osTagHint", $ApiUrl)
+    }
+
+    try {
+        $rel = $null
+        $asset = $null
+        $sumAsset = $null
+        foreach ($tryUrl in $apiUrls) {
+            try {
+                $relJson = Fetch-UrlText $tryUrl 20
+                $candRel = $relJson | ConvertFrom-Json
+                $candAsset = $candRel.assets | Where-Object { $_.name -eq "nzroot.img.gz" -or $_.name -eq "nzroot.img" } | Select-Object -First 1
+                if ($candAsset) {
+                    $rel = $candRel
+                    $asset = $candAsset
+                    $sumAsset = $candRel.assets | Where-Object { $_.name -eq "nzroot.img.sha256" -or $_.name -eq "SHA256SUMS" } | Select-Object -First 1
+                    break
+                } elseif (-not $rel) {
+                    $rel = $candRel
+                }
+            } catch { }
+        }
+        if (-not $rel) { throw "No GitHub release metadata returned." }
         $targetVersion = "$($rel.tag_name)".Trim()
-        $asset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.gz" -or $_.name -eq "nzroot.img" } | Select-Object -First 1
-        $sumAsset = $rel.assets | Where-Object { $_.name -eq "nzroot.img.sha256" -or $_.name -eq "SHA256SUMS" } | Select-Object -First 1
         if ($asset) {
             $assetIsGz = ($asset.name -like "*.gz")
             $downloadUrl = $asset.browser_download_url
-            Write-Host ("Latest GitHub release: {0}  ({1}: {2:N0} MB)" -f $targetVersion, $asset.name, ($asset.size / 1MB))
+            Write-Host ("Latest OS release: {0}  ({1}: {2:N0} MB)" -f $targetVersion, $asset.name, ($asset.size / 1MB))
             if ($sumAsset) {
                 try {
                     $sumText = Fetch-UrlText $sumAsset.browser_download_url 20
@@ -145,15 +173,16 @@ try {
             Write-Host "Note: Release $targetVersion does not have an nzroot.img / nzroot.img.gz asset attached."
         }
     } catch {
-        Write-Host "GitHub API timed out ($($_.Exception.Message)). Trying direct latest-release link..."
-        $directGz  = "https://github.com/$RepoOwner/$RepoName/releases/latest/download/nzroot.img.gz"
-        $directSha = "https://github.com/$RepoOwner/$RepoName/releases/latest/download/nzroot.img.sha256"
+        Write-Host "GitHub API timed out ($($_.Exception.Message)). Trying direct release link..."
+        $fallbackTag = if ($osTagHint) { "download/$osTagHint" } else { "latest/download" }
+        $directGz  = "https://github.com/$RepoOwner/$RepoName/releases/$fallbackTag/nzroot.img.gz"
+        $directSha = "https://github.com/$RepoOwner/$RepoName/releases/$fallbackTag/nzroot.img.sha256"
         try {
             $sumText = Fetch-UrlText $directSha 20
             if ($sumText -match '([0-9a-fA-F]{64})') { $expectedSha = $Matches[1].ToLower() }
             $downloadUrl = $directGz
             $assetIsGz = $true
-            if (-not $targetVersion) { $targetVersion = "latest" }
+            if (-not $targetVersion) { $targetVersion = if ($osTagHint) { $osTagHint } else { "latest" } }
         } catch {
             Write-Host "Could not reach GitHub Releases ($($_.Exception.Message))."
         }

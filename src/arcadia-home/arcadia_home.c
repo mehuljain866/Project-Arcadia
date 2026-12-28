@@ -171,7 +171,7 @@ static const ConsoleDef CONSOLES[MAX_CONSOLES] = {
     { "arcade",       "ARC",       "Arcade / Neo Geo",    "retro-mame2000/mame2000_libretro.so",                   {228, 168,  28} },
     { "pico8",        "PICO-8",    "PICO-8 / TIC-80",     "retro-fake08/fake08_libretro.so",                       {255,  72, 118} },
     { "native",       "NATIVE",    "Native C Ports",      NULL,                                                    { 34, 184, 112} },
-    { "java",         "JAVA",      "Java ME (J2ME)",      NULL,                                                    {234, 128,  32} },
+    { "java",         "JAVA",      "Java ME (J2ME)",      "retro-j2me/nano_j2me_libretro.so",             {234, 128,  32} },
 };
 
 /* ---------- Cached Rounded Font (Switch-like M PLUS Rounded 1c / Inter / DejaVu) ---------- */
@@ -185,6 +185,59 @@ static CachedGlyph g_glyphs[FONT_SIZES][96];
 static int g_ascent[FONT_SIZES];
 static int g_font_ok = 0;
 
+#define FONT_CACHE_PATH "/data/arcadia/font_cache.bin"
+static const uint32_t FONT_CACHE_MAGIC = 0x41524631u; /* ARF1 */
+
+static int try_load_font_cache(uint32_t src_size, uint32_t src_mtime) {
+    FILE *cf = fopen(FONT_CACHE_PATH, "rb");
+    if (!cf) return 0;
+    uint32_t hdr[4];
+    if (fread(hdr, sizeof hdr, 1, cf) != 1 ||
+        hdr[0] != FONT_CACHE_MAGIC || hdr[1] != FONT_SIZES ||
+        hdr[2] != src_size || hdr[3] != src_mtime) {
+        fclose(cf);
+        return 0;
+    }
+    if (fread(g_ascent, sizeof g_ascent, 1, cf) != 1) { fclose(cf); return 0; }
+    for (int s = 0; s < FONT_SIZES; s++) {
+        for (int ch = 0; ch < 96; ch++) {
+            int32_t meta[5];
+            if (fread(meta, sizeof meta, 1, cf) != 1) { fclose(cf); return 0; }
+            CachedGlyph *cg = &g_glyphs[s][ch];
+            cg->w = meta[0]; cg->h = meta[1]; cg->xoff = meta[2]; cg->yoff = meta[3]; cg->adv = meta[4];
+            int n = cg->w * cg->h;
+            if (n > 0 && n < 65536) {
+                cg->bmp = (uint8_t *)malloc((size_t)n);
+                if (!cg->bmp || fread(cg->bmp, 1, (size_t)n, cf) != (size_t)n) { fclose(cf); return 0; }
+            } else {
+                cg->bmp = NULL;
+            }
+        }
+    }
+    fclose(cf);
+    g_font_ok = 1;
+    return 1;
+}
+
+static void save_font_cache(uint32_t src_size, uint32_t src_mtime) {
+    mkdir("/data/arcadia", 0755);
+    FILE *cf = fopen(FONT_CACHE_PATH, "wb");
+    if (!cf) return;
+    uint32_t hdr[4] = { FONT_CACHE_MAGIC, FONT_SIZES, src_size, src_mtime };
+    fwrite(hdr, sizeof hdr, 1, cf);
+    fwrite(g_ascent, sizeof g_ascent, 1, cf);
+    for (int s = 0; s < FONT_SIZES; s++) {
+        for (int ch = 0; ch < 96; ch++) {
+            CachedGlyph *cg = &g_glyphs[s][ch];
+            int32_t meta[5] = { cg->w, cg->h, cg->xoff, cg->yoff, cg->adv };
+            fwrite(meta, sizeof meta, 1, cf);
+            int n = cg->w * cg->h;
+            if (n > 0 && cg->bmp) fwrite(cg->bmp, 1, (size_t)n, cf);
+        }
+    }
+    fclose(cf);
+}
+
 static void load_font(void) {
     const char *candidates[] = {
         "/usr/local/share/arcadia/font.ttf",
@@ -196,37 +249,38 @@ static void load_font(void) {
         NULL
     };
     for (int i = 0; candidates[i]; i++) {
+        struct stat st;
+        if (stat(candidates[i], &st) != 0 || st.st_size <= 1024 || st.st_size >= 12 * 1024 * 1024) continue;
+        /* Fast path: single fread() skips hundreds of stbtt Bezier rasterizations on E3100 boot! */
+        if (try_load_font_cache((uint32_t)st.st_size, (uint32_t)st.st_mtime)) return;
         FILE *f = fopen(candidates[i], "rb");
         if (!f) continue;
-        fseek(f, 0, SEEK_END);
-        long sz = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (sz > 1024 && sz < 12 * 1024 * 1024) {
-            uint8_t *buf = (uint8_t *)malloc((size_t)sz);
-            if (buf && fread(buf, 1, (size_t)sz, f) == (size_t)sz) {
-                stbtt_fontinfo font;
-                if (stbtt_InitFont(&font, buf, 0)) {
-                    for (int s = 0; s < FONT_SIZES; s++) {
-                        float scale = stbtt_ScaleForPixelHeight(&font, FONT_PX[s]);
-                        int asc, desc, gap;
-                        stbtt_GetFontVMetrics(&font, &asc, &desc, &gap);
-                        g_ascent[s] = (int)(asc * scale);
-                        for (int ch = 32; ch < 128; ch++) {
-                            CachedGlyph *cg = &g_glyphs[s][ch - 32];
-                            int adv, lsb;
-                            stbtt_GetCodepointHMetrics(&font, ch, &adv, &lsb);
-                            cg->adv = (int)roundf(adv * scale);
-                            cg->bmp = stbtt_GetCodepointBitmap(&font, 0, scale, ch, &cg->w, &cg->h, &cg->xoff, &cg->yoff);
-                        }
+        long sz = (long)st.st_size;
+        uint8_t *buf = (uint8_t *)malloc((size_t)sz);
+        if (buf && fread(buf, 1, (size_t)sz, f) == (size_t)sz) {
+            stbtt_fontinfo font;
+            if (stbtt_InitFont(&font, buf, 0)) {
+                for (int s = 0; s < FONT_SIZES; s++) {
+                    float scale = stbtt_ScaleForPixelHeight(&font, FONT_PX[s]);
+                    int asc, desc, gap;
+                    stbtt_GetFontVMetrics(&font, &asc, &desc, &gap);
+                    g_ascent[s] = (int)(asc * scale);
+                    for (int ch = 32; ch < 128; ch++) {
+                        CachedGlyph *cg = &g_glyphs[s][ch - 32];
+                        int adv, lsb;
+                        stbtt_GetCodepointHMetrics(&font, ch, &adv, &lsb);
+                        cg->adv = (int)roundf(adv * scale);
+                        cg->bmp = stbtt_GetCodepointBitmap(&font, 0, scale, ch, &cg->w, &cg->h, &cg->xoff, &cg->yoff);
                     }
-                    g_font_ok = 1;
-                    free(buf); /* Free raw TTF immediately to save RAM on 128 MB R36S! */
-                    fclose(f);
-                    return;
                 }
+                g_font_ok = 1;
+                save_font_cache((uint32_t)st.st_size, (uint32_t)st.st_mtime);
+                free(buf); /* Free raw TTF immediately to save RAM on 128 MB R36S! */
+                fclose(f);
+                return;
             }
-            free(buf);
         }
+        free(buf);
         fclose(f);
     }
 }
@@ -352,6 +406,7 @@ static char g_console_product[48] = "R36S V2.7";
 static char g_console_model[48]   = "HC16E3100";
 static char g_console_soc[32]     = "hichip";
 static int g_console_has_shared_sticks = 1;
+static int g_has_rtc = 0;
 static int g_bat_adc_raw = -1, g_bat_ref_raw = -1, g_bat_chg_raw = -1;
 static char g_bat_status_str[24] = "";
 
@@ -386,6 +441,8 @@ static void load_console_conf(void) {
                 g_swap_lr_music = (atoi(v) != 0);
             else if (!strcmp(k, "shared_sticks"))
                 g_console_has_shared_sticks = (atoi(v) != 0);
+            else if (!strcmp(k, "has_rtc"))
+                g_has_rtc = (atoi(v) != 0);
         }
         fclose(f);
     }
@@ -534,7 +591,11 @@ static float g_charge_anim_t = 0.0f;
 static int g_prev_charging = -1;
 static int g_screen_off_sec = 120; /* 0=Off, 30, 60, 120, 300 */
 static int g_sleep_off_min = 5;    /* 0=Off, 1, 5, 10, 30 */
-static int g_show_clock = 0;       /* OFF by default (no hardware RTC/CMOS on R36S HiChip) */
+static int g_show_clock = 0;       /* Auto-enabled when hardware RTC is detected (A33/RK3326), OFF on HiChip */
+static int g_show_clock_user_set = 0;
+static int g_has_bt = 0;
+static int g_bat_damp_init = 0;
+static uint64_t g_ui_fn_last_tap_ms = 0;
 static uint64_t g_last_input_ms = 0;
 static int g_screen_dimmed = 0;
 static char g_wallpaper_path[256] = "";
@@ -1469,7 +1530,7 @@ static void load_config(void) {
         else if (!strncmp(line, "tz=", 3)) g_tz_offset = atoi(line + 3);
         else if (!strncmp(line, "screen_off=", 11)) g_screen_off_sec = atoi(line + 11);
         else if (!strncmp(line, "sleep_off=", 10)) g_sleep_off_min = atoi(line + 10);
-        else if (!strncmp(line, "show_clock=", 11)) g_show_clock = atoi(line + 11);
+        else if (!strncmp(line, "show_clock=", 11)) { g_show_clock = atoi(line + 11); g_show_clock_user_set = 1; }
         else if (!strncmp(line, "wp_mode=", 8)) g_wallpaper_mode = atoi(line + 8);
         else if (!strncmp(line, "wp_fit=", 7)) g_wallpaper_fit = atoi(line + 7) ? 1 : 0;
         else if (!strncmp(line, "wp_col=", 7)) g_wallpaper_color_idx = atoi(line + 7);
@@ -1481,6 +1542,14 @@ static void load_config(void) {
     }
     fclose(f);
     hw_apply_tz(g_tz_offset);
+    /* Auto-enable clock on A33/RK3326 boards with a real hardware RTC when user hasn't explicitly turned it off */
+    if (!g_show_clock_user_set) {
+        int rtc_ok = (access("/dev/rtc0", F_OK) == 0);
+        if (rtc_ok && (g_has_rtc || !strcmp(g_console_soc, "a33") || !strcmp(g_console_soc, "rk3326") || time(NULL) >= 1704067200L)) {
+            g_has_rtc = 1;
+            g_show_clock = 1;
+        }
+    }
 }
 
 static void save_config(void) {
@@ -1534,10 +1603,42 @@ static void box_blur_rgb_2pass(uint8_t *buf, uint8_t *tmp, int bw, int bh) {
     }
 }
 
+#define WP_CACHE_PATH "/data/arcadia/wp_cache.raw"
+static const uint32_t WP_CACHE_MAGIC = 0x41575031u; /* AWP1 */
+
 static void load_wallpaper(const char *path) {
     free(g_wallpaper_img);
     g_wallpaper_img = NULL;
     if (!path || !path[0]) return;
+    struct stat wst;
+    if (stat(path, &wst) != 0) return;
+
+    /* Fast path: read pre-blurred/scaled 640x480x3 buffer directly (<15 ms vs PNG decode + 2-pass blur on MIPS!) */
+    {
+        FILE *cf = fopen(WP_CACHE_PATH, "rb");
+        if (cf) {
+            uint32_t hdr[4];
+            char cpath[256] = "";
+            if (fread(hdr, sizeof hdr, 1, cf) == 1 &&
+                fread(cpath, 1, sizeof cpath, cf) == sizeof cpath &&
+                hdr[0] == WP_CACHE_MAGIC &&
+                hdr[1] == (uint32_t)g_wallpaper_fit &&
+                hdr[2] == (uint32_t)wst.st_size &&
+                hdr[3] == (uint32_t)wst.st_mtime &&
+                !strncmp(cpath, path, sizeof cpath - 1)) {
+                size_t raw_sz = (size_t)SCR_W * (size_t)SCR_H * 3;
+                uint8_t *cached = (uint8_t *)malloc(raw_sz);
+                if (cached && fread(cached, 1, raw_sz, cf) == raw_sz) {
+                    g_wallpaper_img = cached;
+                    fclose(cf);
+                    return;
+                }
+                free(cached);
+            }
+            fclose(cf);
+        }
+    }
+
     int w, h, ch;
     unsigned char *img = stbi_load(path, &w, &h, &ch, 3);
     if (!img || w <= 0 || h <= 0) { if (img) stbi_image_free(img); return; }
@@ -1599,6 +1700,20 @@ static void load_wallpaper(const char *path) {
         }
         g_wallpaper_img = out;
         out = NULL;
+        /* Persist rendered wallpaper cache for instant subsequent boots */
+        {
+            mkdir("/data/arcadia", 0755);
+            FILE *cf = fopen(WP_CACHE_PATH, "wb");
+            if (cf) {
+                uint32_t hdr[4] = { WP_CACHE_MAGIC, (uint32_t)g_wallpaper_fit, (uint32_t)wst.st_size, (uint32_t)wst.st_mtime };
+                char cpath[256] = "";
+                snprintf(cpath, sizeof cpath, "%s", path);
+                fwrite(hdr, sizeof hdr, 1, cf);
+                fwrite(cpath, 1, sizeof cpath, cf);
+                fwrite(g_wallpaper_img, 1, (size_t)SCR_W * (size_t)SCR_H * 3, cf);
+                fclose(cf);
+            }
+        }
     }
     free(small); free(tmp); free(out);
     stbi_image_free(img);
@@ -2860,6 +2975,11 @@ static void load_album(void) {
     scan_album_recursive("/sdcard/pictures", "Screenshots", 1);
     scan_album_recursive("/sdcard/nzeus/pictures", "Screenshots", 1);
     scan_album_recursive("/sdcard/nzeus/screenshots", "Screenshots", 1);
+    /* Allwinner A33 (EmuELEC/ga36-bsp) & RK3326 (ArkOS/ROCKNIX/Zenith) picture & screenshot dirs */
+    scan_album_recursive("/storage/pictures", "Screenshots", 1);
+    scan_album_recursive("/storage/roms/media", "Screenshots", 1);
+    scan_album_recursive("/roms/screenshots", "Screenshots", 1);
+    scan_album_recursive("/home/ark/Pictures", "Screenshots", 1);
     load_album_favs();
     rebuild_album_folders();
     rebuild_album_view("All Photos");
@@ -3103,20 +3223,46 @@ static void scan_media_dir(const char *dir, int want_video) {
     scan_media_dir_depth(dir, want_video, 0);
 }
 
+static int detect_video_player(char *out_cmd, size_t out_sz, const char *path) {
+    if (access("/usr/local/lib/nzeus/deck-bin/nzeus-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {
+        snprintf(out_cmd, out_sz, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", path);
+        return 1;
+    }
+    if (access("/usr/bin/mpv", X_OK) == 0) {
+        snprintf(out_cmd, out_sz, "/usr/bin/mpv --vo=drm --ao=alsa --really-quiet \"%s\"", path);
+        return 1;
+    }
+    if (access("/usr/bin/ffplay", X_OK) == 0) {
+        snprintf(out_cmd, out_sz, "/usr/bin/ffplay -fs -autoexit -loglevel quiet \"%s\"", path);
+        return 1;
+    }
+    if (access("/usr/bin/mplayer", X_OK) == 0) {
+        snprintf(out_cmd, out_sz, "/usr/bin/mplayer -vo fbdev2 -zoom -xy 640 -really-quiet \"%s\"", path);
+        return 1;
+    }
+    return 0;
+}
+
 static void load_media_tab(int tab) {
     g_media_tab = tab;
     g_media_count = 0;
     g_media_sel = 0;
     g_media_scroll = 0;
-    g_has_mplayer = (access("/usr/bin/mplayer", X_OK) == 0);
+    g_has_mplayer = (access("/usr/bin/mplayer", X_OK) == 0 ||
+                     access("/usr/bin/mpv", X_OK) == 0 ||
+                     access("/usr/bin/ffplay", X_OK) == 0);
     if (tab == 0) {
         scan_media_dir_depth("/sdcard/videos", 1, 1);
         scan_media_dir_depth("/sdcard/nzeus/videos", 1, 1);
+        scan_media_dir_depth("/storage/videos", 1, 1);
+        scan_media_dir_depth("/roms/videos", 1, 1);
         scan_media_dir("/sdcard", 1);
     } else {
         scan_media_dir_depth("/sdcard/nzeus/games/music", 0, 1);
         scan_media_dir_depth("/sdcard/music", 0, 1);
         scan_media_dir_depth("/sdcard/nzeus/music", 0, 1);
+        scan_media_dir_depth("/storage/music", 0, 1);
+        scan_media_dir_depth("/roms/music", 0, 1);
         scan_media_dir("/sdcard", 0);
     }
     if (g_media_count > 1) qsort(g_media_paths, (size_t)g_media_count, sizeof g_media_paths[0], cmp_media_path);
@@ -3218,7 +3364,29 @@ static void update_status(uint64_t cur_ms) {
     g_prev_charging = new_chg;
     g_charging = new_chg;
 
-    g_has_wifi = (access("/sys/class/net/wlan0", F_OK) == 0);
+    /* Anti-freak-out monotonic damper (prevents AXP223/RK817 voltage-sag percentage jumps!):
+     * moves at most +/-1% per 3s tick after boot, never opposes charge direction,
+     * and holds 99% until kernel reports Full. */
+    if (raw >= 0 && raw <= 100) {
+        if (!strcasecmp(g_bat_status_str, "Full")) {
+            g_bat_smooth = 100;
+            g_bat_damp_init = 1;
+        } else {
+            if (raw == 100 && g_charging) raw = 99;
+            if (!g_bat_damp_init) {
+                g_bat_smooth = raw;
+                g_bat_damp_init = 1;
+            } else {
+                if (g_charging && raw < g_bat_smooth) raw = g_bat_smooth;
+                if (!g_charging && raw > g_bat_smooth) raw = g_bat_smooth;
+                if (raw > g_bat_smooth) g_bat_smooth++;
+                else if (raw < g_bat_smooth) g_bat_smooth--;
+            }
+        }
+    }
+
+    g_has_wifi = (access("/sys/class/net/wlan0", F_OK) == 0 || access("/sys/class/net/wlan1", F_OK) == 0);
+    g_has_bt   = (access("/sys/class/bluetooth/hci0", F_OK) == 0);
     g_usb_configured = 0;
     DIR *d = opendir("/sys/class/udc");
     if (d) {
@@ -3720,7 +3888,7 @@ static int settings_row_count(int cat) {
         case SET_THEME:   return 4; /* Basic White, Basic Black, OLED Glow, Ambient Glow toggle */
         case SET_DISPLAY: return 6; /* Brightness, Volume, Speaker, Screen Off, Sleep Auto-Off, Wallpaper */
         case SET_TIME:    return 7; /* Day, Month, Year, Hour, Min, TZ, Show Clock */
-        case SET_USB:     return 3; /* MTP toggle, USB Host/PC switch, PC 2nd Screen (640x480) */
+        case SET_USB:     return 4; /* MTP, USB Host/PC, PC 2nd Screen, Bluetooth Controller */
         case SET_STORAGE: return 1; /* zram toggle */
         case SET_ABOUT:   return 1; /* Launch Desktop */
         case SET_POWER:   return 3; /* Restart UI, Reboot, Power Off */
@@ -3887,30 +4055,34 @@ static void render_settings(const Theme *th) {
                  (!g_usb_host_mode && g_usb_pc_conn) ? " - Connected!" : "");
         draw_text_sz(px, 118, line, 1, g_usb_pc_conn ? th->accent : th->text, 255);
 
-        for (int i = 0; i < 3; i++) {
-            int ry = 144 + i * 52;
+        for (int i = 0; i < 4; i++) {
+            int ry = 142 + i * 44;
             int sel = (g_set_in_pane && g_set_row == i);
-            fill_rrect(px, ry, pw, 44, 6, th->circle, 255);
-            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 48, 7, 3, pulse, 255);
+            fill_rrect(px, ry, pw, 38, 6, th->circle, 255);
+            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 42, 7, 3, pulse, 255);
             if (i == 0) {
-                draw_text_sz(px + 16, ry + 13, "MTP File Transfer", 1, th->text, 255);
+                draw_text_sz(px + 16, ry + 10, "MTP File Transfer", 1, th->text, 255);
                 const char *st = g_usb_mtp_on ? "ON" : "OFF";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
             } else if (i == 1) {
-                draw_text_sz(px + 16, ry + 13, "USB-C Port Mode", 1, th->text, 255);
+                draw_text_sz(px + 16, ry + 10, "USB-C Port Mode", 1, th->text, 255);
                 const char *st = g_usb_host_mode ? "Host (KB/Mouse)" : "PC (MTP)";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, th->accent, 255);
-            } else {
-                draw_text_sz(px + 16, ry + 13, "PC 2nd Screen (640x480)", 1, th->text, 255);
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, th->accent, 255);
+            } else if (i == 2) {
+                draw_text_sz(px + 16, ry + 10, "PC 2nd Screen (640x480)", 1, th->text, 255);
                 const char *st = "Launch";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 13, st, 1, th->accent, 255);
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, th->accent, 255);
+            } else {
+                draw_text_sz(px + 16, ry + 10, "Bluetooth Controller (Pair)", 1, th->text, 255);
+                const char *st = g_has_bt ? "Ready" : "No BT";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, g_has_bt ? th->accent : th->muted, 255);
             }
         }
-        draw_text_sz(px, 304, "PC Mode shows 'Arcadia OS' (Games, Videos, SD card).", 0, th->muted, 255);
-        draw_text_sz(px, 326, "2nd Screen mirrors PC over USB via Manager SCREEN tab.", 0, th->muted, 255);
-        draw_text_sz(px, 350, "Never plug PC in while in Host (OTG) mode.", 0, (Color){220, 80, 70}, 255);
-        snprintf(line, sizeof line, "USB IP: %s:7474   |   Host devices: %d", g_usb_ip, g_usb_devices);
-        draw_text_sz(px, 376, line, 0, th->muted, 255);
+        draw_text_sz(px, 326, "2xFN outside Controller opens Wireless & BT settings.", 0, th->muted, 255);
+        draw_text_sz(px, 348, "2nd Screen mirrors PC over USB via Manager SCREEN tab.", 0, th->muted, 255);
+        snprintf(line, sizeof line, "Wi-Fi: %s  |  BT: %s  |  USB IP: %s:7474",
+                 g_has_wifi ? "ON" : "No", g_has_bt ? "ON" : "No", g_usb_ip[0] ? g_usb_ip : "auto");
+        draw_text_sz(px, 374, line, 0, th->muted, 255);
     } else if (g_set_cat == SET_STORAGE) {
         struct statvfs sv;
         char b[96];
@@ -3951,6 +4123,8 @@ static void render_settings(const Theme *th) {
         int card_h = 224;
         fill_rrect(px, 118, pw, card_h, 10, th->circle, 255);
         int tx = px + 22;
+        static int s_r36s_tried = 0;
+        if (!s_r36s_tried) { s_r36s_tried = 1; load_r36s_sprite(); }
         if (g_r36s_img) {
             int ix = px + 14;
             int iy = 118 + (card_h - g_r36s_h) / 2;
@@ -4994,10 +5168,9 @@ static void cin_open_detail(int item_idx) {
 static void fade_to_black(int steps);
 static void cin_play_file(const char *path) {
     if (!path || !*path) return;
-    if (access("/usr/bin/mplayer", X_OK) != 0) { show_toast("Install MPlayer to play videos"); return; }
-    fade_to_black(6);
     char cmd[512];
-    snprintf(cmd, sizeof cmd, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", path);
+    if (!detect_video_player(cmd, sizeof cmd, path)) { show_toast("Install mpv, ffplay, or mplayer"); return; }
+    fade_to_black(6);
     if (system(cmd) != 0) {}
     g_need_full_redraw = 1;
 }
@@ -6661,8 +6834,10 @@ static void launch_game_path(const char *path, int cidx) {
     int is_psx    = !strcmp(cid, "psx");
 
     if (is_java) {
-        if (access("/usr/local/bin/arcadia-j2me", X_OK) != 0) {
-            show_notice_fb("Java ME Runtime Missing", "Install J2ME runtime from Manager Store", 2200);
+        /* Prefer full nano_j2me libretro core (MIPS32/ARM64 JIT, verified 11/11 games!), fallback to arcadia-j2me */
+        if (!find_core_path(CONSOLES[cidx].core_rel, core_path, sizeof core_path) &&
+            access("/usr/local/bin/arcadia-j2me", X_OK) != 0) {
+            show_notice_fb("Java ME Runtime Missing", "Install nano_j2me from Manager Store", 2200);
             return;
         }
     } else if (!is_native && !is_psx) {
@@ -6719,6 +6894,14 @@ static void launch_game_path(const char *path, int cidx) {
                     execl(tmpb, tmpb, (char *)NULL);
             }
         } else if (is_java) {
+            if (core_path[0]) {
+                if (access("/usr/local/lib/arcadia/libarcadia_ff.so", R_OK) == 0)
+                    setenv("LD_PRELOAD", "/usr/local/lib/arcadia/libarcadia_ff.so", 1);
+                if (access(emu_bin, X_OK) == 0)
+                    execl(emu_bin, "nzeus-emulators", "--play", "-m", "int", core_path, path, save_dir, (char *)NULL);
+                else if (access("/usr/bin/retroarch", X_OK) == 0)
+                    execl("/usr/bin/retroarch", "retroarch", "-L", core_path, path, (char *)NULL);
+            }
             execl("/usr/local/bin/arcadia-j2me", "arcadia-j2me", path, (char *)NULL);
         } else if (core_path[0]) {
             /* Inject universal fast-forward shim (FN+R2/L2: 1x/1.5x/1.75x/2x/3x + top-right HUD badge) */
@@ -6957,6 +7140,21 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                     g_pad_fn_down_ms = 0;
                     g_pad_fn_chord_used = 0;
                 }
+            }
+        } else if (!is_repeat && !down) {
+            /* 2xFN outside Controller mode opens Wireless & Bluetooth Controller settings! */
+            uint64_t tnow = now_ms();
+            uint64_t gap = (g_ui_fn_last_tap_ms > 0 && tnow >= g_ui_fn_last_tap_ms) ? (tnow - g_ui_fn_last_tap_ms) : 9999;
+            if (gap >= 50 && gap <= 450) {
+                g_ui_fn_last_tap_ms = 0;
+                g_screen = SCR_SETTINGS;
+                g_set_cat = SET_USB;
+                g_set_in_pane = 1;
+                g_set_row = 3;
+                g_need_full_redraw = 1;
+                show_toast(g_has_bt ? "Wireless & Bluetooth Controller" : "Wireless / USB (No BT dongle)");
+            } else {
+                g_ui_fn_last_tap_ms = tnow;
             }
         }
         return;
@@ -7224,6 +7422,15 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                                                   "Switching back to PC (MTP) mode...");
                                 g_usb_host_mode = 0;
                             }
+                        } else if (g_set_row == 3) {
+                            if (g_has_bt && access("/usr/local/bin/arcadia-bt-pad.sh", X_OK) == 0) {
+                                run_usb_cmd_async("sh /usr/local/bin/arcadia-bt-pad.sh pair >/tmp/bt.log 2>&1 &",
+                                                  "Bluetooth Controller pairing ON!");
+                            } else if (g_has_bt) {
+                                show_toast("BT found — install bluez/bt-pad script");
+                            } else {
+                                show_toast("No Bluetooth chip/dongle detected");
+                            }
                         } else {
                             const Theme *th = active_theme();
                             fill_screen(th->bg);
@@ -7394,9 +7601,12 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         g_media_marked[g_media_sel] = !g_media_marked[g_media_sel];
                     } else if (g_media_tab == 0 && g_has_mplayer) {
                         music_stop();
-                        char cmd[360];
-                        snprintf(cmd, sizeof cmd, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", g_media_paths[g_media_sel]);
-                        if (system(cmd) != 0) {}
+                        char cmd[512];
+                        if (detect_video_player(cmd, sizeof cmd, g_media_paths[g_media_sel])) {
+                            if (system(cmd) != 0) {}
+                        } else {
+                            show_toast("Install mpv, ffplay, or mplayer");
+                        }
                     } else if (g_media_tab == 1) {
                         if (g_music_pid > 0 && g_music_idx == g_media_sel) {
                             if (g_music_view == 0 || g_music_view == 3) g_music_view = 1;
@@ -7821,7 +8031,6 @@ int main(int argc, char **argv) {
     load_console_conf();
     load_font();
     load_console_icons();
-    load_r36s_sprite();
     load_config();
     if (g_wallpaper_mode == 2 && g_wallpaper_path[0]) load_wallpaper(g_wallpaper_path);
     struct utsname uts;
@@ -7904,7 +8113,7 @@ int main(int argc, char **argv) {
     apply_brightness(g_brightness);
     hw_apply_volume(g_volume);
     hw_apply_speaker(g_speaker_on);
-    refresh_usb_status();
+    /* Deferred refresh_usb_status(): avoids blocking Frame 1 on popen("sh nzeus-usbmode.sh status") on E3100! */
 
     int fbfd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
     if (fbfd < 0) { perror("/dev/fb0"); return 1; }

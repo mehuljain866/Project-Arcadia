@@ -13,7 +13,7 @@ using System.Reflection;
 
 [assembly: AssemblyVersion("2.1.6.0")]
 [assembly: AssemblyFileVersion("2.1.6.0")]
-[assembly: AssemblyInformationalVersion("2.1.5")]
+[assembly: AssemblyInformationalVersion("2.1.6")]
 
 namespace ProjectArcadiaManager
 {
@@ -125,13 +125,18 @@ namespace ProjectArcadiaManager
             Rectangle shadowRect = new Rectangle(ShadowOffset, ShadowOffset, Width - ShadowOffset - 2, Height - ShadowOffset - 2);
             Rectangle bodyRect = new Rectangle(ox, oy, Width - ShadowOffset - 2, Height - ShadowOffset - 2);
 
+            Color effFill = Enabled ? FillColor : Color.FromArgb(205, 205, 205);
+            Color effInk = Enabled ? InkColor : Color.FromArgb(115, 115, 115);
+            Color effShadow = Enabled ? ShadowColor : Color.FromArgb(150, 150, 150);
+            Color effBorder = Enabled ? BorderColor : Color.FromArgb(150, 150, 150);
+
             using (GraphicsPath sp = RoundedPath(shadowRect, 8))
-            using (Brush sb = new SolidBrush(ShadowColor))
+            using (Brush sb = new SolidBrush(effShadow))
                 g.FillPath(sb, sp);
 
             using (GraphicsPath bp = RoundedPath(bodyRect, 8))
-            using (Brush bb = new SolidBrush(FillColor))
-            using (Pen pen = new Pen(BorderColor, 2.2f))
+            using (Brush bb = new SolidBrush(effFill))
+            using (Pen pen = new Pen(effBorder, 2.2f))
             {
                 g.FillPath(bb, bp);
                 g.DrawPath(pen, bp);
@@ -139,17 +144,17 @@ namespace ProjectArcadiaManager
 
             if (string.IsNullOrEmpty(Subtitle))
             {
-                TextRenderer.DrawText(g, Text, Font, bodyRect, InkColor,
+                TextRenderer.DrawText(g, Text, Font, bodyRect, effInk,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             }
             else
             {
                 Rectangle topR = new Rectangle(bodyRect.X + 12, bodyRect.Y + 6, bodyRect.Width - 20, 20);
                 Rectangle botR = new Rectangle(bodyRect.X + 12, bodyRect.Y + 25, bodyRect.Width - 20, 16);
-                TextRenderer.DrawText(g, Text, Font, topR, InkColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Text, Font, topR, effInk, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 using (Font subF = new Font("Segoe UI", 7.8f, FontStyle.Regular))
                 {
-                    Color sc = Color.FromArgb(200, InkColor);
+                    Color sc = Color.FromArgb(Enabled ? 200 : 170, effInk);
                     TextRenderer.DrawText(g, Subtitle, subF, botR, sc, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 }
             }
@@ -238,13 +243,19 @@ namespace ProjectArcadiaManager
         public string Arch;
         public int RamMb;
         public string Gpu;
-        public bool Vulkan;
+        public string VulkanStatus = "none"; // none | conditional | supported
         public string MaxSystem;
         public string J2meEngine;
         public string J2meFileRel;     // repo-relative path under main/
         public string NativeBaseRel;   // repo-relative prefix for .arc files
         public string OverlayPortDir;  // e.g. ports/r36s-rk3326
-        public bool IsImageOs;
+        public string InstallationType = "overlay"; // full-image | overlay | planned
+        public string SupportStatus = "currently-working-on";
+        public bool HardwareTested;
+        public string[] NativeGames = new string[0];
+        public string Notes = "";
+        public bool IsImageOs { get { return InstallationType == "full-image"; } }
+        public bool Vulkan { get { return VulkanStatus == "conditional" || VulkanStatus == "supported"; } }
     }
 
     public class StoreItem
@@ -278,8 +289,11 @@ namespace ProjectArcadiaManager
         private Panel _devBar;
         private Label _devTitleLbl, _devSpecLbl;
         private ComboBox _devCombo;
+        private NeoButton _devCfgBtn;
         private DeviceProfile[] _deviceProfiles;
         private int _activeDevIdx = 0;
+        private int _customRamMb = 128;
+        private bool _hasSavedConsoleSpec = false;
         private const string AppDownloadFallbackUrl = RepoUrl + "/releases/latest/download/Project.Arcadia.Manager.exe";
 
         private readonly string _exeDir;
@@ -453,43 +467,244 @@ namespace ProjectArcadiaManager
             InitDefaultStoreCatalog();
             BuildUi();
             ApplyTheme();
+            OnDeviceProfileChanged();
             CheckEnvironment();
             DetectTargetAsync();
             FetchLatestReleaseAsync();
+            // Prompt first-time users to pick their exact console processor & RAM (MB)
+            Shown += (s, e) =>
+            {
+                if (!_hasSavedConsoleSpec && Environment.GetEnvironmentVariable("ARCADIA_SKIP_WIZARD") != "1")
+                {
+                    BeginInvoke((Action)(() => ShowConsoleSetupDialog(true)));
+                }
+            };
+        }
+
+        private string GetPrefsPath()
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectArcadia");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "console_spec.txt");
+        }
+
+        private void SaveSelectedDeviceId(string id)
+        {
+            try { File.WriteAllText(GetPrefsPath(), "profile=" + (id ?? "") + "\nram_mb=" + _customRamMb + "\n"); } catch { }
+        }
+
+        private string LoadSelectedDeviceId()
+        {
+            _hasSavedConsoleSpec = false;
+            try
+            {
+                string p = GetPrefsPath();
+                if (File.Exists(p))
+                {
+                    string pid = "";
+                    foreach (string ln in File.ReadAllLines(p))
+                    {
+                        if (ln.StartsWith("profile=")) { pid = ln.Substring(8).Trim(); _hasSavedConsoleSpec = true; }
+                        else if (ln.StartsWith("ram_mb=")) { int r; if (int.TryParse(ln.Substring(7).Trim(), out r) && r >= 64 && r <= 8192) _customRamMb = r; }
+                    }
+                    return pid;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private string ComputeHeadroomSummary(DeviceProfile d, int ramMb)
+        {
+            if (d.InstallationType == "planned") return "Planned (not yet supported)";
+            if (d.Arch == "mipsel")
+                return ramMb >= 256 ? "8/16-bit, PS1, J2ME (MIPS32 JIT)" : "8/16-bit, PS1 (selected), J2ME (MIPS32 JIT)";
+            if (d.Arch == "armv7hf")
+                return ramMb >= 512 ? "8/16-bit, PS1, light N64/DC, J2ME" : "8/16-bit, light PS1, J2ME (low RAM)";
+            // aarch64
+            if (ramMb < 512) return "8/16-bit, PS1, J2ME (low RAM)";
+            if (ramMb < 1024) return "PS1, light N64/DC, J2ME (ARM64 JIT)";
+            return "PS1, N64, DC, PSP (1x), NDS, J2ME (ARM64 JIT)";
+        }
+
+        private void ShowConsoleSetupDialog(bool firstRun)
+        {
+            if (_deviceProfiles == null || _deviceProfiles.Length == 0) InitDeviceProfiles();
+            Form dlg = new Form
+            {
+                Text = firstRun ? "Welcome — Select Your Console Specifications" : "Configure Console Specifications",
+                Size = new Size(560, 390),
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = _th.Bg,
+                ForeColor = _th.Text,
+                Font = new Font("Segoe UI", 9.0f)
+            };
+
+            Label hdr = new Label
+            {
+                Text = "Choose your handheld's processor & RAM (MB).\r\nThe Manager locks out incompatible tools and Store cores to prevent cross-contamination.",
+                Location = new Point(20, 16), Size = new Size(508, 42), Font = new Font("Segoe UI", 9.0f, FontStyle.Bold), ForeColor = _th.Text
+            };
+            Label socLbl = new Label { Text = "PROCESSOR / BOARD:", Location = new Point(20, 72), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold), ForeColor = _th.Text };
+            ComboBox socBox = new ComboBox { Location = new Point(20, 92), Size = new Size(504, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.2f, FontStyle.Bold) };
+            foreach (var dp in _deviceProfiles) socBox.Items.Add(dp.Name);
+            socBox.SelectedIndex = _activeDevIdx;
+
+            Label ramLbl = new Label { Text = "MEMORY / RAM (MB):", Location = new Point(20, 134), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold), ForeColor = _th.Text };
+            NumericUpDown ramNum = new NumericUpDown { Location = new Point(20, 154), Size = new Size(140, 26), Minimum = 64, Maximum = 8192, Increment = 128, Value = Math.Max(64, Math.Min(8192, _customRamMb)), Font = new Font("Consolas", 10.0f, FontStyle.Bold) };
+            Label ramHint = new Label { Text = "MB  (common: 128, 256, 512, 1024, 2048)", Location = new Point(168, 158), AutoSize = true, ForeColor = _th.Muted };
+
+            Label preLbl = new Label { Text = "QUICK PRESETS:", Location = new Point(20, 194), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), ForeColor = _th.Muted };
+            int px = 20;
+            for (int i = 0; i < _deviceProfiles.Length; i++)
+            {
+                int idx = i;
+                DeviceProfile p = _deviceProfiles[i];
+                string shortLbl = p.Id.Contains("hichip") ? "E3100 128M" : (p.Id.Contains("a33") ? "A33 512M" : (p.Id.Contains("rk3326") ? "RK3326 1G" : "RK3566 1G"));
+                Button pb = new Button { Text = shortLbl, Location = new Point(px, 214), Size = new Size(118, 28), FlatStyle = FlatStyle.Flat, BackColor = _th.Card, ForeColor = _th.Text };
+                pb.Click += (s, e) => { socBox.SelectedIndex = idx; ramNum.Value = p.RamMb; };
+                dlg.Controls.Add(pb);
+                px += 126;
+            }
+
+            Label preview = new Label
+            {
+                Location = new Point(20, 254), Size = new Size(504, 46), BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(8, 6, 8, 4), BackColor = _th.Card, ForeColor = _th.Text, Font = new Font("Consolas", 8.2f)
+            };
+            Action updPrev = () =>
+            {
+                DeviceProfile d = _deviceProfiles[socBox.SelectedIndex];
+                string st = d.HardwareTested ? "HARDWARE-TESTED" : (d.InstallationType == "planned" ? "PLANNED (READ-ONLY)" : "EXPERIMENTAL OVERLAY");
+                preview.Text = "Status: " + st + "  |  Arch: " + d.Arch + "  |  Vulkan: " + d.VulkanStatus +
+                               "\r\nHeadroom: " + ComputeHeadroomSummary(d, (int)ramNum.Value);
+            };
+            socBox.SelectedIndexChanged += (s, e) => { ramNum.Value = _deviceProfiles[socBox.SelectedIndex].RamMb; updPrev(); };
+            ramNum.ValueChanged += (s, e) => updPrev();
+            updPrev();
+
+            Button btnOk = new Button { Text = "SAVE & CUSTOMIZE MANAGER", Location = new Point(280, 310), Size = new Size(244, 34), BackColor = _th.Mint, ForeColor = Color.FromArgb(17, 17, 17), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            btnOk.Click += (s, e) =>
+            {
+                _activeDevIdx = socBox.SelectedIndex;
+                _customRamMb = (int)ramNum.Value;
+                _hasSavedConsoleSpec = true;
+                SaveSelectedDeviceId(_deviceProfiles[_activeDevIdx].Id);
+                if (_devCombo != null && _devCombo.SelectedIndex != _activeDevIdx) _devCombo.SelectedIndex = _activeDevIdx;
+                else OnDeviceProfileChanged();
+                dlg.DialogResult = DialogResult.OK;
+                dlg.Close();
+            };
+
+            dlg.Controls.AddRange(new Control[] { hdr, socLbl, socBox, ramLbl, ramNum, ramHint, preLbl, preview, btnOk });
+            dlg.ShowDialog(this);
+        }
+
+        private DeviceProfile[] TryLoadDevicesJson()
+        {
+            try
+            {
+                string json = null;
+                string local = Path.Combine(_exeDir, "more", "devices.json");
+                if (File.Exists(local)) json = File.ReadAllText(local);
+                else
+                {
+                    string alt = Path.Combine(_exeDir, "repo", "more", "devices.json");
+                    if (File.Exists(alt)) json = File.ReadAllText(alt);
+                }
+                if (string.IsNullOrEmpty(json))
+                {
+                    using (Stream rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("ArcadiaDevices.json"))
+                    {
+                        if (rs != null)
+                        {
+                            using (StreamReader sr = new StreamReader(rs, System.Text.Encoding.UTF8))
+                                json = sr.ReadToEnd();
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(json)) return null;
+
+                var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var root = ser.Deserialize<Dictionary<string, object>>(json);
+                if (root == null || !root.ContainsKey("devices")) return null;
+                var rawList = root["devices"] as System.Collections.ArrayList;
+                if (rawList == null) return null;
+
+                var list = new List<DeviceProfile>();
+                foreach (var obj in rawList)
+                {
+                    var d = obj as Dictionary<string, object>;
+                    if (d == null) continue;
+                    string inst = d.ContainsKey("installation_type") ? Convert.ToString(d["installation_type"]) : "overlay";
+                    var caps = d.ContainsKey("capabilities") ? (d["capabilities"] as Dictionary<string, object>) : null;
+                    string vk = (caps != null && caps.ContainsKey("vulkan")) ? Convert.ToString(caps["vulkan"]) : "none";
+                    var ng = new List<string>();
+                    if (d.ContainsKey("native_games") && d["native_games"] is System.Collections.ArrayList)
+                    {
+                        foreach (var g in (System.Collections.ArrayList)d["native_games"])
+                            ng.Add(Convert.ToString(g));
+                    }
+                    list.Add(new DeviceProfile
+                    {
+                        Id = d.ContainsKey("id") ? Convert.ToString(d["id"]) : "",
+                        Name = d.ContainsKey("name") ? Convert.ToString(d["name"]) : "",
+                        Arch = d.ContainsKey("architecture") ? Convert.ToString(d["architecture"]) : "",
+                        RamMb = d.ContainsKey("ram_mb") ? Convert.ToInt32(d["ram_mb"]) : 128,
+                        Gpu = d.ContainsKey("gpu") ? Convert.ToString(d["gpu"]) : "",
+                        VulkanStatus = vk,
+                        MaxSystem = d.ContainsKey("max_system") ? Convert.ToString(d["max_system"]) : "",
+                        J2meEngine = d.ContainsKey("j2me_engine") ? Convert.ToString(d["j2me_engine"]) : "",
+                        J2meFileRel = d.ContainsKey("j2me_core_rel") ? Convert.ToString(d["j2me_core_rel"]) : "",
+                        NativeBaseRel = d.ContainsKey("native_base_rel") ? Convert.ToString(d["native_base_rel"]) : "",
+                        OverlayPortDir = d.ContainsKey("overlay_dir") ? Convert.ToString(d["overlay_dir"]) : "",
+                        InstallationType = inst,
+                        SupportStatus = d.ContainsKey("support_status") ? Convert.ToString(d["support_status"]) : "currently-working-on",
+                        HardwareTested = d.ContainsKey("hardware_tested") && Convert.ToBoolean(d["hardware_tested"]),
+                        NativeGames = ng.ToArray(),
+                        Notes = d.ContainsKey("notes") ? Convert.ToString(d["notes"]) : ""
+                    });
+                }
+                return list.Count > 0 ? list.ToArray() : null;
+            }
+            catch { return null; }
         }
 
         private void InitDeviceProfiles()
         {
-            _deviceProfiles = new[]
+            var loaded = TryLoadDevicesJson();
+            if (loaded != null)
             {
-                new DeviceProfile {
-                    Id = "r36s-hichip-128",
-                    Name = "R36S V2.7 Clone  (HiChip E3100 · 128 MB · MIPS)",
-                    Arch = "mipsel", RamMb = 128, Gpu = "None (sw /dev/fb0)", Vulkan = false,
-                    MaxSystem = "PS1 (light) + J2ME", J2meEngine = "MIPS32 JIT",
-                    J2meFileRel = "store/j2me/nano_j2me_libretro.so",
-                    NativeBaseRel = "store/native/",
-                    OverlayPortDir = "ports/r36s-hichip", IsImageOs = true
-                },
-                new DeviceProfile {
-                    Id = "r36s-a33-512",
-                    Name = "R36S Clone GA36-MB  (Allwinner A33 · 512 MB · ARMv7)",
-                    Arch = "armv7hf", RamMb = 512, Gpu = "Mali-400 MP2 (GLES2)", Vulkan = false,
-                    MaxSystem = "PS1 + light N64/DC + J2ME", J2meEngine = "ARMv7+NEON",
-                    J2meFileRel = "ports/r36s-a33/bin/nano_j2me_libretro.so",
-                    NativeBaseRel = "ports/r36s-a33/bin/native/",
-                    OverlayPortDir = "ports/r36s-a33", IsImageOs = false
-                },
-                new DeviceProfile {
-                    Id = "r36s-rk3326-1024",
-                    Name = "R36S / R36H  (Rockchip RK3326 · 1 GB · ARM64)",
-                    Arch = "aarch64", RamMb = 1024, Gpu = "Mali-G31 MP2 (GLES3.2 / exp. Vulkan)", Vulkan = true,
-                    MaxSystem = "PS1 + N64 + DC + PSP 1x + NDS + J2ME", J2meEngine = "ARM64 JIT",
-                    J2meFileRel = "ports/r36s-rk3326/bin/nano_j2me_libretro.so",
-                    NativeBaseRel = "ports/r36s-rk3326/bin/native/",
-                    OverlayPortDir = "ports/r36s-rk3326", IsImageOs = false
-                }
-            };
+                _deviceProfiles = loaded;
+            }
+            else
+            {
+                // Minimal offline safety fallback ONLY when more/devices.json is missing
+                _deviceProfiles = new[]
+                {
+                    new DeviceProfile {
+                        Id = "r36s-hichip-128",
+                        Name = "R36S V2.7 Clone (HiChip E3100 · 128 MB · MIPS)",
+                        Arch = "mipsel", RamMb = 128, Gpu = "None (software /dev/fb0)", VulkanStatus = "none",
+                        MaxSystem = "PS1 (selected) + J2ME", J2meEngine = "MIPS32 JIT",
+                        J2meFileRel = "store/j2me/nano_j2me_libretro.so",
+                        NativeBaseRel = "store/native/",
+                        OverlayPortDir = "ports/r36s-hichip",
+                        InstallationType = "full-image", SupportStatus = "hardware-tested", HardwareTested = true,
+                        NativeGames = new[] { "2048.arc", "blocks.arc", "breaker.arc", "mines.arc", "skyhop.arc", "snake.arc" },
+                        Notes = "Offline fallback profile (more/devices.json not found)."
+                    }
+                };
+            }
+            string savedId = LoadSelectedDeviceId();
+            _activeDevIdx = 0;
+            for (int i = 0; i < _deviceProfiles.Length; i++)
+                if (_deviceProfiles[i].Id == savedId) { _activeDevIdx = i; break; }
+            if (!_hasSavedConsoleSpec && _deviceProfiles.Length > 0)
+                _customRamMb = _deviceProfiles[_activeDevIdx].RamMb;
         }
 
         private DeviceProfile ActiveDevice()
@@ -499,19 +714,108 @@ namespace ProjectArcadiaManager
             return _deviceProfiles[_activeDevIdx];
         }
 
+        private void ApplyDeviceActionGating()
+        {
+            if (_actionBtns == null || _actionBtns.Length < 12) return;
+            DeviceProfile d = ActiveDevice();
+            bool img = d.IsImageOs;
+            bool planned = (d.InstallationType == "planned");
+            // _actionBtns: 0=Update, 1=Install, 2=NewCard, 3=Restore, 4=Open, 5=Close, 6=Sync, 7=Add, 8=Fix, 9=Logs, 10=Pdf, 11=Rel
+            int[] hiChipOnly = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
+            string[] hiChipSubs = {
+                "OS-only upgrade from GitHub Releases", "",
+                "Set up an empty microSD card", "Revert card back to original system",
+                "Unlock & open SD in File Explorer", "Fetch box art & lock safely",
+                "Download 200x200 box art via MTP/SD", "Copy ROMs from local games\\ folder",
+                "Repair scrambled R36S boot sector", "Export boot/debug logs from card"
+            };
+            foreach (int idx in hiChipOnly)
+            {
+                _actionBtns[idx].Enabled = img;
+                _actionBtns[idx].Subtitle = img ? hiChipSubs[idx] : "HiChip E3100 only (locked)";
+                _actionBtns[idx].Invalidate();
+            }
+            _actionBtns[1].Text = img ? "Install / Reinstall OS" : (planned ? "Planned (Not Ready)" : "Install Arcadia Port");
+            _actionBtns[1].Subtitle = img ? "Full install on existing R36S card" : (planned ? "Future target — no binaries yet" : "Download non-destructive " + d.Arch + " overlay");
+            _actionBtns[1].Enabled = !planned;
+            _actionBtns[1].Invalidate();
+        }
+
+        private void RefreshGuideAndAboutForDevice()
+        {
+            DeviceProfile d = ActiveDevice();
+            string st = d.HardwareTested ? "HARDWARE-TESTED" : "CURRENTLY WORKING ON (EXPERIMENTAL — UNTESTED ON HARDWARE)";
+            if (_guideStepsBox != null)
+            {
+                if (d.IsImageOs)
+                {
+                    _guideStepsBox.Text =
+                        "ACTIVE TARGET: " + d.Name + "\r\nSTATUS: " + st + "\r\n\r\n" +
+                        "FIRST-TIME / REINSTALL:\r\n" +
+                        "1. Download nzroot.img.gz & nzdata.img from GitHub Releases\r\n" +
+                        "   into card\\nzeus\\ (extract nzroot.img.gz for full install).\r\n" +
+                        "2. Existing R36S card: [Install / Reinstall OS].\r\n" +
+                        "   Blank microSD card: [New Blank SD Card].\r\n\r\n" +
+                        "SAFE UPDATE (NO DATA LOST):\r\n" +
+                        "- Click [Update OS (Keep Data)]. Downloads nzroot.img.gz,\r\n" +
+                        "  verifies SHA-256, and keeps ROMs, saves, videos & photos.\r\n\r\n" +
+                        "STORE TAB:\r\n" +
+                        "- Installs native C MIPS games, extra cores & nano_j2me (MIPS32 JIT).";
+                }
+                else
+                {
+                    _guideStepsBox.Text =
+                        "ACTIVE TARGET: " + d.Name + "\r\nSTATUS: " + st + "\r\n\r\n" +
+                        "NON-DESTRUCTIVE OVERLAY PORT:\r\n" +
+                        "- This target is NOT a full OS image yet.\r\n" +
+                        "- Click [Install Arcadia Port] on ACTIONS to download the\r\n" +
+                        "  " + d.Arch + " overlay bundle (console.conf, arcadia-home,\r\n" +
+                        "  nano_j2me_libretro.so, perf script & native .arc games).\r\n" +
+                        "- Copy the folder to your console and run: sh install-overlay.sh\r\n\r\n" +
+                        "SAFETY WARNING:\r\n" +
+                        "- HiChip disk/card tools (Fix Card, Restore Stock OS, Open/Close Card)\r\n" +
+                        "  are disabled for safety while this profile is selected.\r\n" +
+                        "- Rockchip RK3326 and Allwinner A33 are NOT interchangeable!";
+                }
+            }
+            if (_aboutBox != null)
+            {
+                _aboutBox.Text =
+                    "PROJECT ARCADIA  |  Shared Handheld Operating Environment\r\n" +
+                    "Manager Version: v" + GetCurrentAppVersionString() + "   |   Released OS Image (HiChip): v2.1.5\r\n\r\n" +
+                    "ACTIVE PROFILE:\r\n" +
+                    "- " + d.Name + "\r\n" +
+                    "- Status: " + st + "\r\n" +
+                    "- Arch / RAM: " + d.Arch + " / " + d.RamMb + " MB  |  Vulkan: " + d.VulkanStatus + "\r\n" +
+                    "- J2ME Runtime: nano_j2me (" + d.J2meEngine + ")\r\n" +
+                    "- Note: " + d.Notes + "\r\n\r\n" +
+                    "DEVICE CATALOG:\r\n" +
+                    "- Loaded from more/devices.json (single source of truth).\r\n\r\n" +
+                    "LINKS:\r\n" +
+                    "- Repository:  https://github.com/mehuljain866/Project-Arcadia\r\n" +
+                    "- Releases:    https://github.com/mehuljain866/Project-Arcadia/releases/latest\r\n\r\n" +
+                    "LICENSE & CREDIT:\r\n" +
+                    "GNU GPLv3. Based on nzeuslab/nzeus-deck, SiarheiVolkau/linux-hichip & lucinhu/nano_j2me (MIT).";
+            }
+        }
+
         private void OnDeviceProfileChanged()
         {
             DeviceProfile d = ActiveDevice();
+            if (_hasSavedConsoleSpec) SaveSelectedDeviceId(d.Id);
+            string headroom = ComputeHeadroomSummary(d, _customRamMb);
             if (_devSpecLbl != null)
             {
-                string vk = d.Vulkan ? "Vulkan:exp" : "Vulkan:No";
-                _devSpecLbl.Text = d.Arch + " | " + d.RamMb + "MB | " + vk + " | J2ME: " + d.J2meEngine + " | Max: " + d.MaxSystem;
+                string st = d.HardwareTested ? "TESTED" : (d.InstallationType == "planned" ? "PLANNED" : "WIP");
+                _devSpecLbl.Text = st + " | " + d.Arch + " | " + _customRamMb + "MB RAM | VK:" + d.VulkanStatus + " | " + headroom;
             }
             if (_subLabel != null)
-                _subLabel.Text = "Unified installer for HiChip E3100, Rockchip RK3326 (R36S/R36H) & Allwinner A33 — " + d.Arch + " · " + d.RamMb + " MB";
+                _subLabel.Text = "Project Arcadia Manager v" + GetCurrentAppVersionString() + "  —  " + d.Arch + " · " + _customRamMb + " MB RAM (" + (d.HardwareTested ? "hardware-tested" : d.SupportStatus) + ")";
+            ApplyDeviceActionGating();
             InitDefaultStoreCatalog();
             if (_storeList != null) RenderStoreList();
-            Log("[Device] Switched target profile -> " + d.Name);
+            RefreshGuideAndAboutForDevice();
+            Log("[Device] Active spec: " + d.Name + " · " + _customRamMb + " MB RAM");
         }
 
         private void InitDefaultStoreCatalog()
@@ -802,22 +1106,26 @@ namespace ProjectArcadiaManager
 
             // Live App + OS Update Banner (works WITHOUT plugging in the SD card!)
             _updBanner = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(6, 6, 6, 2) };
+            _btnCheckUpd = new NeoButton { Text = "CHECK UPDATES", Size = new Size(134, 34), Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _btnCheckUpd.Click += (s, e) => CheckUpdatesAsync(true);
+            _btnUpdateApp = new NeoButton { Text = "UPDATE APP", Size = new Size(124, 34), Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _btnUpdateApp.Click += (s, e) => SelfUpdateAppAsync();
+            Panel chkWrap = new Panel { Dock = DockStyle.Right, Width = 142, Padding = new Padding(4, 2, 4, 6) };
+            chkWrap.Controls.Add(_btnCheckUpd);
+            Panel updWrap = new Panel { Dock = DockStyle.Right, Width = 132, Padding = new Padding(4, 2, 4, 6) };
+            updWrap.Controls.Add(_btnUpdateApp);
             _updBannerLbl = new Label
             {
-                Location = new Point(12, 8),
-                Size = new Size(640, 34),
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 0, 6, 0),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
                 Text = "App v" + GetCurrentAppVersionString() + "  |  Click [CHECK UPDATES] to check App & OS firmware (no SD needed).",
                 UseMnemonic = false
             };
-            _btnCheckUpd = new NeoButton { Text = "CHECK UPDATES", Size = new Size(134, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(664, 8), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _btnCheckUpd.Click += (s, e) => CheckUpdatesAsync(true);
-            _btnUpdateApp = new NeoButton { Text = "UPDATE APP", Size = new Size(124, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(806, 8), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _btnUpdateApp.Click += (s, e) => SelfUpdateAppAsync();
             _updBanner.Controls.Add(_updBannerLbl);
-            _updBanner.Controls.Add(_btnCheckUpd);
-            _updBanner.Controls.Add(_btnUpdateApp);
+            _updBanner.Controls.Add(chkWrap);
+            _updBanner.Controls.Add(updWrap);
 
             // Unified Hardware / SoC Configuration Selector
             InitDeviceProfiles();
@@ -825,11 +1133,14 @@ namespace ProjectArcadiaManager
             _devTitleLbl = new Label { Text = "TARGET DEVICE:", Location = new Point(10, 6), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
             _devCombo = new ComboBox { Location = new Point(120, 4), Size = new Size(410, 24), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
             foreach (var dp in _deviceProfiles) _devCombo.Items.Add(dp.Name);
-            _devCombo.SelectedIndex = 0;
-            _devCombo.SelectedIndexChanged += (s, e) => { _activeDevIdx = _devCombo.SelectedIndex; OnDeviceProfileChanged(); };
-            _devSpecLbl = new Label { Location = new Point(10, 30), Size = new Size(920, 20), Font = new Font("Consolas", 8.0f), UseMnemonic = false, Text = "mipsel | 128MB | Vulkan:No | J2ME: MIPS32 JIT | Max: PS1 (light) + J2ME" };
+            _devCombo.SelectedIndex = _activeDevIdx;
+            _devCombo.SelectedIndexChanged += (s, e) => { _activeDevIdx = _devCombo.SelectedIndex; _customRamMb = _deviceProfiles[_activeDevIdx].RamMb; _hasSavedConsoleSpec = true; OnDeviceProfileChanged(); };
+            _devCfgBtn = new NeoButton { Text = "CONFIGURE CONSOLE", Size = new Size(164, 26), Location = new Point(540, 2), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold), ShadowOffset = 2 };
+            _devCfgBtn.Click += (s, e) => ShowConsoleSetupDialog(false);
+            _devSpecLbl = new Label { Location = new Point(10, 30), Size = new Size(920, 20), Font = new Font("Consolas", 8.0f), UseMnemonic = false, Text = "" };
             _devBar.Controls.Add(_devTitleLbl);
             _devBar.Controls.Add(_devCombo);
+            _devBar.Controls.Add(_devCfgBtn);
             _devBar.Controls.Add(_devSpecLbl);
 
             p.Controls.Add(_cardLog);
@@ -899,6 +1210,9 @@ namespace ProjectArcadiaManager
             foreach (StoreItem item in _storeItems)
             {
                 if (_storeFilter != "all" && item.Category != _storeFilter) continue;
+                // Strict zero-cross-contamination: hide MIPS-only cores when a non-MIPS processor is active!
+                if (item.MipsOnly && ActiveDevice().Arch != "mipsel") continue;
+                if (ActiveDevice().InstallationType == "planned" && !item.InfoOnly) continue;
 
                 Color tabCol = item.Category == "native" ? _th.Lime :
                                item.Category == "core" ? _th.Sky :
@@ -1075,13 +1389,15 @@ namespace ProjectArcadiaManager
                 {
                     try
                     {
-                        string[] files = {
-                            "PORT.md", "console.conf", "install-overlay.sh", "arcadia-perf-tune.sh",
-                            "bin/arcadia-home", "bin/nano_j2me_libretro.so",
-                            "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt",
-                            "bin/native/2048.arc", "bin/native/blocks.arc", "bin/native/breaker.arc",
-                            "bin/native/mines.arc", "bin/native/skyhop.arc", "bin/native/snake.arc"
+                        var files = new List<string> {
+                            "PORT.md", "console.conf", "install-overlay.sh", "arcadia-perf-tune.sh", "arcadia-bt-pad.sh",
+                            "bin/arcadia-home", "bin/arcadia-screen", "bin/arcadia-usbhid", "bin/nano_j2me_libretro.so",
+                            "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt"
                         };
+                        if (d.NativeGames != null && d.NativeGames.Length > 0)
+                        {
+                            foreach (string g in d.NativeGames) files.Add("bin/native/" + g);
+                        }
                         foreach (string rel in files)
                         {
                             string fullRel = d.OverlayPortDir + "/" + rel;
@@ -1240,7 +1556,7 @@ namespace ProjectArcadiaManager
             {
                 Location = new Point(16, 36), Size = new Size(406, 40), Font = new Font("Segoe UI", 8.2f),
                 UseMnemonic = false,
-                Text = "Plug in R36S > Settings > USB > PC 2nd Screen. Auto-connects with Manager open!\r\nPress A/B/X/Y/L/R/D-Pad while mirroring to fire your DECK tab macros."
+                Text = "R36S > Settings > USB > PC 2nd Screen (auto-connects).\r\nButtons fire DECK tab macros while mirroring."
             };
             _scrIpLbl = new Label { Text = "Console USB IP:", Location = new Point(16, 82), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
             _scrIpBox = new TextBox { Location = new Point(16, 100), Size = new Size(256, 25), Font = new Font("Consolas", 9.6f), BorderStyle = BorderStyle.FixedSingle, Text = "192.168.77.1" };
@@ -4657,6 +4973,14 @@ namespace ProjectArcadiaManager
                 _devSpecLbl.ForeColor = _th.Muted;
                 _devCombo.BackColor = _th.Card;
                 _devCombo.ForeColor = _th.Text;
+                if (_devCfgBtn != null)
+                {
+                    _devCfgBtn.FillColor = _th.Yellow;
+                    _devCfgBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    _devCfgBtn.BorderColor = _th.Border;
+                    _devCfgBtn.ShadowColor = _th.Shadow;
+                    _devCfgBtn.Invalidate();
+                }
             }
             if (_storeList != null)
             {
@@ -4799,9 +5123,45 @@ namespace ProjectArcadiaManager
                 _webStatusLbl.ForeColor = _th.Text; _webTargetLbl.ForeColor = _th.Muted; _webFollowChk.ForeColor = _th.Text;
             }
 
+            // Guarantee zero invisible labels/checkboxes in Dark OR Light mode across ALL NeoCards!
+            foreach (NeoCard card in cards)
+            {
+                if (card == null) continue;
+                ThemeCardChildren(card);
+            }
             StyleTabs();
             CheckEnvironment();
             _headerPanel.Invalidate();
+        }
+
+        private void ThemeCardChildren(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (c is Label)
+                {
+                    c.BackColor = _th.Card;
+                    // Preserve explicit warning/accent colors (red/green/amber)
+                    Color fc = c.ForeColor;
+                    bool isDarkNeutral = (fc.R < 90 && fc.G < 90 && fc.B < 90);
+                    bool isLightNeutral = (fc.R > 190 && fc.G > 190 && fc.B > 190);
+                    if (fc == SystemColors.ControlText || fc == Color.Black || fc == Color.White || isDarkNeutral || isLightNeutral)
+                        c.ForeColor = _th.Text;
+                }
+                else if (c is CheckBox)
+                {
+                    c.BackColor = _th.Card;
+                    c.ForeColor = _th.Text;
+                }
+                else if (c is TrackBar)
+                {
+                    c.BackColor = _th.Card;
+                }
+                else if (c is Panel && !(c is NeoCard) && !(c is DeckConsoleCanvas))
+                {
+                    ThemeCardChildren(c);
+                }
+            }
         }
 
         private void CheckEnvironment()
@@ -5270,6 +5630,16 @@ namespace ProjectArcadiaManager
 
         private void RunScriptAsync(string scriptName, bool elevate, bool interactiveWindow)
         {
+            // Safety guard: NEVER run HiChip/NZEUS destructive or boot-sector scripts on RK3326 or Allwinner A33!
+            if (!ActiveDevice().IsImageOs)
+            {
+                string msg = "Blocked for safety: '" + scriptName + "' is specific to the HiChip E3100 / NZEUS card layout.\r\n\r\n" +
+                             "Active target: " + ActiveDevice().Name + " (" + ActiveDevice().InstallationType + ").\r\n" +
+                             "Switch TARGET DEVICE to HiChip E3100 to use this tool, or click [Install Arcadia Port] for the safe overlay.";
+                Log("[SAFETY] " + msg.Replace("\r\n", " "));
+                MessageBox.Show(msg, "Blocked — Wrong Target Device", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             Task.Run(() =>
             {
                 try
