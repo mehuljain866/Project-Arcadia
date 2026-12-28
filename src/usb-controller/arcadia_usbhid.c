@@ -1,17 +1,24 @@
 /* arcadia_usbhid.c - Composite Native USB HID Gamepad + Stream Deck (Keyboard + Media)
  * over Linux FunctionFS (ffs.hid). Zero kernel rebuild, zero PC drivers required!
  *
- * Single interrupt IN endpoint (ep1) using 3 HID Report IDs:
+ * Single interrupt IN endpoint (ep1) using 4 HID Report IDs:
  *   Report ID 1 (10 bytes): Xbox/8BitDo-style Gamepad (16 btns + 8-way hat + LX/LY/RX/RY + LT(Z)/RT(Rz))
  *   Report ID 2 (9 bytes):  Standard Keyboard (modifier byte + reserved + 6 keycodes)
  *   Report ID 3 (3 bytes):  Consumer Control (16-bit media usage: Play/Pause, Next, Prev, Mute, Vol)
+ *   Report ID 4 (5 bytes):  Mouse (buttons + rel X + rel Y + scroll wheel) for AutoHotkey-style Deck macros
  *
  * Reads live command FIFO /run/arcadia-pad/cmd:
  *   MODE PAD                 -> resume gamepad reports
  *   MODE DECK                -> pause gamepad reports (sends neutral pad) for Stream Deck mode
  *   DPADMODE STICK|HAT|BOTH  -> control how digital D-Pad maps on clone hardware without EV_ABS sticks
  *   KEY <mod> <hidcode>      -> tap keyboard shortcut (e.g. KEY 0x0A 0x16 = Win+Shift+S)
+ *   TYPE <text>              -> type ASCII string cleanly
  *   MEDIA <usage16>          -> tap media/consumer key (e.g. MEDIA 0x00CD = Play/Pause)
+ *   CLICK <btnmask>          -> mouse click (1=Left, 2=Right, 4=Middle)
+ *   MOVE <dx> <dy>           -> relative mouse move (-127..127 per step, auto-chunked)
+ *   SCROLL <dz>              -> mouse wheel scroll (-127..127)
+ *   WAIT <ms>                -> pause inside multi-step macro sequence
+ *   MACRO <step> ; <step>... -> execute sequence of any commands above (e.g. keys + clicks + delays!)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -117,6 +124,36 @@ static const uint8_t HID_REPORT_DESC[] = {
       0x75, 0x10,     /*   Report Size (16) */
       0x95, 0x01,     /*   Report Count (1) */
       0x81, 0x00,     /*   Input (Data, Array) */
+    0xC0,             /* End Collection */
+
+    /* ===== Report ID 4: Relative Mouse (clicks + move + scroll for Deck macros) ===== */
+    0x05, 0x01,       /* Usage Page (Generic Desktop) */
+    0x09, 0x02,       /* Usage (Mouse) */
+    0xA1, 0x01,       /* Collection (Application) */
+      0x85, 0x04,     /*   Report ID (4) */
+      0x09, 0x01,     /*   Usage (Pointer) */
+      0xA1, 0x00,     /*   Collection (Physical) */
+        0x05, 0x09,   /*     Usage Page (Button) */
+        0x19, 0x01,   /*     Usage Minimum (1) */
+        0x29, 0x03,   /*     Usage Maximum (3) */
+        0x15, 0x00,   /*     Logical Minimum (0) */
+        0x25, 0x01,   /*     Logical Maximum (1) */
+        0x95, 0x03,   /*     Report Count (3) */
+        0x75, 0x01,   /*     Report Size (1) */
+        0x81, 0x02,   /*     Input (Data, Var, Abs) */
+        0x95, 0x01,   /*     Report Count (1) */
+        0x75, 0x05,   /*     Report Size (5) */
+        0x81, 0x03,   /*     Input (Const) */
+        0x05, 0x01,   /*     Usage Page (Generic Desktop) */
+        0x09, 0x30,   /*     Usage (X) */
+        0x09, 0x31,   /*     Usage (Y) */
+        0x09, 0x38,   /*     Usage (Wheel) */
+        0x15, 0x81,   /*     Logical Minimum (-127) */
+        0x25, 0x7F,   /*     Logical Maximum (127) */
+        0x75, 0x08,   /*     Report Size (8) */
+        0x95, 0x03,   /*     Report Count (3) */
+        0x81, 0x06,   /*     Input (Data, Var, Rel) */
+      0xC0,           /*   End Collection */
     0xC0              /* End Collection */
 };
 
@@ -294,6 +331,115 @@ static void send_media_tap(int ep1, uint16_t usage) {
     write_ep1_retry(ep1, up, sizeof up);
 }
 
+static void send_mouse_click(int ep1, uint8_t btnmask) {
+    uint8_t down[5] = { 0x04, (uint8_t)(btnmask & 0x07), 0, 0, 0 };
+    uint8_t up[5]   = { 0x04, 0, 0, 0, 0 };
+    write_ep1_retry(ep1, down, sizeof down);
+    usleep(35000);
+    write_ep1_retry(ep1, up, sizeof up);
+}
+
+static void send_mouse_move(int ep1, int dx, int dy, int wheel) {
+    while (dx != 0 || dy != 0 || wheel != 0) {
+        int sx = dx > 127 ? 127 : (dx < -127 ? -127 : dx);
+        int sy = dy > 127 ? 127 : (dy < -127 ? -127 : dy);
+        int sw = wheel > 127 ? 127 : (wheel < -127 ? -127 : wheel);
+        uint8_t r[5] = { 0x04, 0, (uint8_t)(int8_t)sx, (uint8_t)(int8_t)sy, (uint8_t)(int8_t)sw };
+        write_ep1_retry(ep1, r, sizeof r);
+        dx -= sx; dy -= sy; wheel -= sw;
+        if (dx != 0 || dy != 0 || wheel != 0) usleep(8000);
+    }
+}
+
+static int ascii_to_hid(char ch, uint8_t *mod, uint8_t *code) {
+    *mod = 0; *code = 0;
+    if (ch >= 'a' && ch <= 'z') { *code = (uint8_t)(0x04 + (ch - 'a')); return 1; }
+    if (ch >= 'A' && ch <= 'Z') { *mod = 0x02; *code = (uint8_t)(0x04 + (ch - 'A')); return 1; }
+    if (ch >= '1' && ch <= '9') { *code = (uint8_t)(0x1E + (ch - '1')); return 1; }
+    if (ch == '0') { *code = 0x27; return 1; }
+    switch (ch) {
+        case ' ':  *code = 0x2C; return 1;
+        case '\t': *code = 0x2B; return 1;
+        case '\n': *code = 0x28; return 1;
+        case '-':  *code = 0x2D; return 1;
+        case '_':  *mod = 0x02; *code = 0x2D; return 1;
+        case '=':  *code = 0x2E; return 1;
+        case '+':  *mod = 0x02; *code = 0x2E; return 1;
+        case '[':  *code = 0x2F; return 1;
+        case ']':  *code = 0x30; return 1;
+        case '\\': *code = 0x31; return 1;
+        case ';':  *code = 0x33; return 1;
+        case ':':  *mod = 0x02; *code = 0x33; return 1;
+        case '\'': *code = 0x34; return 1;
+        case '"':  *mod = 0x02; *code = 0x34; return 1;
+        case ',':  *code = 0x36; return 1;
+        case '.':  *code = 0x37; return 1;
+        case '/':  *code = 0x38; return 1;
+        case '?':  *mod = 0x02; *code = 0x38; return 1;
+        case '!':  *mod = 0x02; *code = 0x1E; return 1;
+        case '@':  *mod = 0x02; *code = 0x1F; return 1;
+        case '#':  *mod = 0x02; *code = 0x20; return 1;
+        case '$':  *mod = 0x02; *code = 0x21; return 1;
+        case '%':  *mod = 0x02; *code = 0x22; return 1;
+        case '&':  *mod = 0x02; *code = 0x24; return 1;
+        case '*':  *mod = 0x02; *code = 0x25; return 1;
+        case '(':  *mod = 0x02; *code = 0x26; return 1;
+        case ')':  *mod = 0x02; *code = 0x27; return 1;
+    }
+    return 0;
+}
+
+static void exec_single_cmd(int ep1, const char *step) {
+    while (*step == ' ' || *step == '\t') step++;
+    if (!strncmp(step, "KEY ", 4)) {
+        unsigned int mod = 0, code = 0;
+        if (sscanf(step + 4, "%x %x", &mod, &code) == 2)
+            send_key_tap(ep1, (uint8_t)mod, (uint8_t)code);
+    } else if (!strncmp(step, "MEDIA ", 6)) {
+        unsigned int usage = 0;
+        if (sscanf(step + 6, "%x", &usage) == 1)
+            send_media_tap(ep1, (uint16_t)usage);
+    } else if (!strncmp(step, "CLICK ", 6)) {
+        unsigned int b = 1;
+        if (sscanf(step + 6, "%u", &b) == 1)
+            send_mouse_click(ep1, (uint8_t)b);
+    } else if (!strncmp(step, "MOVE ", 5)) {
+        int dx = 0, dy = 0;
+        if (sscanf(step + 5, "%d %d", &dx, &dy) == 2)
+            send_mouse_move(ep1, dx, dy, 0);
+    } else if (!strncmp(step, "SCROLL ", 7)) {
+        int dz = 0;
+        if (sscanf(step + 7, "%d", &dz) == 1)
+            send_mouse_move(ep1, 0, 0, dz);
+    } else if (!strncmp(step, "WAIT ", 5)) {
+        int ms = 0;
+        if (sscanf(step + 5, "%d", &ms) == 1) {
+            if (ms < 0) ms = 0;
+            if (ms > 5000) ms = 5000;
+            usleep((useconds_t)ms * 1000);
+        }
+    } else if (!strncmp(step, "TYPE ", 5)) {
+        for (const char *p = step + 5; *p; p++) {
+            uint8_t mod = 0, code = 0;
+            if (ascii_to_hid(*p, &mod, &code)) {
+                send_key_tap(ep1, mod, code);
+                usleep(12000);
+            }
+        }
+    }
+}
+
+static void exec_macro(int ep1, const char *seq) {
+    char buf[512];
+    snprintf(buf, sizeof buf, "%s", seq ? seq : "");
+    char *tok = strtok(buf, ";");
+    int guard = 0;
+    while (tok && guard++ < 24) {
+        exec_single_cmd(ep1, tok);
+        tok = strtok(NULL, ";");
+    }
+}
+
 static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8_t *cur_pad) {
     uint8_t rt = req->bRequestType, r = req->bRequest;
     uint16_t wval = req->wValue, wlen = req->wLength;
@@ -319,6 +465,10 @@ static void handle_setup(int ep0, const struct usb_ctrlrequest *req, const uint8
                 uint8_t m0[3] = { 0x03, 0 };
                 size_t n = sizeof m0; if (wlen < n) n = wlen;
                 if (write(ep0, m0, n) < 0) {}
+            } else if (rid == 4) {
+                uint8_t mo[5] = { 0x04, 0, 0, 0, 0 };
+                size_t n = sizeof mo; if (wlen < n) n = wlen;
+                if (write(ep0, mo, n) < 0) {}
             } else {
                 size_t n = 10; if (wlen < n) n = wlen;
                 if (write(ep0, cur_pad, n) < 0) {}
@@ -377,7 +527,7 @@ int main(int argc, char **argv) {
     uint8_t pad_rep[10] = { 0x01, 0, 0, 8, 0, 0, 0, 0, 0, 0 };
     uint8_t last_pad[10] = { 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     int enabled = 0, deck_mode = 0;
-    char cbuf[256];
+    char cbuf[1024];
     int clen = 0;
 
     while (!g_stop) {
@@ -417,14 +567,13 @@ int main(int argc, char **argv) {
                         dpad_mode = 1; last_pad[0] = 0xFF;
                     } else if (!strcmp(line, "DPADMODE BOTH")) {
                         dpad_mode = 2; last_pad[0] = 0xFF;
-                    } else if (!strncmp(line, "KEY ", 4) && enabled) {
-                        unsigned int mod = 0, code = 0;
-                        if (sscanf(line + 4, "%x %x", &mod, &code) == 2)
-                            send_key_tap(ep1, (uint8_t)mod, (uint8_t)code);
-                    } else if (!strncmp(line, "MEDIA ", 6) && enabled) {
-                        unsigned int usage = 0;
-                        if (sscanf(line + 6, "%x", &usage) == 1)
-                            send_media_tap(ep1, (uint16_t)usage);
+                    } else if (!strncmp(line, "MACRO ", 6) && enabled) {
+                        exec_macro(ep1, line + 6);
+                    } else if (enabled && (!strncmp(line, "KEY ", 4) || !strncmp(line, "MEDIA ", 6) ||
+                               !strncmp(line, "CLICK ", 6) || !strncmp(line, "MOVE ", 5) ||
+                               !strncmp(line, "SCROLL ", 7) || !strncmp(line, "TYPE ", 5) ||
+                               !strncmp(line, "WAIT ", 5))) {
+                        exec_single_cmd(ep1, line);
                     }
                     line = nl + 1;
                 }
@@ -450,11 +599,11 @@ int main(int argc, char **argv) {
                         case KEY_LEFTSHIFT: case BTN_NORTH:  bit = 3; break; /* Y */
                         case KEY_TAB:       case BTN_TL:     bit = 4; break; /* L1 / LB */
                         case KEY_BACKSPACE: case BTN_TR:     bit = 5; break; /* R1 / RB */
-                        case KEY_PAGEDOWN:  case BTN_TL2:    bit = 6; l2_btn = v; break; /* L2 / LT */
-                        case KEY_PAGEUP:    case BTN_TR2:    bit = 7; r2_btn = v; break; /* R2 / RT */
+                        case KEY_PAGEUP:    case BTN_TL2:    bit = 6; l2_btn = v; break; /* L2 / LT (inner left) */
+                        case KEY_PAGEDOWN:  case BTN_TR2:    bit = 7; r2_btn = v; break; /* R2 / RT (inner right) */
                         case KEY_ESC:       case BTN_SELECT: bit = 8; sel_held = v; break;
                         case KEY_ENTER:     case BTN_START:  bit = 9; break;
-                        case KEY_MENU:      case BTN_MODE:   bit = 10; fn_held = v; break;
+                        case KEY_MENU:      case KEY_HOME:   case BTN_MODE: bit = 10; fn_held = v; break;
                         case BTN_THUMBL:                     bit = 11; break;
                         case BTN_THUMBR:                     bit = 12; break;
                     }

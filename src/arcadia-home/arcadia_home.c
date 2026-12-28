@@ -599,9 +599,10 @@ static int g_web_menu_sel = 0;       /* 0..4 */
 typedef struct {
     char label[20];
     char sub[20];
-    int is_media; /* 0 = KEY mod code, 1 = MEDIA usage */
+    int is_media; /* 0 = KEY mod code, 1 = MEDIA usage, 2 = MACRO sequence */
     unsigned int mod;
     unsigned int code;
+    char macro[512];
 } DeckKey;
 static DeckKey g_deck_keys[DECK_COUNT];
 static int g_pad_state = 0; /* 0=off, 1=waiting, 2=connected, -1=error */
@@ -4779,23 +4780,23 @@ static void render_browser(const Theme *th) {
 
 static void deck_load_defaults_and_ini(void) {
     static const DeckKey defs[DECK_COUNT] = {
-        { "PLAY / PAUSE", "Media",          1, 0x00, 0x00CD },
-        { "NEXT TRACK",   "Media",          1, 0x00, 0x00B5 },
-        { "PREV TRACK",   "Media",          1, 0x00, 0x00B6 },
-        { "MUTE AUDIO",   "Media",          1, 0x00, 0x00E2 },
-        { "SCREENSHOT",   "Win+Shift+S",    0, 0x0A, 0x16   },
-        { "TASK MGR",     "Ctrl+Shift+Esc", 0, 0x03, 0x29   },
-        { "LOCK PC",      "Win+L",          0, 0x08, 0x0F   },
-        { "DESKTOP",      "Win+D",          0, 0x08, 0x07   },
-        { "COPY",         "Ctrl+C",         0, 0x01, 0x06   },
-        { "PASTE",        "Ctrl+V",         0, 0x01, 0x19   },
-        { "UNDO",         "Ctrl+Z",         0, 0x01, 0x1D   },
-        { "ALT+TAB",      "Switch App",     0, 0x04, 0x2B   },
+        { "PLAY / PAUSE", "Media",          1, 0x00, 0x00CD, "" },
+        { "NEXT TRACK",   "Media",          1, 0x00, 0x00B5, "" },
+        { "PREV TRACK",   "Media",          1, 0x00, 0x00B6, "" },
+        { "MUTE AUDIO",   "Media",          1, 0x00, 0x00E2, "" },
+        { "SCREENSHOT",   "Win+Shift+S",    0, 0x0A, 0x16,   "" },
+        { "TASK MGR",     "Ctrl+Shift+Esc", 0, 0x03, 0x29,   "" },
+        { "LOCK PC",      "Win+L",          0, 0x08, 0x0F,   "" },
+        { "DESKTOP",      "Win+D",          0, 0x08, 0x07,   "" },
+        { "COPY",         "Ctrl+C",         0, 0x01, 0x06,   "" },
+        { "PASTE",        "Ctrl+V",         0, 0x01, 0x19,   "" },
+        { "UNDO",         "Ctrl+Z",         0, 0x01, 0x1D,   "" },
+        { "ALT+TAB",      "Switch App",     0, 0x04, 0x2B,   "" },
     };
     memcpy(g_deck_keys, defs, sizeof defs);
     FILE *f = fopen("/sdcard/nzeus/games/deck.ini", "r");
     if (!f) return;
-    char ln[160];
+    char ln[640];
     int idx = 0;
     while (idx < DECK_COUNT && fgets(ln, sizeof ln, f)) {
         char *p = ln;
@@ -4806,7 +4807,14 @@ static void deck_load_defaults_and_ini(void) {
         char *c1 = strchr(p, '|'); if (!c1) continue; *c1++ = '\0';
         char *c2 = strchr(c1, '|'); if (!c2) continue; *c2++ = '\0';
         char *c3 = strchr(c2, '|'); if (!c3) continue; *c3++ = '\0';
-        if (!strcasecmp(c2, "MEDIA")) {
+        if (!strcasecmp(c2, "MACRO")) {
+            snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
+            snprintf(g_deck_keys[idx].sub, sizeof g_deck_keys[idx].sub, "%s", c1);
+            g_deck_keys[idx].is_media = 2;
+            g_deck_keys[idx].mod = 0;
+            g_deck_keys[idx].code = 0;
+            snprintf(g_deck_keys[idx].macro, sizeof g_deck_keys[idx].macro, "%s", c3);
+        } else if (!strcasecmp(c2, "MEDIA")) {
             char *extra = strchr(c3, '|');
             if (extra) *extra = '\0';
             snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
@@ -4814,6 +4822,7 @@ static void deck_load_defaults_and_ini(void) {
             g_deck_keys[idx].is_media = 1;
             g_deck_keys[idx].mod = 0;
             g_deck_keys[idx].code = (unsigned int)strtoul(c3, NULL, 16);
+            g_deck_keys[idx].macro[0] = '\0';
         } else {
             char *c4 = strchr(c3, '|'); if (!c4) continue; *c4++ = '\0';
             snprintf(g_deck_keys[idx].label, sizeof g_deck_keys[idx].label, "%s", p);
@@ -4821,6 +4830,7 @@ static void deck_load_defaults_and_ini(void) {
             g_deck_keys[idx].is_media = 0;
             g_deck_keys[idx].mod = (unsigned int)strtoul(c3, NULL, 16);
             g_deck_keys[idx].code = (unsigned int)strtoul(c4, NULL, 16);
+            g_deck_keys[idx].macro[0] = '\0';
         }
         idx++;
     }
@@ -4851,16 +4861,16 @@ static void pad_enter(const Theme *th) {
     fill_rrect(80, 180, 480, 120, 14, th->modal_bg, 255);
     stroke_rrect(80, 180, 480, 120, 14, 2, th->accent, 255);
     draw_text_centered_sz(SCR_W / 2, 212, "Wired PC Controller", 2, th->text, 255, 440);
-    draw_text_centered_sz(SCR_W / 2, 252, "Switching USB to native HID Gamepad...", 0, th->muted, 255, 440);
+    draw_text_centered_sz(SCR_W / 2, 252, "Switching USB to Xbox 360 XInput...", 0, th->muted, 255, 440);
     present_fb();
 
-    int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh on >/tmp/pad_on.log 2>&1");
+    int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
     if (rc == 0) {
         g_pad_state = 1;
-        snprintf(g_pad_msg, sizeof g_pad_msg, "Plug USB-C OTG cable into PC");
+        snprintf(g_pad_msg, sizeof g_pad_msg, "Plug USB-C OTG cable into PC (Xbox 360 XInput)");
     } else {
         g_pad_state = -1;
-        snprintf(g_pad_msg, sizeof g_pad_msg, "USB HID failed (check /run/arcadia-pad/hid.log)");
+        snprintf(g_pad_msg, sizeof g_pad_msg, "USB XInput failed (check /run/arcadia-pad/hid.log)");
     }
     g_pad_poll_ms = 0;
     g_need_full_redraw = 1;
@@ -4896,7 +4906,9 @@ static void pad_poll_status(uint64_t now) {
     fclose(f);
     if (en && g_pad_state != 2) {
         g_pad_state = 2;
-        snprintf(g_pad_msg, sizeof g_pad_msg, "Connected as Arcadia R36S Controller");
+        snprintf(g_pad_msg, sizeof g_pad_msg, g_pad_deck_mode
+            ? "Connected as Arcadia Macro Deck (Key+Mouse)"
+            : "Connected as Xbox 360 Controller (XInput)");
         g_need_full_redraw = 1;
     } else if (!en && g_pad_state == 2) {
         g_pad_state = 1;
@@ -4965,10 +4977,10 @@ static void render_controller(const Theme *th) {
     draw_text_centered_sz(bx + 130, by - 16, "R2", 0, (Color){255,255,255}, 255, 28);
     draw_text_centered_sz(bx + 171, by - 17, "R1", 0, (Color){255,255,255}, 255, 36);
 
-    /* Side Xbox / 8BitDo mapping legends */
-    draw_text_sz(22, 146, "XBOX / 8BITDO MAP", 0, badge, 255);
-    draw_text_sz(22, 174, "L1 -> LB (Btn 5)", 0, th->text, 255);
-    draw_text_sz(22, 198, "L2 -> LT (Btn 7 + Z)", 0, th->text, 255);
+    /* Side Xbox 360 XInput mapping legends */
+    draw_text_sz(22, 146, "XBOX 360 XINPUT", 0, badge, 255);
+    draw_text_sz(22, 174, "L1 -> LB", 0, th->text, 255);
+    draw_text_sz(22, 198, "L2 -> LT (Inner Left)", 0, th->text, 255);
     draw_text_sz(22, 228, "D-Pad -> Left Stick", 0, th->accent, 255);
     draw_text_sz(22, 250, "FN+SEL -> Stick / Hat", 0, th->muted, 255);
     draw_text_sz(22, 272, "         / Both", 0, th->muted, 255);
@@ -4977,19 +4989,19 @@ static void render_controller(const Theme *th) {
     draw_text_sz(22, 350, "with D-Pad & ABXY.", 0, th->muted, 255);
 
     draw_text_sz(446, 146, "RIGHT SIDE", 0, badge, 255);
-    draw_text_sz(446, 174, "R1 -> RB (Btn 6)", 0, th->text, 255);
-    draw_text_sz(446, 198, "R2 -> RT (Btn 8 + Rz)", 0, th->text, 255);
-    draw_text_sz(446, 228, "A -> Btn 1   B -> Btn 2", 0, th->text, 255);
-    draw_text_sz(446, 250, "X -> Btn 3   Y -> Btn 4", 0, th->text, 255);
+    draw_text_sz(446, 174, "R1 -> RB", 0, th->text, 255);
+    draw_text_sz(446, 198, "R2 -> RT (Inner Right)", 0, th->text, 255);
+    draw_text_sz(446, 228, "A -> A      B -> B", 0, th->text, 255);
+    draw_text_sz(446, 250, "X -> X      Y -> Y", 0, th->text, 255);
     draw_text_sz(446, 286, "Rocket League Ready:", 0, th->accent, 255);
     draw_text_sz(446, 308, "R2 = Drive (RT)", 0, th->muted, 255);
     draw_text_sz(446, 330, "L2 = Brake (LT)", 0, th->muted, 255);
-    draw_text_sz(446, 352, "L-Pad = Steer (X/Y)", 0, th->muted, 255);
+    draw_text_sz(446, 352, "L-Pad = Steer (LX/LY)", 0, th->muted, 255);
 
     fill_rrect(bx, by, bw, bh, 22, body, 255);
     fill_rrect(bx + 18, by + 18, bw - 36, 108, 8, (Color){18, 20, 24}, 255);
-    draw_text_centered_sz(bx + bw / 2, by + 48, "USB HID", 2, badge, 255, 140);
-    draw_text_centered_sz(bx + bw / 2, by + 84, "NO DRIVER NEEDED", 0, (Color){180, 184, 194}, 255, 150);
+    draw_text_centered_sz(bx + bw / 2, by + 48, "XINPUT", 2, badge, 255, 140);
+    draw_text_centered_sz(bx + bw / 2, by + 84, "045E:028E XBOX 360", 0, (Color){180, 184, 194}, 255, 150);
 
     /* D-Pad */
     fill_rrect(bx + 48, by + 148, 18, 52, 4, dim, 255);
@@ -5895,6 +5907,9 @@ static void launch_game_path(const char *path, int cidx) {
         } else if (is_java) {
             execl("/usr/local/bin/arcadia-j2me", "arcadia-j2me", path, (char *)NULL);
         } else if (core_path[0]) {
+            /* Inject universal fast-forward shim (FN+R2/L2: 1x/1.5x/1.75x/2x/3x + top-right HUD badge) */
+            if (access("/usr/local/lib/arcadia/libarcadia_ff.so", R_OK) == 0)
+                setenv("LD_PRELOAD", "/usr/local/lib/arcadia/libarcadia_ff.so", 1);
             /* -m int uses fast exact integer scaling on 640x480 (no slow fractional CPU scaling!) */
             execl(emu_bin, "nzeus-emulators", "--play", "-m", "int", core_path, path, save_dir, (char *)NULL);
         }
@@ -6106,8 +6121,8 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             case KEY_LEFTSHIFT: g_pad_btns[3] = down; break;
             case KEY_TAB:       g_pad_btns[4] = down; break;
             case KEY_BACKSPACE: g_pad_btns[5] = down; break;
-            case KEY_PAGEDOWN:  g_pad_btns[6] = down; break;
-            case KEY_PAGEUP:    g_pad_btns[7] = down; break;
+            case KEY_PAGEUP:    g_pad_btns[6] = down; break; /* L2 (inner left) */
+            case KEY_PAGEDOWN:  g_pad_btns[7] = down; break; /* R2 (inner right) */
             case KEY_ESC:       g_pad_btns[8] = down; g_sel_held_ui = down; break;
             case KEY_ENTER:     g_pad_btns[9] = down; break;
             case KEY_UP:        g_pad_up = down; break;
@@ -6118,10 +6133,28 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         if (down && !is_repeat && code == KEY_ENTER && g_fn_held) {
             g_pad_deck_mode = !g_pad_deck_mode;
             g_deck_flash_t = 0.0f;
-            pad_send_cmd(g_pad_deck_mode ? "MODE DECK\n" : "MODE PAD\n");
-            snprintf(g_pad_msg, sizeof g_pad_msg, g_pad_deck_mode
-                ? "Stream Deck active (customize via Games\\deck.ini)"
-                : (g_pad_state == 2 ? "Connected as Arcadia R36S Controller" : "Plug USB-C OTG cable into PC"));
+            const Theme *t = active_theme();
+            fill_rrect(110, 190, 420, 100, 14, t->modal_bg, 255);
+            stroke_rrect(110, 190, 420, 100, 14, 2, t->accent, 255);
+            draw_text_centered_sz(SCR_W / 2, 218, g_pad_deck_mode ? "Switching to Stream Deck..." : "Switching to Xbox 360 Pad...", 1, t->text, 255, 380);
+            draw_text_centered_sz(SCR_W / 2, 252, g_pad_deck_mode ? "USB HID Keyboard + Mouse + Macros" : "USB XInput (045E:028E)", 0, t->muted, 255, 380);
+            present_fb();
+            if (g_pad_deck_mode) {
+                deck_load_defaults_and_ini();
+                int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh deck >/tmp/pad_on.log 2>&1");
+                g_pad_state = (rc == 0) ? 1 : -1;
+                snprintf(g_pad_msg, sizeof g_pad_msg, rc == 0
+                    ? "Stream Deck active (edit macros in Manager > DECK)"
+                    : "Stream Deck USB failed (check /run/arcadia-pad/hid.log)");
+            } else {
+                int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
+                g_pad_state = (rc == 0) ? 1 : -1;
+                snprintf(g_pad_msg, sizeof g_pad_msg, rc == 0
+                    ? "Plug USB-C OTG cable into PC (Xbox 360 XInput)"
+                    : "USB XInput failed (check /run/arcadia-pad/hid.log)");
+            }
+            g_pad_poll_ms = 0;
+            g_need_full_redraw = 1;
             return;
         }
         if (g_pad_deck_mode && down) {
@@ -6130,8 +6163,10 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             else if (code == KEY_UP)    g_deck_sel = (g_deck_sel >= 4) ? g_deck_sel - 4 : g_deck_sel + 8;
             else if (code == KEY_DOWN)  g_deck_sel = (g_deck_sel < 8)  ? g_deck_sel + 4 : g_deck_sel - 8;
             else if (code == KEY_LEFTCTRL && !is_repeat) {
-                char cmd[48];
-                if (g_deck_keys[g_deck_sel].is_media)
+                char cmd[640];
+                if (g_deck_keys[g_deck_sel].is_media == 2)
+                    snprintf(cmd, sizeof cmd, "MACRO %s\n", g_deck_keys[g_deck_sel].macro);
+                else if (g_deck_keys[g_deck_sel].is_media == 1)
                     snprintf(cmd, sizeof cmd, "MEDIA 0x%04X\n", g_deck_keys[g_deck_sel].code);
                 else
                     snprintf(cmd, sizeof cmd, "KEY 0x%02X 0x%02X\n", g_deck_keys[g_deck_sel].mod, g_deck_keys[g_deck_sel].code);

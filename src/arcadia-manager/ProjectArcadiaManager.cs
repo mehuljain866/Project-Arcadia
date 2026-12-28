@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
-[assembly: AssemblyInformationalVersion("2.1")]
+[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyFileVersion("2.1.1.0")]
+[assembly: AssemblyInformationalVersion("2.1.1")]
 
 namespace ProjectArcadiaManager
 {
@@ -261,6 +261,7 @@ namespace ProjectArcadiaManager
         private Panel _pageSaves;
         private Panel _pageScreen;
         private Panel _pageTools;
+        private Panel _pageDeck;
         private Panel _pageWeb;
         private Panel _pageGuide;
         private Panel _pageAbout;
@@ -269,6 +270,18 @@ namespace ProjectArcadiaManager
         private NeoCard _cardSavesPlay, _cardSavesSlots;
         private NeoCard _cardScrCfg, _cardScrPrev;
         private NeoCard _cardVideoConv, _cardWpMaker;
+        private NeoCard _cardDeckGrid, _cardDeckEdit;
+
+        // Custom Stream Deck Macro Editor state
+        private class DeckTile { public string Label = "", Sub = "", Kind = "KEY", Value = "0x00 0x00"; }
+        private List<DeckTile> _deckTiles = new List<DeckTile>();
+        private NeoButton[] _deckTileBtns = new NeoButton[12];
+        private int _deckSelIdx = 0;
+        private TextBox _deckLabelBox, _deckSubBox, _deckValBox;
+        private ComboBox _deckKindBox;
+        private Label _deckStatusLbl, _deckTargetLbl, _deckHelpLbl;
+        private NeoButton _deckApplyBtn, _deckResetBtn, _deckSaveBtn;
+        private NeoButton[] _deckInsertBtns;
 
         // PC 2nd Screen Mirror state
         private volatile bool _scrRunning = false;
@@ -498,28 +511,30 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(76, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(60, 38), Location = new Point(99, 10) };
-            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(60, 38), Location = new Point(164, 10) };
-            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(68, 38), Location = new Point(229, 10) };
-            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(60, 38), Location = new Point(302, 10) };
-            NeoButton t5 = new NeoButton { Text = "WEB", Size = new Size(52, 38), Location = new Point(367, 10) };
-            NeoButton t6 = new NeoButton { Text = "GUIDE", Size = new Size(64, 38), Location = new Point(424, 10) };
-            NeoButton t7 = new NeoButton { Text = "ABOUT", Size = new Size(62, 38), Location = new Point(493, 10) };
+            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(72, 38), Location = new Point(18, 10) };
+            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(58, 38), Location = new Point(95, 10) };
+            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(56, 38), Location = new Point(158, 10) };
+            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(64, 38), Location = new Point(219, 10) };
+            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(56, 38), Location = new Point(288, 10) };
+            NeoButton t5 = new NeoButton { Text = "DECK", Size = new Size(54, 38), Location = new Point(349, 10) };
+            NeoButton t6 = new NeoButton { Text = "WEB", Size = new Size(48, 38), Location = new Point(408, 10) };
+            NeoButton t7 = new NeoButton { Text = "GUIDE", Size = new Size(58, 38), Location = new Point(461, 10) };
+            NeoButton t8 = new NeoButton { Text = "ABOUT", Size = new Size(58, 38), Location = new Point(524, 10) };
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
             t3.Click += (s, e) => { SwitchTab(3); if (string.IsNullOrWhiteSpace(_scrIpBox.Text)) DetectConsoleUsbIpAsync(); };
             t4.Click += (s, e) => { SwitchTab(4); DetectFfmpeg(); DetectTargetAsync(); };
-            t5.Click += (s, e) => { SwitchTab(5); DetectTargetAsync(); RefreshWebSavedList(); };
-            t6.Click += (s, e) => SwitchTab(6);
+            t5.Click += (s, e) => { SwitchTab(5); DetectTargetAsync(); LoadDeckIniFromDevice(); };
+            t6.Click += (s, e) => { SwitchTab(6); DetectTargetAsync(); RefreshWebSavedList(); };
             t7.Click += (s, e) => SwitchTab(7);
-            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7 };
+            t8.Click += (s, e) => SwitchTab(8);
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8 };
 
-            _statusLocal = new Label { Location = new Point(568, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(568, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(594, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _statusRemote = new Label { Location = new Point(594, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, _statusLocal, _statusRemote });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
@@ -527,6 +542,7 @@ namespace ProjectArcadiaManager
             _pageSaves = BuildSavesPage();
             _pageScreen = BuildScreenPage();
             _pageTools = BuildToolsPage();
+            _pageDeck = BuildDeckPage();
             _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
@@ -535,6 +551,7 @@ namespace ProjectArcadiaManager
             host.Controls.Add(_pageSaves);
             host.Controls.Add(_pageScreen);
             host.Controls.Add(_pageTools);
+            host.Controls.Add(_pageDeck);
             host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
@@ -2512,6 +2529,259 @@ namespace ProjectArcadiaManager
             catch (Exception ex) { _webStatusLbl.Text = "Delete failed: " + ex.Message; }
         }
 
+        private void InitDefaultDeckTiles()
+        {
+            _deckTiles = new List<DeckTile>
+            {
+                new DeckTile { Label = "PLAY / PAUSE", Sub = "Media",          Kind = "MEDIA", Value = "0x00CD" },
+                new DeckTile { Label = "NEXT TRACK",   Sub = "Media",          Kind = "MEDIA", Value = "0x00B5" },
+                new DeckTile { Label = "PREV TRACK",   Sub = "Media",          Kind = "MEDIA", Value = "0x00B6" },
+                new DeckTile { Label = "MUTE AUDIO",   Sub = "Media",          Kind = "MEDIA", Value = "0x00E2" },
+                new DeckTile { Label = "SCREENSHOT",   Sub = "Win+Shift+S",    Kind = "KEY",   Value = "0x0A 0x16" },
+                new DeckTile { Label = "TASK MGR",     Sub = "Ctrl+Shift+Esc", Kind = "KEY",   Value = "0x03 0x29" },
+                new DeckTile { Label = "LOCK PC",      Sub = "Win+L",          Kind = "KEY",   Value = "0x08 0x0F" },
+                new DeckTile { Label = "DESKTOP",      Sub = "Win+D",          Kind = "KEY",   Value = "0x08 0x07" },
+                new DeckTile { Label = "COPY",         Sub = "Ctrl+C",         Kind = "KEY",   Value = "0x01 0x06" },
+                new DeckTile { Label = "PASTE",        Sub = "Ctrl+V",         Kind = "KEY",   Value = "0x01 0x19" },
+                new DeckTile { Label = "UNDO",         Sub = "Ctrl+Z",         Kind = "KEY",   Value = "0x01 0x1D" },
+                new DeckTile { Label = "ALT+TAB",      Sub = "Switch App",     Kind = "KEY",   Value = "0x04 0x2B" },
+            };
+        }
+
+        private Panel BuildDeckPage()
+        {
+            InitDefaultDeckTiles();
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+
+            _cardDeckGrid = new NeoCard { Dock = DockStyle.Fill, HeaderText = "STREAM DECK TILES (12 HOTKEYS)", Margin = new Padding(2, 0, 8, 2) };
+            _deckTargetLbl = new Label { Location = new Point(16, 40), Size = new Size(420, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Click a tile to edit. Sync writes Games\\deck.ini." };
+            _cardDeckGrid.Controls.Add(_deckTargetLbl);
+
+            TableLayoutPanel tiles = new TableLayoutPanel { Location = new Point(14, 68), Size = new Size(432, 344), ColumnCount = 4, RowCount = 3 };
+            for (int c = 0; c < 4; c++) tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            for (int r = 0; r < 3; r++) tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
+            for (int i = 0; i < 12; i++)
+            {
+                int idx = i;
+                NeoButton tb = new NeoButton { Dock = DockStyle.Fill, Margin = new Padding(4), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+                tb.Click += (s, e) => SelectDeckTile(idx);
+                _deckTileBtns[i] = tb;
+                tiles.Controls.Add(tb, i % 4, i / 4);
+            }
+            _cardDeckGrid.Controls.Add(tiles);
+
+            _deckSaveBtn = new NeoButton { Text = "SAVE & SYNC DECK.INI TO CONSOLE / SD", Location = new Point(16, 424), Size = new Size(288, 40) };
+            _deckSaveBtn.Click += (s, e) => SaveDeckIniToDevice();
+            _deckResetBtn = new NeoButton { Text = "RESET DEFAULTS", Location = new Point(312, 424), Size = new Size(134, 40) };
+            _deckResetBtn.Click += (s, e) => { InitDefaultDeckTiles(); RefreshDeckGridUI(); SelectDeckTile(_deckSelIdx); _deckStatusLbl.Text = "Reset to 12 default tiles (click Save & Sync to apply)."; };
+            _cardDeckGrid.Controls.Add(_deckSaveBtn);
+            _cardDeckGrid.Controls.Add(_deckResetBtn);
+
+            _cardDeckEdit = new NeoCard { Dock = DockStyle.Fill, HeaderText = "MACRO EDITOR (AUTOHOTKEY-STYLE)", Margin = new Padding(8, 0, 2, 2) };
+            Label lLbl = new Label { Text = "TILE LABEL", Location = new Point(16, 40), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckLabelBox = new TextBox { Location = new Point(16, 58), Size = new Size(196, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f, FontStyle.Bold) };
+            Label sLbl = new Label { Text = "SUBTITLE", Location = new Point(226, 40), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckSubBox = new TextBox { Location = new Point(226, 58), Size = new Size(204, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f) };
+
+            Label kLbl = new Label { Text = "ACTION TYPE", Location = new Point(16, 92), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckKindBox = new ComboBox { Location = new Point(16, 110), Size = new Size(414, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.0f) };
+            _deckKindBox.Items.AddRange(new object[] { "MACRO  (Sequence: keys + clicks + mouse + waits)", "KEY  (Single shortcut: <modHex> <hidHex>)", "MEDIA  (Media usage: <usageHex>)" });
+
+            Label vLbl = new Label { Text = "COMMAND / MACRO SEQUENCE  (separate steps with ; )", Location = new Point(16, 144), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckValBox = new TextBox { Location = new Point(16, 162), Size = new Size(414, 82), Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.2f) };
+
+            string[] insLabels = { "+ Key", "+ Type", "+ L-Click", "+ R-Click", "+ Move", "+ Scroll", "+ Wait", "+ Media" };
+            string[] insSnips = { "KEY 0x01 0x06", "TYPE hello world", "CLICK 1", "CLICK 2", "MOVE 120 0", "SCROLL -3", "WAIT 200", "MEDIA 0x00CD" };
+            _deckInsertBtns = new NeoButton[insLabels.Length];
+            for (int i = 0; i < insLabels.Length; i++)
+            {
+                string sn = insSnips[i];
+                NeoButton ib = new NeoButton { Text = insLabels[i], Location = new Point(16 + (i % 4) * 105, 252 + (i / 4) * 34), Size = new Size(99, 28), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+                ib.Click += (s, e) => InsertDeckStep(sn);
+                _deckInsertBtns[i] = ib;
+                _cardDeckEdit.Controls.Add(ib);
+            }
+
+            _deckApplyBtn = new NeoButton { Text = "APPLY TO SELECTED TILE", Location = new Point(16, 326), Size = new Size(414, 38) };
+            _deckApplyBtn.Click += (s, e) => ApplyDeckEditorToTile();
+
+            _deckHelpLbl = new Label
+            {
+                Location = new Point(16, 372), Size = new Size(414, 58), Font = new Font("Consolas", 7.8f),
+                Text = "Ops: KEY <mod> <hid> | TYPE <text> | CLICK <1=L,2=R,4=M>\r\n" +
+                       "     MOVE <dx> <dy> | SCROLL <dz> | WAIT <ms> | MEDIA <hex>\r\n" +
+                       "Mod: 01=Ctrl 02=Shift 04=Alt 08=Win  (combine: Ctrl+Shift=03)\r\n" +
+                       "Key: 04..1D=A..Z  28=Enter 29=Esc 2B=Tab 2C=Space 3A..45=F1..F12"
+            };
+            _deckStatusLbl = new Label { Location = new Point(16, 434), Size = new Size(414, 36), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Tip: Press FN+START inside Controller app to switch Pad <-> Deck." };
+
+            _cardDeckEdit.Controls.AddRange(new Control[] { lLbl, _deckLabelBox, sLbl, _deckSubBox, kLbl, _deckKindBox, vLbl, _deckValBox, _deckApplyBtn, _deckHelpLbl, _deckStatusLbl });
+
+            grid.Controls.Add(_cardDeckGrid, 0, 0);
+            grid.Controls.Add(_cardDeckEdit, 1, 0);
+            p.Controls.Add(grid);
+            RefreshDeckGridUI();
+            SelectDeckTile(0);
+            return p;
+        }
+
+        private void InsertDeckStep(string snippet)
+        {
+            _deckKindBox.SelectedIndex = 0; // auto-switch to MACRO
+            string cur = _deckValBox.Text.Trim();
+            _deckValBox.Text = string.IsNullOrEmpty(cur) ? snippet : cur + " ; " + snippet;
+            _deckValBox.SelectionStart = _deckValBox.Text.Length;
+            _deckValBox.Focus();
+        }
+
+        private void RefreshDeckGridUI()
+        {
+            if (_deckTileBtns == null) return;
+            Color[] cols = { _th.Sky, _th.Sky, _th.Sky, _th.Coral, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Coral, _th.Coral, _th.Lime, _th.Mint };
+            for (int i = 0; i < 12; i++)
+            {
+                if (_deckTileBtns[i] == null) continue;
+                DeckTile t = _deckTiles[i];
+                _deckTileBtns[i].Text = (i + 1) + ". " + t.Label + "\n[" + t.Kind + "] " + t.Sub;
+                bool sel = (i == _deckSelIdx);
+                _deckTileBtns[i].FillColor = sel ? cols[i] : _th.NeutralBtn;
+                _deckTileBtns[i].InkColor = sel ? Color.FromArgb(17, 17, 17) : _th.Text;
+                _deckTileBtns[i].BorderColor = _th.Border;
+                _deckTileBtns[i].ShadowColor = _th.Shadow;
+                _deckTileBtns[i].Invalidate();
+            }
+        }
+
+        private void SelectDeckTile(int idx)
+        {
+            if (idx < 0 || idx >= _deckTiles.Count) return;
+            _deckSelIdx = idx;
+            DeckTile t = _deckTiles[idx];
+            _deckLabelBox.Text = t.Label;
+            _deckSubBox.Text = t.Sub;
+            _deckKindBox.SelectedIndex = t.Kind.Equals("MACRO", StringComparison.OrdinalIgnoreCase) ? 0
+                                       : t.Kind.Equals("MEDIA", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+            _deckValBox.Text = t.Value;
+            RefreshDeckGridUI();
+        }
+
+        private void ApplyDeckEditorToTile()
+        {
+            DeckTile t = _deckTiles[_deckSelIdx];
+            t.Label = _deckLabelBox.Text.Replace("|", "/").Trim();
+            t.Sub = _deckSubBox.Text.Replace("|", "/").Trim();
+            if (string.IsNullOrEmpty(t.Label)) t.Label = "TILE " + (_deckSelIdx + 1);
+            t.Kind = _deckKindBox.SelectedIndex == 0 ? "MACRO" : (_deckKindBox.SelectedIndex == 2 ? "MEDIA" : "KEY");
+            t.Value = _deckValBox.Text.Replace("\r", " ").Replace("\n", " ").Replace("|", "/").Trim();
+            RefreshDeckGridUI();
+            _deckStatusLbl.Text = "Updated tile " + (_deckSelIdx + 1) + ". Click [SAVE & SYNC] to push to device.";
+        }
+
+        private string SerializeDeckIni()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("# Project Arcadia Stream Deck Macros (AutoHotkey-style)");
+            sb.AppendLine("# Format: Label|Subtitle|MACRO|<step ; step ; ...>");
+            sb.AppendLine("#     or: Label|Subtitle|KEY|<modHex>|<hidHex>");
+            sb.AppendLine("#     or: Label|Subtitle|MEDIA|<usageHex>");
+            foreach (DeckTile t in _deckTiles)
+            {
+                if (t.Kind == "MACRO")
+                    sb.AppendLine(t.Label + "|" + t.Sub + "|MACRO|" + t.Value);
+                else if (t.Kind == "MEDIA")
+                    sb.AppendLine(t.Label + "|" + t.Sub + "|MEDIA|" + t.Value);
+                else
+                {
+                    string[] parts = t.Value.Split(new[] { ' ', '|', ',' }, StringSplitOptions.RemoveEmptyEntries);
+                    string mod = parts.Length > 0 ? parts[0] : "0x00";
+                    string code = parts.Length > 1 ? parts[1] : "0x00";
+                    sb.AppendLine(t.Label + "|" + t.Sub + "|KEY|" + mod + "|" + code);
+                }
+            }
+            return sb.ToString();
+        }
+
+        private void LoadDeckIniFromDevice()
+        {
+            string path = null;
+            if (!string.IsNullOrEmpty(_detectedSdRoot))
+            {
+                string sp = Path.Combine(_detectedSdRoot, "deck.ini");
+                if (File.Exists(sp)) path = sp;
+            }
+            if (path == null)
+            {
+                string lp = Path.Combine(_exeDir, "deck.ini");
+                if (File.Exists(lp)) path = lp;
+            }
+            if (_deckTargetLbl != null)
+            {
+                _deckTargetLbl.Text = !string.IsNullOrEmpty(_detectedSdRoot)
+                    ? "Target: SD Card (" + _detectedSdRoot + "\\deck.ini)"
+                    : (_detectedMtp ? "Target: USB MTP (Arcadia OS\\Games\\deck.ini)" : "Target: Local deck.ini (plug SD card or USB MTP to sync)");
+            }
+            if (path == null) return;
+            try
+            {
+                InitDefaultDeckTiles();
+                int i = 0;
+                foreach (string raw in File.ReadAllLines(path))
+                {
+                    if (i >= 12) break;
+                    string ln = raw.Trim();
+                    if (ln.Length == 0 || ln.StartsWith("#")) continue;
+                    string[] parts = ln.Split('|');
+                    if (parts.Length < 4) continue;
+                    string kind = parts[2].Trim().ToUpperInvariant();
+                    if (kind == "MACRO")
+                        _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "MACRO", Value = parts[3].Trim() };
+                    else if (kind == "MEDIA")
+                        _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "MEDIA", Value = parts[3].Trim() };
+                    else if (parts.Length >= 5)
+                        _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "KEY", Value = parts[3].Trim() + " " + parts[4].Trim() };
+                    else continue;
+                    i++;
+                }
+                RefreshDeckGridUI();
+                SelectDeckTile(_deckSelIdx);
+                _deckStatusLbl.Text = "Loaded " + i + " tile(s) from " + path;
+            }
+            catch (Exception ex) { _deckStatusLbl.Text = "Load failed: " + ex.Message; }
+        }
+
+        private void SaveDeckIniToDevice()
+        {
+            ApplyDeckEditorToTile();
+            string ini = SerializeDeckIni();
+            try
+            {
+                string localCopy = Path.Combine(_exeDir, "deck.ini");
+                File.WriteAllText(localCopy, ini, new System.Text.UTF8Encoding(false));
+                if (!string.IsNullOrEmpty(_detectedSdRoot))
+                {
+                    string sp = Path.Combine(_detectedSdRoot, "deck.ini");
+                    File.WriteAllText(sp, ini, new System.Text.UTF8Encoding(false));
+                    _deckStatusLbl.Text = "Synced deck.ini to SD Card: " + sp;
+                    Log("[Deck] Saved " + sp);
+                }
+                else if (_detectedMtp)
+                {
+                    CopyFileToMtpStorage(localCopy, "Games", "");
+                    _deckStatusLbl.Text = "Synced deck.ini over USB MTP (Games\\deck.ini).";
+                    Log("[Deck] Synced deck.ini over USB MTP.");
+                }
+                else
+                {
+                    _deckStatusLbl.Text = "Saved locally to " + localCopy + " (copy to SD:\\nzeus\\games\\deck.ini).";
+                    Log("[Deck] Saved local backup " + localCopy);
+                }
+            }
+            catch (Exception ex) { _deckStatusLbl.Text = "Save failed: " + ex.Message; }
+        }
+
         private Panel BuildGuidePage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -2559,7 +2829,8 @@ namespace ProjectArcadiaManager
                 "- Music / Settings   X (or Audio Output) toggles Speaker / Headphones\r\n" +
                 "- Settings > Display Wallpaper Style: Fit (Full) or Fill (Crop)\r\n" +
                 "- Dock > Browser     Offline saved web reader (WEB tab)\r\n" +
-                "- Dock > Controller  USB HID Gamepad + Stream Deck (FN+START toggle)\r\n" +
+                "- Dock > Controller  Xbox 360 XInput (045E:028E) + Macro Deck (FN+START)\r\n" +
+                "- In Emulators       FN+R2 = Fast-Forward (1.5x..3x), FN+L2 = Slower (min 1x)\r\n" +
                 "- Settings > USB     PC 2nd Screen (640x480 USB mirror via SCREEN tab)\r\n" +
                 "- Power tap / Hold   s2idle sleep / red slide to power off"
             );
@@ -2652,15 +2923,16 @@ namespace ProjectArcadiaManager
             _pageSaves.Visible = (idx == 2);
             _pageScreen.Visible = (idx == 3);
             _pageTools.Visible = (idx == 4);
-            _pageWeb.Visible = (idx == 5);
-            _pageGuide.Visible = (idx == 6);
-            _pageAbout.Visible = (idx == 7);
+            _pageDeck.Visible = (idx == 5);
+            _pageWeb.Visible = (idx == 6);
+            _pageGuide.Visible = (idx == 7);
+            _pageAbout.Visible = (idx == 8);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Violet, _th.Yellow, _th.Lime };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Yellow, _th.Violet, _th.Yellow, _th.Lime };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -2686,8 +2958,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardDeckGrid, _cardDeckEdit, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -2779,6 +3051,21 @@ namespace ProjectArcadiaManager
                 _scrInfoLbl.BackColor = _th.Card;
                 foreach (Label sl in new[] { _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl }) sl.BackColor = _th.Card;
                 _scrStatusLbl.BackColor = _th.Card;
+            }
+            if (_deckApplyBtn != null)
+            {
+                _deckApplyBtn.FillColor = _th.Sky; _deckApplyBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _deckSaveBtn.FillColor = _th.Mint; _deckSaveBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _deckResetBtn.FillColor = _th.Coral; _deckResetBtn.InkColor = Color.FromArgb(17, 17, 17);
+                foreach (NeoButton db in new[] { _deckApplyBtn, _deckSaveBtn, _deckResetBtn })
+                { db.BorderColor = _th.Border; db.ShadowColor = _th.Shadow; db.Invalidate(); }
+                if (_deckInsertBtns != null)
+                    foreach (NeoButton ib in _deckInsertBtns)
+                    { ib.FillColor = _th.Yellow; ib.InkColor = Color.FromArgb(17, 17, 17); ib.BorderColor = _th.Border; ib.ShadowColor = _th.Shadow; ib.Invalidate(); }
+                foreach (TextBox tb in new[] { _deckLabelBox, _deckSubBox, _deckValBox }) { tb.BackColor = _th.LogBg; tb.ForeColor = _th.Text; }
+                _deckKindBox.BackColor = _th.LogBg; _deckKindBox.ForeColor = _th.Text;
+                foreach (Label dl in new[] { _deckTargetLbl, _deckHelpLbl, _deckStatusLbl }) { dl.ForeColor = _th.Text; dl.BackColor = _th.Card; }
+                RefreshDeckGridUI();
             }
             if (_webFetchBtn != null)
             {
