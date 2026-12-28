@@ -9,7 +9,7 @@
 | RAM | 1 GB DDR3L (`2× Samsung K4B4G1646E` or equivalent) |
 | Screen | 3.5" 640×480 IPS, 4-lane MIPI DSI (NV3051D family; DTB varies by Panel 0–5) |
 | Controls | 19 GPIO buttons, **independent** dual analog sticks via SARADC ch 0–3 (`EV_ABS`), standard L/R polarity |
-| Base OS | [`nzeus-deck` `v1.0-beta.5-rk3326`](https://github.com/nzeuslab/nzeus-deck/releases/tag/v1.0-beta.5-rk3326) (mainline Linux 7.2 + Debian 12 `arm64`) **or** ArkOS / dArkOS / ROCKNIX |
+| Base OS | **[`zenmode-adri/Zenith` v0.3.0](https://github.com/zenmode-adri/Zenith)** (Linux 6.12, ~13 s boot, Arm Vulkan 1.3 + PanVK) **or** [`nzeus-deck` `v1.0-beta.5-rk3326`](https://github.com/nzeuslab/nzeus-deck/releases/tag/v1.0-beta.5-rk3326) (Linux 7.2 + Debian 12 `arm64`) **or** ArkOS / dArkOS / ROCKNIX |
 | J2ME Core | `nano_j2me_libretro.so` (`aarch64` with **native ARM64 JIT** `nj_jit_arm64.c`) |
 | Status | **PC cross-compiled (`aarch64`) — awaiting physical RK3326 hardware test** |
 

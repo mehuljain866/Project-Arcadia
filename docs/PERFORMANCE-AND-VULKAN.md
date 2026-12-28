@@ -12,22 +12,43 @@ This note separates **real hardware capabilities** from myths about Vulkan, N64,
 | `r36s-rk3326-1024` | Rockchip RK3326 (`aarch64`, 4× A35 @ 1.3–1.5 GHz) | 1 GB | Mali-G31 MP2 | **Experimental** (kernel 5.10 + `libmali g29p1` or Mesa `panvk`) | **PS1**, **N64**, **Dreamcast**, **PSP (1×)**, **NDS**, **J2ME (ARM64 JIT)** |
 | `future-rk3566-1024` | Rockchip RK3566 (`aarch64`, 4× A55 @ 1.8 GHz) | 1–2 GB | Mali-G52 MP2 | **Yes** (Panfrost / Vulkan 1.x) | Full PSP (1–2×), Dreamcast, N64, light Saturn, **J2ME (ARM64 JIT)** |
 
-## Vulkan on RK3326 (Honest Status)
-- **Legacy kernel 4.4 images** (stock ArkOS / older clones): **no Vulkan** — locked to older proprietary GLES blobs.
-- **Upgraded kernel 5.10 + `libmali g29p1` forks** (recent ArkOS4Clone / dArkOS community experiments): exposes **Vulkan 1.3**, which helps **PPSSPP** and **Flycast** lower CPU driver overhead on some titles.
-- **Mainline Linux 7.2 (`nzeus-deck v1.0-beta.5-rk3326`)**: uses open-source **Panfrost** (`Mali-G31` Bifrost), where Mesa's **PanVK** Vulkan driver is evolving but still trails mature GLES/native paths on heavy emulators.
-- **Important:** Vulkan does **not** magically double Mali-G31 fillrate or Cortex-A35 single-core speed. **N64** is still mostly CPU-bound (use `Rice` over `GLideN64`), and **PSP** still needs `1×` native resolution for heavy games.
+## Vulkan on RK3326 — Real Measured Evidence (`zenmode-adri/Zenith` v0.3.0)
+Upstream **[Zenith (`zenmode-adri/Zenith`)](https://github.com/zenmode-adri/Zenith)** (an RK3326 fork of AURKNIX/ROCKNIX, Linux 6.12) **measured real Vulkan gains on an actual R36S** (640×480, 1× res, no frameskip, factory governors, R36S with fan):
 
-## What Actually Improves Frame-Time Over Stock ArkOS / dArkOS Defaults
-1. **Per-system CPU/DMC/GPU governor (`arcadia-perf-tune.sh game`)** — locks `performance` only for heavy cores (N64/PSP/DC/J2ME) to eliminate clock ramp-up micro-stutters; restores `ondemand` in HOME/2D to save battery.
-2. **LZ4 ZRAM (50% of RAM)** — `512 MB` on RK3326, `256 MB` on A33, `vm.swappiness=100`, `vm.page-cluster=0` (single-page zero-readahead swap). Lowest CPU cost vs `zstd`/`lzo`.
-3. **CPU-targeted cross-builds** — Arcadia binaries are compiled specifically with `-mcpu=cortex_a35` (RK3326), `-mcpu=cortex_a7 -mfpu=neon-vfpv4` (A33), and `-mcpu=mips32r2` (HiChip).
-4. **Native JIT J2ME (`nano_j2me`)** — ARM64 JIT on RK3326 and MIPS32 JIT on HiChip instead of a slow interpreter.
-5. **Recommended Emulator Settings (RK3326):**
-   - **RetroArch:** `Vsync = ON`, `Hard GPU Sync = OFF`, `Run-Ahead = OFF`, `Audio Resampler = Nearest/Fast SINC`, `Audio Latency = 64–96 ms`.
-   - **PSP:** Standalone **PPSSPP**, `1×` resolution, `Auto Frameskip = 1`, `Hardware Transform + Software Skinning + Lazy Texture Caching = ON`, `Disable Culling = ON`.
-   - **N64:** Standalone **Mupen64Plus** with **`Rice`** video plugin (`GLideN64` only for broken titles).
-   - **Dreamcast:** **Flycast**, native resolution, Vulkan backend only when on kernel 5.10 + `libmali g29p1` (otherwise GLES).
+| PSP Game | OpenGL (Arm) | Vulkan (Arm 1.3) | PanVK (Mesa 26.0.4) | Stalls ≥45 ms/min (GL / VK Arm / PanVK) |
+|---|---|---|---|---|
+| God of War: Chains of Olympus | 18.2 fps | **27.5 fps (+51%)** | **27.8 fps (+53%)** | 1089 / 75 / 42 |
+| God of War: Ghost of Sparta | 25.8 fps | **30.3 fps (+17%)** | **30.3 fps (+17%)** | 179 / 23 / 33 |
+| F1 2009 | 29.7 fps | 36.7 fps (+24%) | **39.5 fps (+33%)** | 15 / 6 / 3 |
+| Tekken: Dark Resurrection (60) | 55.3 fps | **59.7 fps (+8%)** | **59.7 fps (+8%)** | 9 / 3 / 2 |
+| FlatOut: Head On | 28.1 fps | **29.2 fps (+4%)** | 28.9 fps (+3%) | 63 / 27 / 26 |
+
+*Credit: all measurements above are from [`zenmode-adri/Zenith/docs/PERFORMANCE.md`](https://github.com/zenmode-adri/Zenith/blob/main/docs/PERFORMANCE.md) (not measured on our PC).*
+
+- **Legacy kernel 4.4 images** (stock ArkOS / older clones): **no Vulkan**.
+- **Kernel 5.10 + `libmali g29p1` or Linux 6.12 (Zenith / ROCKNIX forks):** **Arm Vulkan 1.3** and patched **PanVK (Mesa 26.0.4)** both deliver massive PSP & stall reductions on Mali-G31 MP2. Patched **Panfrost** is also **+39%** faster than stock Panfrost.
+- **Note:** **N64** stays mostly CPU-bound (use `Rice` over `GLideN64`), **Allwinner A33 (`Mali-400`)** has **no hardware Vulkan**, and **HiChip E3100** has **no GPU**.
+
+## Why Zenith Boots in ~13 s (and How Arcadia Uses the Same Tricks)
+From `zenmode-adri/Zenith` (measured on R36 Ultra vs AURKNIX base):
+
+| Metric | AURKNIX / ES | Zenith (`zfront`) | Gain |
+|---|---|---|---|
+| Power-on to menu | 33 s | **12.8–13.4 s** | **-60%** |
+| Large library first screen | 4.1 s | **1.0 s** | **-75%** |
+| Game launch (ES) | 6.29 s | **3.85 s** | **-39%** |
+| Suspend / Resume | 3.5 s / 8 s | **2.3 s / 4.3 s** | **-34% / -46%** |
+| First button press after idle | 225–245 ms | **11 ms** | **-95%** |
+| Frontend RAM (menu / in-game) | 143 MB / 90–100 MB | **36 MB / 10–11 MB** | **+32–48 MB free for games** |
+
+Key engineering wins we **adopt or recommend** in Project Arcadia:
+1. **Pure-C lightweight frontend (`arcadia-home`, 464 KB binary)** — skips EmulationStation's Qt/XML/asset bloat just like `zfront`!
+2. **Parallel boot services** — start GPU/DRM, input, and frontend concurrently rather than serially.
+3. **Direct PipeWire for SDL audio (`SDL_AUDIODRIVER=pipewire`)** — Zenith measured SDL audio daemon CPU dropping from **19–42%** to **1–4%** of one core!
+4. **Per-system CPU/GPU/DMC governor + 786 MHz RAM step** (where supported by DTB) via `arcadia-perf-tune.sh game`.
+5. **LZ4 ZRAM (50% of RAM)** — `512 MB` on RK3326, `256 MB` on A33, `vm.swappiness=100`, `vm.page-cluster=0`.
+6. **Honest compiler study (`COMPILER-STUDY.md`):** Changing GCC flags on assembly-dynarec cores (`gpsp`, `pcsx_rearmed`) is mostly noise (`±1%`), while **`-O3 -flto` helps `gambatte` (-9% CPU)** and **PGO helps `snes9x` (-4%)**. Keep `-O3` (never `-O2`) on `gpsp`!
+7. **PPSSPP best practices:** Keep shader cache enabled, disable legacy `FrameSkip` stutter bug, use **Vulkan backend** on Zenith/k5.10+ RK3326 images, and `1×` native resolution for heavy games.
 
 ## Why We Did Not Fake VM FPS Benchmarks
 QEMU on an x86_64 PC does **not** emulate a Mali-G31 MP2, Mali-400 MP2, DDR3L bus timings, or RK3326/A33 thermal throttling. Any FPS or frame-time number measured inside QEMU would be misleading. Real frame-time comparisons against ArkOS/dArkOS must be captured on physical RK3326 / A33 hardware (e.g. RetroArch frame-time graph + `arcadia-perf-tune.sh status`).

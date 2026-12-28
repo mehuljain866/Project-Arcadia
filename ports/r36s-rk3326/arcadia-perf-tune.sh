@@ -57,6 +57,14 @@ case "$MODE" in
         [ -w /proc/sys/vm/page-cluster ] && echo 0 > /proc/sys/vm/page-cluster || true
         [ -w /proc/sys/vm/dirty_ratio ] && echo 10 > /proc/sys/vm/dirty_ratio || true
         [ -w /proc/sys/vm/dirty_background_ratio ] && echo 5 > /proc/sys/vm/dirty_background_ratio || true
+        # Unlock 786 MHz RAM step on RK3326 boards whose DTB exposes it (safe check only)
+        for dmc in /sys/class/devfreq/*dmc*; do
+            if [ -r "$dmc/available_frequencies" ] && grep -qw 786000000 "$dmc/available_frequencies"; then
+                [ -w "$dmc/min_freq" ] && echo 786000000 > "$dmc/min_freq" 2>/dev/null || true
+            fi
+        done
+        # Direct PipeWire audio cuts SDL audio daemon CPU from 19-42% to 1-4% (Zenith measurement)
+        echo "Tip: export SDL_AUDIODRIVER=pipewire when PipeWire is running."
         show_status
         ;;
     save)
