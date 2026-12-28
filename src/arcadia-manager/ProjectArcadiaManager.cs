@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.9")]
-[assembly: AssemblyFileVersion("2.1.5.9")]
+[assembly: AssemblyVersion("2.1.6.0")]
+[assembly: AssemblyFileVersion("2.1.6.0")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -231,6 +231,22 @@ namespace ProjectArcadiaManager
         }
     }
 
+    public class DeviceProfile
+    {
+        public string Id;
+        public string Name;
+        public string Arch;
+        public int RamMb;
+        public string Gpu;
+        public bool Vulkan;
+        public string MaxSystem;
+        public string J2meEngine;
+        public string J2meFileRel;     // repo-relative path under main/
+        public string NativeBaseRel;   // repo-relative prefix for .arc files
+        public string OverlayPortDir;  // e.g. ports/r36s-rk3326
+        public bool IsImageOs;
+    }
+
     public class StoreItem
     {
         public string Id;
@@ -239,11 +255,13 @@ namespace ProjectArcadiaManager
         public string Badge;
         public string Size;
         public string Desc;
-        public string FileRel;   // repo-relative file path under store/
+        public string FileRel;   // repo-relative file path under store/ (or repo root if starts with "ports/")
         public string DestSub;   // destination subpath inside <SD>\nzeus\games\ (e.g., roms\native\2048.arc or cores\retro-stella2014\stella2014_libretro.so)
         public string CoverRel;  // optional repo-relative cover PNG under store/
         public string CoverDest; // optional cover dest under <SD>\nzeus\games\
         public bool InfoOnly;
+        public int MinRamMb;     // optional headroom hint
+        public bool MipsOnly;    // true for HiChip MIPS-only prebuilt libretro cores
     }
 
     public class MainForm : Form
@@ -253,9 +271,15 @@ namespace ProjectArcadiaManager
         private const string RepoUrl = "https://github.com/" + RepoOwner + "/" + RepoName;
         private const string ReleasesUrl = RepoUrl + "/releases/latest";
         private const string ApiReleaseUrl = "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases/latest";
-        private const string RawInstallerBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/more/installer/";
-        private const string RawStoreBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/store/";
-        private const string RawVersionJsonUrl = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/more/version.json";
+        private const string RawRepoBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/";
+        private const string RawInstallerBase = RawRepoBase + "more/installer/";
+        private const string RawStoreBase = RawRepoBase + "store/";
+        private const string RawVersionJsonUrl = RawRepoBase + "more/version.json";
+        private Panel _devBar;
+        private Label _devTitleLbl, _devSpecLbl;
+        private ComboBox _devCombo;
+        private DeviceProfile[] _deviceProfiles;
+        private int _activeDevIdx = 0;
         private const string AppDownloadFallbackUrl = RepoUrl + "/releases/latest/download/Project.Arcadia.Manager.exe";
 
         private readonly string _exeDir;
@@ -434,84 +458,165 @@ namespace ProjectArcadiaManager
             FetchLatestReleaseAsync();
         }
 
+        private void InitDeviceProfiles()
+        {
+            _deviceProfiles = new[]
+            {
+                new DeviceProfile {
+                    Id = "r36s-hichip-128",
+                    Name = "R36S V2.7 Clone  (HiChip E3100 · 128 MB · MIPS)",
+                    Arch = "mipsel", RamMb = 128, Gpu = "None (sw /dev/fb0)", Vulkan = false,
+                    MaxSystem = "PS1 (light) + J2ME", J2meEngine = "MIPS32 JIT",
+                    J2meFileRel = "store/j2me/nano_j2me_libretro.so",
+                    NativeBaseRel = "store/native/",
+                    OverlayPortDir = "ports/r36s-hichip", IsImageOs = true
+                },
+                new DeviceProfile {
+                    Id = "r36s-a33-512",
+                    Name = "R36S Clone GA36-MB  (Allwinner A33 · 512 MB · ARMv7)",
+                    Arch = "armv7hf", RamMb = 512, Gpu = "Mali-400 MP2 (GLES2)", Vulkan = false,
+                    MaxSystem = "PS1 + light N64/DC + J2ME", J2meEngine = "ARMv7+NEON",
+                    J2meFileRel = "ports/r36s-a33/bin/nano_j2me_libretro.so",
+                    NativeBaseRel = "ports/r36s-a33/bin/native/",
+                    OverlayPortDir = "ports/r36s-a33", IsImageOs = false
+                },
+                new DeviceProfile {
+                    Id = "r36s-rk3326-1024",
+                    Name = "R36S / R36H  (Rockchip RK3326 · 1 GB · ARM64)",
+                    Arch = "aarch64", RamMb = 1024, Gpu = "Mali-G31 MP2 (GLES3.2 / exp. Vulkan)", Vulkan = true,
+                    MaxSystem = "PS1 + N64 + DC + PSP 1x + NDS + J2ME", J2meEngine = "ARM64 JIT",
+                    J2meFileRel = "ports/r36s-rk3326/bin/nano_j2me_libretro.so",
+                    NativeBaseRel = "ports/r36s-rk3326/bin/native/",
+                    OverlayPortDir = "ports/r36s-rk3326", IsImageOs = false
+                }
+            };
+        }
+
+        private DeviceProfile ActiveDevice()
+        {
+            if (_deviceProfiles == null || _deviceProfiles.Length == 0) InitDeviceProfiles();
+            if (_activeDevIdx < 0 || _activeDevIdx >= _deviceProfiles.Length) _activeDevIdx = 0;
+            return _deviceProfiles[_activeDevIdx];
+        }
+
+        private void OnDeviceProfileChanged()
+        {
+            DeviceProfile d = ActiveDevice();
+            if (_devSpecLbl != null)
+            {
+                string vk = d.Vulkan ? "Vulkan:exp" : "Vulkan:No";
+                _devSpecLbl.Text = d.Arch + " | " + d.RamMb + "MB | " + vk + " | J2ME: " + d.J2meEngine + " | Max: " + d.MaxSystem;
+            }
+            if (_subLabel != null)
+                _subLabel.Text = "Unified installer for HiChip E3100, Rockchip RK3326 (R36S/R36H) & Allwinner A33 — " + d.Arch + " · " + d.RamMb + " MB";
+            InitDefaultStoreCatalog();
+            if (_storeList != null) RenderStoreList();
+            Log("[Device] Switched target profile -> " + d.Name);
+        }
+
         private void InitDefaultStoreCatalog()
         {
+            DeviceProfile dev = ActiveDevice();
+            string nb = dev.NativeBaseRel;
             _storeItems = new List<StoreItem>
             {
-                // Native pure-C MIPS 74Kc games (zero emulator overhead!)
+                // Native pure-C games (auto-picks MIPS / ARMv7 / ARM64 build for active device!)
                 new StoreItem {
-                    Id = "2048", Title = "2048", Category = "native", Badge = "NATIVE C", Size = "15 KB",
-                    Desc = "Runs natively on MIPS 74Kc (/dev/fb0). Light & Dark aware, saves best score.",
-                    FileRel = "native/2048.arc", DestSub = "roms\\native\\2048.arc",
+                    Id = "2048", Title = "2048", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "15–35 KB",
+                    Desc = "Runs natively on " + dev.Arch + " (/dev/fb0). Light & Dark aware, saves best score.",
+                    FileRel = nb + "2048.arc", DestSub = "roms\\native\\2048.arc",
                     CoverRel = "covers/native/2048.png", CoverDest = "covers\\native\\2048.png"
                 },
                 new StoreItem {
-                    Id = "blocks", Title = "Arcadia Blocks", Category = "native", Badge = "NATIVE C", Size = "17 KB",
+                    Id = "blocks", Title = "Arcadia Blocks", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "17–38 KB",
                     Desc = "Native falling-blocks puzzle with ghost piece, next preview, levels & high score.",
-                    FileRel = "native/blocks.arc", DestSub = "roms\\native\\blocks.arc",
+                    FileRel = nb + "blocks.arc", DestSub = "roms\\native\\blocks.arc",
                     CoverRel = "covers/native/blocks.png", CoverDest = "covers\\native\\blocks.png"
                 },
                 new StoreItem {
-                    Id = "snake", Title = "Snake", Category = "native", Badge = "NATIVE C", Size = "15 KB",
+                    Id = "snake", Title = "Snake", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "15–35 KB",
                     Desc = "Classic arcade Snake compiled in pure C. Press X to toggle wrap or wall mode.",
-                    FileRel = "native/snake.arc", DestSub = "roms\\native\\snake.arc",
+                    FileRel = nb + "snake.arc", DestSub = "roms\\native\\snake.arc",
                     CoverRel = "covers/native/snake.png", CoverDest = "covers\\native\\snake.png"
                 },
                 new StoreItem {
-                    Id = "breaker", Title = "Brick Breaker", Category = "native", Badge = "NATIVE C", Size = "12 KB",
+                    Id = "breaker", Title = "Brick Breaker", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
                     Desc = "Multi-stage brick-breaker with paddle angle physics and saved high score.",
-                    FileRel = "native/breaker.arc", DestSub = "roms\\native\\breaker.arc",
+                    FileRel = nb + "breaker.arc", DestSub = "roms\\native\\breaker.arc",
                     CoverRel = "covers/native/breaker.png", CoverDest = "covers\\native\\breaker.png"
                 },
                 new StoreItem {
-                    Id = "skyhop", Title = "Sky Hop", Category = "native", Badge = "NATIVE C", Size = "12 KB",
-                    Desc = "One-button Flappy-style native arcade jumper. Zero lag on 128 MB RAM.",
-                    FileRel = "native/skyhop.arc", DestSub = "roms\\native\\skyhop.arc",
+                    Id = "skyhop", Title = "Sky Hop", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
+                    Desc = "One-button Flappy-style native arcade jumper tuned for " + dev.RamMb + " MB RAM.",
+                    FileRel = nb + "skyhop.arc", DestSub = "roms\\native\\skyhop.arc",
                     CoverRel = "covers/native/skyhop.png", CoverDest = "covers\\native\\skyhop.png"
                 },
                 new StoreItem {
-                    Id = "mines", Title = "Minesweeper", Category = "native", Badge = "NATIVE C", Size = "12 KB",
+                    Id = "mines", Title = "Minesweeper", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
                     Desc = "Clean 10x8 Minesweeper sized for 640x480. A reveals, X flags mines.",
-                    FileRel = "native/mines.arc", DestSub = "roms\\native\\mines.arc",
+                    FileRel = nb + "mines.arc", DestSub = "roms\\native\\mines.arc",
                     CoverRel = "covers/native/mines.png", CoverDest = "covers\\native\\mines.png"
                 },
 
                 // Fantasy Consoles & Extra Retro Cores (installed to /sdcard/nzeus/games/cores/ — no reflash!)
                 new StoreItem {
                     Id = "sms-gg", Title = "Sega Master System & Game Gear", Category = "core", Badge = "BUILT-IN", Size = "0 KB",
-                    Desc = "Already works with Genesis Plus GX! Drop .sms/.sg in roms\\mastersystem\\ or .gg in roms\\gamegear\\.",
+                    Desc = "Works with Genesis Plus GX! Drop .sms/.sg in roms\\mastersystem\\ or .gg in roms\\gamegear\\.",
                     InfoOnly = true
                 },
                 new StoreItem {
-                    Id = "core-pce", Title = "PC Engine / TurboGrafx-16 Core", Category = "core", Badge = "LIBRETRO", Size = "2.5 MB",
-                    Desc = "Installs mednafen_pce_fast_libretro.so for .pce/.chd games in roms\\pce\\.",
-                    FileRel = "cores/mednafen_pce_fast_libretro.so", DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so"
+                    Id = "core-pce", Title = "PC Engine / TurboGrafx-16 Core", Category = "core", Badge = "MIPS CORE", Size = "2.5 MB",
+                    Desc = "Prebuilt HiChip MIPS core (mednafen_pce_fast). On RK3326/A33 use RetroArch Online Updater.",
+                    FileRel = "cores/mednafen_pce_fast_libretro.so", DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so",
+                    MipsOnly = true
                 },
                 new StoreItem {
-                    Id = "core-a2600", Title = "Atari 2600 Core (Stella 2014)", Category = "core", Badge = "LIBRETRO", Size = "1.7 MB",
-                    Desc = "Installs stella2014_libretro.so for .a26/.bin games in roms\\atari2600\\.",
-                    FileRel = "cores/stella2014_libretro.so", DestSub = "cores\\retro-stella2014\\stella2014_libretro.so"
+                    Id = "core-a2600", Title = "Atari 2600 Core (Stella 2014)", Category = "core", Badge = "MIPS CORE", Size = "1.7 MB",
+                    Desc = "Prebuilt HiChip MIPS core (stella2014). On RK3326/A33 use RetroArch Online Updater.",
+                    FileRel = "cores/stella2014_libretro.so", DestSub = "cores\\retro-stella2014\\stella2014_libretro.so",
+                    MipsOnly = true
                 },
                 new StoreItem {
-                    Id = "core-a7800", Title = "Atari 7800 Core (ProSystem)", Category = "core", Badge = "LIBRETRO", Size = "186 KB",
-                    Desc = "Installs prosystem_libretro.so for .a78/.bin games in roms\\atari7800\\.",
-                    FileRel = "cores/prosystem_libretro.so", DestSub = "cores\\retro-prosystem\\prosystem_libretro.so"
+                    Id = "core-a7800", Title = "Atari 7800 Core (ProSystem)", Category = "core", Badge = "MIPS CORE", Size = "186 KB",
+                    Desc = "Prebuilt HiChip MIPS core (prosystem). On RK3326/A33 use RetroArch Online Updater.",
+                    FileRel = "cores/prosystem_libretro.so", DestSub = "cores\\retro-prosystem\\prosystem_libretro.so",
+                    MipsOnly = true
                 },
                 new StoreItem {
-                    Id = "core-ws", Title = "WonderSwan / Color Core", Category = "core", Badge = "LIBRETRO", Size = "655 KB",
-                    Desc = "Installs mednafen_wswan_libretro.so for .ws/.wsc games in roms\\wonderswan\\.",
-                    FileRel = "cores/mednafen_wswan_libretro.so", DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so"
+                    Id = "core-ws", Title = "WonderSwan / Color Core", Category = "core", Badge = "MIPS CORE", Size = "655 KB",
+                    Desc = "Prebuilt HiChip MIPS core (mednafen_wswan). On RK3326/A33 use RetroArch Online Updater.",
+                    FileRel = "cores/mednafen_wswan_libretro.so", DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so",
+                    MipsOnly = true
                 },
                 new StoreItem {
                     Id = "core-fake08", Title = "PICO-8 Fantasy Console (FAKE-08)", Category = "fantasy", Badge = "FANTASY", Size = "966 KB",
-                    Desc = "Installs fake08_libretro.so for .p8/.p8.png carts in roms\\pico8\\.",
-                    FileRel = "cores/fake08_libretro.so", DestSub = "cores\\retro-fake08\\fake08_libretro.so"
+                    Desc = "Prebuilt HiChip MIPS core (fake08) for .p8/.p8.png carts in roms\\pico8\\.",
+                    FileRel = "cores/fake08_libretro.so", DestSub = "cores\\retro-fake08\\fake08_libretro.so",
+                    MipsOnly = true
                 },
 
-                // Honest Java (J2ME) runtime note
+                // Universal Java ME (J2ME) runtime — auto-selects ARM64 JIT / ARMv7+NEON / MIPS32 JIT!
                 new StoreItem {
-                    Id = "java-info", Title = "Java ME (J2ME) Runtime Status", Category = "java", Badge = "INFO", Size = "N/A",
-                    Desc = "The JAVA tab is ready for .jar files in roms\\java\\. Full OpenJDK/FreeJ2ME exceeds 128 MB RAM on E3100, so it is not bundled yet.",
+                    Id = "core-nano-j2me", Title = "Java ME (nano_j2me · " + dev.J2meEngine + ")", Category = "java", Badge = "ALL DEVICES", Size = "2.9–3.7 MB",
+                    Desc = "Runs classic .jar/.jad games (CLDC 1.1 / MIDP 2.0 / M3G 3D / Nokia). Verified 11/11 games! Installs " + dev.Arch + " core.",
+                    FileRel = dev.J2meFileRel, DestSub = "cores\\retro-j2me\\nano_j2me_libretro.so"
+                },
+                new StoreItem {
+                    Id = "java-demo", Title = "Arcadia J2ME Demo MIDlet", Category = "java", Badge = "JAVA DEMO", Size = "2 KB",
+                    Desc = "Tiny homebrew .jar test MIDlet for verifying the J2ME core and controls on any console.",
+                    FileRel = "j2me/ArcadiaDemo.jar", DestSub = "roms\\java\\ArcadiaDemo.jar"
+                },
+                new StoreItem {
+                    Id = "java-standalone", Title = "arcadia-j2me Standalone (MIPS)", Category = "java", Badge = "MIPS ONLY", Size = "78 KB",
+                    Desc = "Lightweight HiChip standalone J2ME runner with SELECT touch cursor mode.",
+                    FileRel = "j2me/arcadia-j2me", DestSub = "cores\\retro-j2me\\arcadia-j2me",
+                    MipsOnly = true
+                },
+                new StoreItem {
+                    Id = "headroom-info", Title = "Hardware Headroom & Vulkan Guide", Category = "core", Badge = dev.RamMb + " MB", Size = "INFO",
+                    Desc = "Active: " + dev.Name + "\r\nMax recommended: " + dev.MaxSystem + "\r\nGPU: " + dev.Gpu + "\r\n\r\n" +
+                           (dev.Vulkan ? "Tip: On RK3326, experimental Vulkan works on kernel 5.10 + libmali g29p1. Use arcadia-perf-tune.sh game for N64/PSP/DC frame pacing."
+                                       : "Note: This GPU/SoC has no hardware Vulkan. Use native C / JIT J2ME / LZ4 zram for best frame times."),
                     InfoOnly = true
                 },
             };
@@ -660,9 +765,9 @@ namespace ProjectArcadiaManager
             _cardGame = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  CARD & GAMES", Margin = new Padding(4, 0, 4, 8) };
             _cardTool = new NeoCard { Dock = DockStyle.Fill, HeaderText = "03  TOOLS & DOCS", Margin = new Padding(6, 0, 2, 8) };
 
-            var bUpdate = MakeBtn("Update OS (Keep Data)", "OS-only upgrade from GitHub Releases", () => RunScriptAsync("update.ps1", true, true));
-            var bInstall = MakeBtn("Install / Reinstall OS", "Full install on existing R36S card", () => RunScriptAsync("install.ps1", true, true));
-            var bNewCard = MakeBtn("New Blank SD Card", "Set up an empty microSD card", () => RunScriptAsync("new-card.ps1", true, true));
+            var bUpdate = MakeBtn("Update OS (Keep Data)", "OS upgrade / overlay for selected device", () => RunDeviceOsAction("update"));
+            var bInstall = MakeBtn("Install / Reinstall OS", "Full install or safe overlay for selected device", () => RunDeviceOsAction("install"));
+            var bNewCard = MakeBtn("New Blank SD Card", "Set up an empty microSD card", () => RunDeviceOsAction("new"));
             var bRestore = MakeBtn("Restore Stock OS", "Revert card back to original system", () => RunScriptAsync("uninstall.ps1", true, true));
             AddButtons(_cardOs, bUpdate, bInstall, bNewCard, bRestore);
 
@@ -703,7 +808,8 @@ namespace ProjectArcadiaManager
                 Size = new Size(640, 34),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
-                Text = "App v" + GetCurrentAppVersionString() + "  |  Click [CHECK UPDATES] to check App & OS firmware (no SD needed)."
+                Text = "App v" + GetCurrentAppVersionString() + "  |  Click [CHECK UPDATES] to check App & OS firmware (no SD needed).",
+                UseMnemonic = false
             };
             _btnCheckUpd = new NeoButton { Text = "CHECK UPDATES", Size = new Size(134, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(664, 8), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
             _btnCheckUpd.Click += (s, e) => CheckUpdatesAsync(true);
@@ -713,9 +819,23 @@ namespace ProjectArcadiaManager
             _updBanner.Controls.Add(_btnCheckUpd);
             _updBanner.Controls.Add(_btnUpdateApp);
 
+            // Unified Hardware / SoC Configuration Selector
+            InitDeviceProfiles();
+            _devBar = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(6, 4, 6, 2) };
+            _devTitleLbl = new Label { Text = "TARGET DEVICE:", Location = new Point(10, 6), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _devCombo = new ComboBox { Location = new Point(120, 4), Size = new Size(410, 24), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
+            foreach (var dp in _deviceProfiles) _devCombo.Items.Add(dp.Name);
+            _devCombo.SelectedIndex = 0;
+            _devCombo.SelectedIndexChanged += (s, e) => { _activeDevIdx = _devCombo.SelectedIndex; OnDeviceProfileChanged(); };
+            _devSpecLbl = new Label { Location = new Point(10, 30), Size = new Size(920, 20), Font = new Font("Consolas", 8.0f), UseMnemonic = false, Text = "mipsel | 128MB | Vulkan:No | J2ME: MIPS32 JIT | Max: PS1 (light) + J2ME" };
+            _devBar.Controls.Add(_devTitleLbl);
+            _devBar.Controls.Add(_devCombo);
+            _devBar.Controls.Add(_devSpecLbl);
+
             p.Controls.Add(_cardLog);
             p.Controls.Add(_updBanner);
             p.Controls.Add(grid);
+            p.Controls.Add(_devBar);
             return p;
         }
 
@@ -806,15 +926,16 @@ namespace ProjectArcadiaManager
                     UseMnemonic = false
                 };
 
+                bool archMismatch = (item.MipsOnly && ActiveDevice().Arch != "mipsel");
                 bool installed = IsItemInstalledLocal(item);
                 NeoButton btn = new NeoButton
                 {
-                    Text = item.InfoOnly ? "INFO" : (installed ? "REINSTALL" : "INSTALL"),
+                    Text = item.InfoOnly ? "INFO" : (archMismatch ? "MIPS ONLY" : (installed ? "REINSTALL" : "INSTALL")),
                     Size = new Size(106, 40),
                     Location = new Point(296, 48),
                     ShadowOffset = 3,
-                    FillColor = item.InfoOnly ? _th.Yellow : (installed ? _th.Lime : _th.Mint),
-                    InkColor = Color.FromArgb(17, 17, 17),
+                    FillColor = item.InfoOnly ? _th.Yellow : (archMismatch ? _th.NeutralBtn : (installed ? _th.Lime : _th.Mint)),
+                    InkColor = archMismatch ? _th.Muted : Color.FromArgb(17, 17, 17),
                     BorderColor = _th.Border,
                     ShadowColor = _th.Shadow
                 };
@@ -933,8 +1054,75 @@ namespace ProjectArcadiaManager
             Log("[Store] " + msg);
         }
 
+        private void RunDeviceOsAction(string mode)
+        {
+            DeviceProfile d = ActiveDevice();
+            if (d.IsImageOs)
+            {
+                if (mode == "update") RunScriptAsync("update.ps1", true, true);
+                else if (mode == "install") RunScriptAsync("install.ps1", true, true);
+                else RunScriptAsync("new-card.ps1", true, true);
+                return;
+            }
+            // RK3326 / Allwinner A33: download non-destructive overlay bundle (never touches bootloader/DTB/script.bin!)
+            using (var fbd = new FolderBrowserDialog())
+            {
+                fbd.Description = "Choose a folder on your PC or SD card to save the " + d.Name + " Arcadia overlay bundle:";
+                if (fbd.ShowDialog() != DialogResult.OK) return;
+                string outDir = Path.Combine(fbd.SelectedPath, Path.GetFileName(d.OverlayPortDir));
+                Log("[Overlay] Downloading " + d.Name + " overlay -> " + outDir);
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        string[] files = {
+                            "PORT.md", "console.conf", "install-overlay.sh", "arcadia-perf-tune.sh",
+                            "bin/arcadia-home", "bin/nano_j2me_libretro.so",
+                            "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt",
+                            "bin/native/2048.arc", "bin/native/blocks.arc", "bin/native/breaker.arc",
+                            "bin/native/mines.arc", "bin/native/skyhop.arc", "bin/native/snake.arc"
+                        };
+                        foreach (string rel in files)
+                        {
+                            string fullRel = d.OverlayPortDir + "/" + rel;
+                            byte[] data = FetchRepoBytes(fullRel);
+                            string dst = Path.Combine(outDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                            Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                            File.WriteAllBytes(dst, data);
+                            Log("  + " + rel + " (" + (data.Length / 1024) + " KB)");
+                        }
+                        Log("[Overlay] DONE! Copy " + outDir + " to your console and run: sh install-overlay.sh");
+                        Invoke((Action)(() => MessageBox.Show(
+                            "Overlay ready at:\r\n" + outDir + "\r\n\r\n" +
+                            "Copy that folder to your " + d.Arch + " handheld and run:\r\n  sh install-overlay.sh\r\n\r\n" +
+                            "Never overwrites your bootloader, kernel, .dtb, or script.bin!",
+                            "Arcadia Overlay Ready", MessageBoxButtons.OK, MessageBoxIcon.Information)));
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("[Overlay] ERROR: " + ex.Message);
+                    }
+                });
+            }
+        }
+
+        private byte[] FetchRepoBytes(string repoRelPath)
+        {
+            string local = Path.Combine(_exeDir, repoRelPath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(local)) return File.ReadAllBytes(local);
+            using (WebClient wc = new WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                return wc.DownloadData(RawRepoBase + repoRelPath);
+            }
+        }
+
         private byte[] FetchStoreBytes(string relPath)
         {
+            if (relPath.StartsWith("ports/") || relPath.StartsWith("store/"))
+                return FetchRepoBytes(relPath);
+            if (relPath.StartsWith("../"))
+                return FetchRepoBytes(relPath.Substring(3));
             string local = Path.Combine(_exeDir, "store", relPath.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(local)) return File.ReadAllBytes(local);
             using (WebClient wc = new WebClient())
@@ -949,6 +1137,11 @@ namespace ProjectArcadiaManager
             if (item.InfoOnly)
             {
                 MessageBox.Show(item.Desc, item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (item.MipsOnly && ActiveDevice().Arch != "mipsel")
+            {
+                MessageBox.Show("This prebuilt core is HiChip MIPS-only.\r\nSwitch Target Device to HiChip E3100, or use RetroArch Online Updater on " + ActiveDevice().Arch + ".", item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
@@ -4457,6 +4650,14 @@ namespace ProjectArcadiaManager
                 r.ForeColor = _th.Text;
             }
 
+            if (_devBar != null)
+            {
+                _devBar.BackColor = _th.Bg;
+                _devTitleLbl.ForeColor = _th.Text;
+                _devSpecLbl.ForeColor = _th.Muted;
+                _devCombo.BackColor = _th.Card;
+                _devCombo.ForeColor = _th.Text;
+            }
             if (_storeList != null)
             {
                 _storeList.BackColor = _th.Bg;
