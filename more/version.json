@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.5.7",
+    "app_version":  "2.1.5.8",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "4a616286c8bc7e526c5af87c459197b18bcd95ec33870272f1c34e3a3081dc34",
+    "app_sha256":  "c65ecce28f4234c3cf400b0b5a926e3157014a579ef01353179652154d15831f",
     "app_size":  204800,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.5.7: Widened all top navigation tab pills with clean padding + right-aligned status text, plus UseMnemonic=false fix on Deck status label."
+    "notes":  "v2.1.5.8: Moved MODE/Release status labels into the ABOUT tab and expanded all 10 top navigation tab pills evenly across the full window width."
 }

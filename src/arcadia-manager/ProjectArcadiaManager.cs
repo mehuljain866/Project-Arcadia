@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.7")]
-[assembly: AssemblyFileVersion("2.1.5.7")]
+[assembly: AssemblyVersion("2.1.5.8")]
+[assembly: AssemblyFileVersion("2.1.5.8")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -564,24 +564,24 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            Font tabFont = new Font("Segoe UI", 8.2f, FontStyle.Bold);
-            int tx = 18, tGap = 6, tH = 38;
-            Func<string, int, NeoButton> mkTab = (label, w) =>
+            Font tabFont = new Font("Segoe UI", 8.6f, FontStyle.Bold);
+            int tx = 20, tGap = 8, tH = 38, tW = 89;
+            Func<string, NeoButton> mkTab = (label) =>
             {
-                NeoButton b = new NeoButton { Text = label, Size = new Size(w, tH), Location = new Point(tx, 10), Font = tabFont };
-                tx += w + tGap;
+                NeoButton b = new NeoButton { Text = label, Size = new Size(tW, tH), Location = new Point(tx, 10), Font = tabFont };
+                tx += tW + tGap;
                 return b;
             };
-            NeoButton t0 = mkTab("ACTIONS", 80);
-            NeoButton t1 = mkTab("STORE", 66);
-            NeoButton t2 = mkTab("SAVES", 64);
-            NeoButton t3 = mkTab("SCREEN", 74);
-            NeoButton t4 = mkTab("TOOLS", 66);
-            NeoButton t5 = mkTab("DECK", 60);
-            NeoButton t6 = mkTab("CINEMA", 76);
-            NeoButton t7 = mkTab("WEB", 56);
-            NeoButton t8 = mkTab("GUIDE", 64);
-            NeoButton t9 = mkTab("ABOUT", 68);
+            NeoButton t0 = mkTab("ACTIONS");
+            NeoButton t1 = mkTab("STORE");
+            NeoButton t2 = mkTab("SAVES");
+            NeoButton t3 = mkTab("SCREEN");
+            NeoButton t4 = mkTab("TOOLS");
+            NeoButton t5 = mkTab("DECK");
+            NeoButton t6 = mkTab("CINEMA");
+            NeoButton t7 = mkTab("WEB");
+            NeoButton t8 = mkTab("GUIDE");
+            NeoButton t9 = mkTab("ABOUT");
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
@@ -594,10 +594,7 @@ namespace ProjectArcadiaManager
             t9.Click += (s, e) => SwitchTab(9);
             _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
 
-            _statusLocal = new Label { Location = new Point(tx + 8, 12), Size = new Size(1004 - (tx + 8), 18), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, AutoEllipsis = true };
-            _statusRemote = new Label { Location = new Point(tx + 8, 30), Size = new Size(1004 - (tx + 8), 18), Font = new Font("Segoe UI", 7.8f, FontStyle.Regular), TextAlign = ContentAlignment.MiddleRight, AutoEllipsis = true };
-
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, _statusLocal, _statusRemote });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
@@ -4314,6 +4311,12 @@ namespace ProjectArcadiaManager
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
             _cardAboutInfo = new NeoCard { Dock = DockStyle.Fill, HeaderText = "PROJECT ARCADIA MANAGER  |  ABOUT & PORTABILITY" };
+            Panel statusBar = new Panel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(4, 2, 4, 6), BackColor = Color.Transparent };
+            _statusLocal = new Label { Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI", 9.0f, FontStyle.Bold), Text = "MODE: PORTABLE (fetches from GitHub)" };
+            _statusRemote = new Label { Dock = DockStyle.Top, Height = 18, Font = new Font("Segoe UI", 8.6f, FontStyle.Regular), Text = "Latest release: checking..." };
+            statusBar.Controls.Add(_statusRemote);
+            statusBar.Controls.Add(_statusLocal);
+
             _aboutBox = MakeInfoBox(
                 "PROJECT ARCADIA  (Arcadia OS v2.1.5)\r\n" +
                 "Open-source Switch-style OS for the R36S V2.7 clone (HiChip E3100, MIPS 74Kc, 128 MB RAM).\r\n\r\n" +
@@ -4332,6 +4335,7 @@ namespace ProjectArcadiaManager
                 "Licensed under GNU GPLv3. Based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip."
             );
             _cardAboutInfo.Controls.Add(_aboutBox);
+            _cardAboutInfo.Controls.Add(statusBar);
             p.Controls.Add(_cardAboutInfo);
             return p;
         }
