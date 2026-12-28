@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.2")]
-[assembly: AssemblyFileVersion("2.1.5.2")]
+[assembly: AssemblyVersion("2.1.5.3")]
+[assembly: AssemblyFileVersion("2.1.5.3")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -1510,6 +1510,17 @@ namespace ProjectArcadiaManager
             }
             if (string.IsNullOrEmpty(found))
             {
+                string[] extraPaths = {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links", "ffmpeg.exe"),
+                    @"C:\ffmpeg\bin\ffmpeg.exe",
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ffmpeg", "bin", "ffmpeg.exe"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims", "ffmpeg.exe"),
+                    @"C:\ProgramData\chocolatey\bin\ffmpeg.exe"
+                };
+                foreach (string ep in extraPaths) { if (File.Exists(ep)) { found = ep; break; } }
+            }
+            if (string.IsNullOrEmpty(found))
+            {
                 try
                 {
                     string wg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages");
@@ -1531,10 +1542,62 @@ namespace ProjectArcadiaManager
                 }
                 else
                 {
-                    _vidFfmpegLbl.Text = "FFmpeg: NOT FOUND (install Gyan.FFmpeg)";
+                    _vidFfmpegLbl.Text = "FFmpeg: NOT FOUND (click Convert to auto-install)";
                     _vidFfmpegLbl.ForeColor = _th.Coral;
                 }
             }
+        }
+
+        private void OfferAutoInstallFfmpeg(bool alsoYtDlp)
+        {
+            string msg = alsoYtDlp
+                ? "FFmpeg is not installed on this PC yet.\r\n\r\nAuto-install FFmpeg (+ yt-dlp) now using Windows winget?\r\n(One-time setup, takes ~20-40 seconds.)"
+                : "FFmpeg is not installed on this PC yet.\r\n\r\nAuto-install FFmpeg now using Windows winget?\r\n(One-time setup, takes ~20-40 seconds.)";
+            if (MessageBox.Show(msg, "Install FFmpeg Automatically?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            Log("[Tools] Installing FFmpeg via winget...");
+            if (_vidStatusLbl != null) _vidStatusLbl.Text = "Installing FFmpeg via winget... please wait.";
+            if (_cinStatusLbl != null) _cinStatusLbl.Text = "Installing FFmpeg via winget... please wait.";
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    string pkgCmd = alsoYtDlp
+                        ? "winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements & winget install --id yt-dlp.yt-dlp -e --accept-source-agreements --accept-package-agreements"
+                        : "winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements";
+                    var psi = new ProcessStartInfo("cmd.exe", "/c " + pkgCmd)
+                    {
+                        UseShellExecute = true, WindowStyle = ProcessWindowStyle.Normal
+                    };
+                    using (var pr = Process.Start(psi))
+                    {
+                        pr.WaitForExit();
+                    }
+                    SafeUi(() =>
+                    {
+                        DetectFfmpeg();
+                        DetectYtDlp();
+                        if (!string.IsNullOrEmpty(_ffmpegPath))
+                        {
+                            Log("[Tools] FFmpeg installed and detected: " + _ffmpegPath);
+                            if (_vidStatusLbl != null) _vidStatusLbl.Text = "FFmpeg installed! Click Convert again.";
+                            if (_cinStatusLbl != null) _cinStatusLbl.Text = "FFmpeg ready! Click Grab & Compress again.";
+                            MessageBox.Show("FFmpeg is installed and ready!\r\nClick your button again to continue.", "FFmpeg Ready", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        else
+                        {
+                            MessageBox.Show("winget finished, or was not available on this PC.\r\nOpening the manual FFmpeg download page — place ffmpeg.exe beside Project Arcadia Manager.exe.", "FFmpeg Not Detected Yet", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            OpenUrl("https://www.gyan.dev/ffmpeg/builds/");
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SafeUi(() => MessageBox.Show("Could not launch winget: " + ex.Message + "\r\nPlace ffmpeg.exe beside Project Arcadia Manager.exe.", "Install Error", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+                }
+            });
         }
 
         private void SetVideoSource(string path)
@@ -1549,7 +1612,7 @@ namespace ProjectArcadiaManager
             if (string.IsNullOrEmpty(_ffmpegPath)) DetectFfmpeg();
             if (string.IsNullOrEmpty(_ffmpegPath))
             {
-                MessageBox.Show("FFmpeg was not found on this PC.\r\n\r\nOpen Terminal/PowerShell and run:\r\nwinget install Gyan.FFmpeg\r\nor place ffmpeg.exe beside Project Arcadia Manager.exe.", "FFmpeg Missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                OfferAutoInstallFfmpeg(false);
                 return;
             }
             if (string.IsNullOrEmpty(_vidSrcPath) || !File.Exists(_vidSrcPath))
@@ -2624,7 +2687,7 @@ namespace ProjectArcadiaManager
             if (string.IsNullOrEmpty(_ffmpegPath)) DetectFfmpeg();
             if (string.IsNullOrEmpty(_ffmpegPath))
             {
-                MessageBox.Show("FFmpeg is required to compress videos for the R36S.", "FFmpeg Missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                OfferAutoInstallFfmpeg(true);
                 return;
             }
             if (string.IsNullOrEmpty(_ytDlpPath)) DetectYtDlp();
