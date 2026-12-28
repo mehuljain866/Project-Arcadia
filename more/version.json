@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.5.6",
+    "app_version":  "2.1.5.7",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "f85d5762a56f24515f056657f5d52e8d63c4f15877395baf0411c84724f3c10f",
-    "app_size":  204288,
+    "app_sha256":  "4a616286c8bc7e526c5af87c459197b18bcd95ec33870272f1c34e3a3081dc34",
+    "app_size":  204800,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.5.6: Added PC APP launcher to DECK tab — pick any installed app from a searchable list or browse any .exe/.lnk/.bat file, test run it, and chain APP steps inside macros."
+    "notes":  "v2.1.5.7: Widened all top navigation tab pills with clean padding + right-aligned status text, plus UseMnemonic=false fix on Deck status label."
 }

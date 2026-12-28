@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.6")]
-[assembly: AssemblyFileVersion("2.1.5.6")]
+[assembly: AssemblyVersion("2.1.5.7")]
+[assembly: AssemblyFileVersion("2.1.5.7")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -564,16 +564,24 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            NeoButton t0 = new NeoButton { Text = "ACTIONS", Size = new Size(66, 38), Location = new Point(18, 10) };
-            NeoButton t1 = new NeoButton { Text = "STORE", Size = new Size(54, 38), Location = new Point(88, 10) };
-            NeoButton t2 = new NeoButton { Text = "SAVES", Size = new Size(52, 38), Location = new Point(146, 10) };
-            NeoButton t3 = new NeoButton { Text = "SCREEN", Size = new Size(58, 38), Location = new Point(202, 10) };
-            NeoButton t4 = new NeoButton { Text = "TOOLS", Size = new Size(52, 38), Location = new Point(264, 10) };
-            NeoButton t5 = new NeoButton { Text = "DECK", Size = new Size(48, 38), Location = new Point(320, 10) };
-            NeoButton t6 = new NeoButton { Text = "CINEMA", Size = new Size(62, 38), Location = new Point(372, 10) };
-            NeoButton t7 = new NeoButton { Text = "WEB", Size = new Size(44, 38), Location = new Point(438, 10) };
-            NeoButton t8 = new NeoButton { Text = "GUIDE", Size = new Size(52, 38), Location = new Point(486, 10) };
-            NeoButton t9 = new NeoButton { Text = "ABOUT", Size = new Size(54, 38), Location = new Point(542, 10) };
+            Font tabFont = new Font("Segoe UI", 8.2f, FontStyle.Bold);
+            int tx = 18, tGap = 6, tH = 38;
+            Func<string, int, NeoButton> mkTab = (label, w) =>
+            {
+                NeoButton b = new NeoButton { Text = label, Size = new Size(w, tH), Location = new Point(tx, 10), Font = tabFont };
+                tx += w + tGap;
+                return b;
+            };
+            NeoButton t0 = mkTab("ACTIONS", 80);
+            NeoButton t1 = mkTab("STORE", 66);
+            NeoButton t2 = mkTab("SAVES", 64);
+            NeoButton t3 = mkTab("SCREEN", 74);
+            NeoButton t4 = mkTab("TOOLS", 66);
+            NeoButton t5 = mkTab("DECK", 60);
+            NeoButton t6 = mkTab("CINEMA", 76);
+            NeoButton t7 = mkTab("WEB", 56);
+            NeoButton t8 = mkTab("GUIDE", 64);
+            NeoButton t9 = mkTab("ABOUT", 68);
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
@@ -586,8 +594,8 @@ namespace ProjectArcadiaManager
             t9.Click += (s, e) => SwitchTab(9);
             _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
 
-            _statusLocal = new Label { Location = new Point(608, 12), AutoSize = true, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
-            _statusRemote = new Label { Location = new Point(608, 30), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular) };
+            _statusLocal = new Label { Location = new Point(tx + 8, 12), Size = new Size(1004 - (tx + 8), 18), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, AutoEllipsis = true };
+            _statusRemote = new Label { Location = new Point(tx + 8, 30), Size = new Size(1004 - (tx + 8), 18), Font = new Font("Segoe UI", 7.8f, FontStyle.Regular), TextAlign = ContentAlignment.MiddleRight, AutoEllipsis = true };
 
             _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, _statusLocal, _statusRemote });
 
@@ -3848,7 +3856,7 @@ namespace ProjectArcadiaManager
             };
             _deckDialPanel.Controls.AddRange(new Control[] { _deckDialTitleLbl, dModeLbl, _deckDialModeBox, _deckDialDescLbl, _deckDialApplyBtn, _deckDialNoteLbl });
 
-            _deckStatusLbl = new Label { Location = new Point(16, 434), Size = new Size(414, 36), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Tip: Press FN+START inside Controller app to switch Pad <-> Deck." };
+            _deckStatusLbl = new Label { Location = new Point(16, 434), Size = new Size(414, 36), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), UseMnemonic = false, Text = "Tip: Press FN+START inside Controller app to switch Pad <-> Deck." };
             _cardDeckEdit.Controls.AddRange(new Control[] { _deckMacroPanel, _deckDialPanel, _deckStatusLbl });
 
             grid.Controls.Add(_cardDeckGrid, 0, 0);
