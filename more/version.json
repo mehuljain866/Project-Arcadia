@@ -1,11 +1,11 @@
 {
-  "app_version": "2.1.5.0",
-  "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-  "app_sha256": "e3dcdf71afe2be99074b905e86ae0fb8b54c7343bb425796e7fb0667950f60a5",
-  "app_size": 180224,
-  "os_tag": "v2.1.5",
-  "os_version": "2.1.5",
-  "os_sha256": "65498c956a5161acd4c8f8585027a4d580228683f321650aa5daf647ac483605",
-  "os_size_gz": 514762424,
-  "notes": "v2.1.5: ArcadiaFlix cover-cropped hero banner & screenshots (mplayer built-in), Controller profiles/layouts/turbo, auto-connect PC 2nd Screen (192.168.77.1:7474) + live Deck macros, local Cinema import & README v2.x changelog."
+    "app_version":  "2.1.5.1",
+    "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
+    "app_sha256":  "a7c81c705a893e9fbabfaf4a912dc6f312c2fb1f9d0751b9cc0e6a2e548add97",
+    "app_size":  180224,
+    "os_tag":  "v2.1.5",
+    "os_version":  "2.1.5",
+    "os_sha256":  "65498c956a5161acd4c8f8585027a4d580228683f321650aa5daf647ac483605",
+    "os_size_gz":  514762424,
+    "notes":  "v2.1.5: ArcadiaFlix cover-cropped hero banner \u0026 screenshots (mplayer built-in), Controller profiles/layouts/turbo, auto-connect PC 2nd Screen (192.168.77.1:7474) + live Deck macros, local Cinema import \u0026 README v2.x changelog."
 }

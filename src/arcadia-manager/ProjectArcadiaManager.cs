@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.0")]
-[assembly: AssemblyFileVersion("2.1.5.0")]
+[assembly: AssemblyVersion("2.1.5.1")]
+[assembly: AssemblyFileVersion("2.1.5.1")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -4028,16 +4028,27 @@ namespace ProjectArcadiaManager
             CheckUpdatesAsync(false);
         }
 
+        private void SafeUi(Action act)
+        {
+            if (IsDisposed || Disposing) return;
+            if (InvokeRequired)
+            {
+                if (IsHandleCreated) BeginInvoke(act);
+                return;
+            }
+            act();
+        }
+
         private void CheckUpdatesAsync(bool interactive)
         {
             if (_btnCheckUpd != null)
             {
-                Invoke((Action)(() =>
+                SafeUi(() =>
                 {
                     _btnCheckUpd.Enabled = false;
                     _btnCheckUpd.Text = "CHECKING...";
-                    if (interactive) _updBannerLbl.Text = "Checking GitHub for App & OS firmware updates (no SD card required)...";
-                }));
+                    if (interactive && _updBannerLbl != null) _updBannerLbl.Text = "Checking GitHub for App & OS firmware updates (no SD card required)...";
+                });
             }
             Task.Run(() =>
             {
@@ -4109,7 +4120,7 @@ namespace ProjectArcadiaManager
                     osSummary = "OS online: " + (string.IsNullOrEmpty(osTag) ? "v?" : osTag) + (string.IsNullOrEmpty(osVer) ? "" : (" (v" + osVer + ")")) + shortSha + szMb + " [no SD plugged in]";
                 }
 
-                Invoke((Action)(() =>
+                SafeUi(() =>
                 {
                     _latestAppVer = appVer;
                     _latestAppUrl = appUrl;
@@ -4166,7 +4177,7 @@ namespace ProjectArcadiaManager
                             (string.IsNullOrEmpty(notes) ? "" : "\n\nLATEST NOTES:\n" + notes);
                         MessageBox.Show(msg, "Project Arcadia Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
-                }));
+                });
             });
         }
 
