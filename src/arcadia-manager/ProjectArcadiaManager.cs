@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.3.0")]
-[assembly: AssemblyFileVersion("2.1.3.0")]
-[assembly: AssemblyInformationalVersion("2.1.3")]
+[assembly: AssemblyVersion("2.1.5.0")]
+[assembly: AssemblyFileVersion("2.1.5.0")]
+[assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
 {
@@ -311,14 +311,22 @@ namespace ProjectArcadiaManager
         private NeoButton _deckApplyBtn, _deckResetBtn, _deckSaveBtn;
         private NeoButton[] _deckInsertBtns;
 
-        // PC 2nd Screen Mirror state
+        // PC 2nd Screen Mirror state + Auto-Connect + Live Deck Macros over TCP
         private volatile bool _scrRunning = false;
+        private volatile bool _scrAutoProbing = false;
         private TextBox _scrIpBox;
         private ComboBox _scrSrcBox, _scrFpsBox;
         private NumericUpDown _scrX, _scrY, _scrW, _scrH;
-        private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn;
+        private CheckBox _scrAutoChk;
+        private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn, _scrWinDispBtn;
         private Label _scrStatusLbl, _scrInfoLbl, _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl;
         private PictureBox _scrPrevPic;
+        private System.Windows.Forms.Timer _scrAutoTimer;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
         private NeoCard _cardWebCatch, _cardWebSaved;
         private NeoCard _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo;
 
@@ -1001,33 +1009,33 @@ namespace ProjectArcadiaManager
             _cardScrCfg = new NeoCard { Dock = DockStyle.Fill, HeaderText = "01  PC 2ND SCREEN  (640x480 USB)", Margin = new Padding(2, 0, 6, 4) };
             _scrInfoLbl = new Label
             {
-                Location = new Point(16, 40), Size = new Size(406, 46), Font = new Font("Segoe UI", 8.4f),
+                Location = new Point(16, 36), Size = new Size(406, 40), Font = new Font("Segoe UI", 8.2f),
                 UseMnemonic = false,
-                Text = "On R36S: Settings > USB & Transfer > PC 2nd Screen (640x480).\r\nMirrors your monitor or a custom chat/code region directly over USB TCP (port 7474) using lossless RGB565 RLE for crisp text."
+                Text = "Plug in R36S > Settings > USB > PC 2nd Screen. Auto-connects with Manager open!\r\nPress A/B/X/Y/L/R/D-Pad while mirroring to fire your DECK tab macros."
             };
-            _scrIpLbl = new Label { Text = "Console USB IP:", Location = new Point(16, 98), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-            _scrIpBox = new TextBox { Location = new Point(16, 118), Size = new Size(256, 26), Font = new Font("Consolas", 9.6f), BorderStyle = BorderStyle.FixedSingle, Text = "192.168.7.2" };
-            _scrDetectBtn = new NeoButton { Text = "DETECT IP", Size = new Size(138, 30), Location = new Point(282, 116), ShadowOffset = 3 };
+            _scrIpLbl = new Label { Text = "Console USB IP:", Location = new Point(16, 82), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _scrIpBox = new TextBox { Location = new Point(16, 100), Size = new Size(256, 25), Font = new Font("Consolas", 9.6f), BorderStyle = BorderStyle.FixedSingle, Text = "192.168.77.1" };
+            _scrDetectBtn = new NeoButton { Text = "DETECT IP", Size = new Size(138, 28), Location = new Point(282, 99), ShadowOffset = 3 };
             _scrDetectBtn.Click += (s, e) => DetectConsoleUsbIpAsync();
 
-            _scrSrcLbl = new Label { Text = "Capture Source:", Location = new Point(16, 158), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-            _scrSrcBox = new ComboBox { Location = new Point(16, 178), Size = new Size(268, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
+            _scrSrcLbl = new Label { Text = "Capture Source:", Location = new Point(16, 134), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _scrSrcBox = new ComboBox { Location = new Point(16, 152), Size = new Size(268, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
             for (int i = 0; i < Screen.AllScreens.Length; i++)
                 _scrSrcBox.Items.Add("Monitor " + (i + 1) + " (" + Screen.AllScreens[i].Bounds.Width + "x" + Screen.AllScreens[i].Bounds.Height + ")");
             _scrSrcBox.Items.Add("Custom Region (Chat / Window)");
             _scrSrcBox.SelectedIndex = 0;
 
-            _scrFpsLbl = new Label { Text = "FPS:", Location = new Point(296, 158), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-            _scrFpsBox = new ComboBox { Location = new Point(296, 178), Size = new Size(124, 26), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
+            _scrFpsLbl = new Label { Text = "FPS:", Location = new Point(296, 134), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _scrFpsBox = new ComboBox { Location = new Point(296, 152), Size = new Size(124, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 8.8f) };
             _scrFpsBox.Items.AddRange(new object[] { "5 FPS (Chat)", "10 FPS", "15 FPS" });
             _scrFpsBox.SelectedIndex = 1;
 
-            _scrRegLbl = new Label { Text = "Custom Region (X, Y, W, H):", Location = new Point(16, 218), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
-            _scrX = new NumericUpDown { Location = new Point(16, 238), Size = new Size(68, 24), Maximum = 7680, Value = 0 };
-            _scrY = new NumericUpDown { Location = new Point(90, 238), Size = new Size(68, 24), Maximum = 4320, Value = 0 };
-            _scrW = new NumericUpDown { Location = new Point(164, 238), Size = new Size(68, 24), Minimum = 160, Maximum = 3840, Value = 640 };
-            _scrH = new NumericUpDown { Location = new Point(238, 238), Size = new Size(68, 24), Minimum = 120, Maximum = 2160, Value = 480 };
-            _scrCenterBtn = new NeoButton { Text = "640x480", Size = new Size(106, 28), Location = new Point(314, 236), ShadowOffset = 2 };
+            _scrRegLbl = new Label { Text = "Custom Region (X, Y, W, H):", Location = new Point(16, 186), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _scrX = new NumericUpDown { Location = new Point(16, 204), Size = new Size(68, 24), Maximum = 7680, Value = 0 };
+            _scrY = new NumericUpDown { Location = new Point(90, 204), Size = new Size(68, 24), Maximum = 4320, Value = 0 };
+            _scrW = new NumericUpDown { Location = new Point(164, 204), Size = new Size(68, 24), Minimum = 160, Maximum = 3840, Value = 640 };
+            _scrH = new NumericUpDown { Location = new Point(238, 204), Size = new Size(68, 24), Minimum = 120, Maximum = 2160, Value = 480 };
+            _scrCenterBtn = new NeoButton { Text = "640x480", Size = new Size(106, 27), Location = new Point(314, 202), ShadowOffset = 2 };
             _scrCenterBtn.Click += (s, e) =>
             {
                 var b = Screen.PrimaryScreen.Bounds;
@@ -1037,16 +1045,19 @@ namespace ProjectArcadiaManager
                 _scrSrcBox.SelectedIndex = _scrSrcBox.Items.Count - 1;
             };
 
-            _scrStartBtn = new NeoButton { Text = "START MIRROR", Size = new Size(404, 46), Location = new Point(16, 284), ShadowOffset = 4 };
+            _scrAutoChk = new CheckBox { Text = "Auto-connect when R36S opens PC 2nd Screen", Location = new Point(16, 238), Size = new Size(404, 22), Checked = true, Font = new Font("Segoe UI", 8.3f, FontStyle.Bold) };
+            _scrStartBtn = new NeoButton { Text = "START MIRROR", Size = new Size(262, 42), Location = new Point(16, 268), ShadowOffset = 4 };
             _scrStartBtn.Click += (s, e) => { if (_scrRunning) StopMirror(); else StartMirror(); };
+            _scrWinDispBtn = new NeoButton { Text = "SYSTEM > DISPLAY", Size = new Size(134, 42), Location = new Point(286, 268), ShadowOffset = 3, Font = new Font("Segoe UI", 7.6f, FontStyle.Bold) };
+            _scrWinDispBtn.Click += (s, e) => { try { Process.Start("ms-settings:display"); } catch { } };
 
             _scrStatusLbl = new Label
             {
-                Location = new Point(16, 344), Size = new Size(404, 108), Font = new Font("Segoe UI", 8.6f),
+                Location = new Point(16, 322), Size = new Size(404, 128), Font = new Font("Segoe UI", 8.2f),
                 UseMnemonic = false,
-                Text = "Idle.\r\n\r\nTip: Use Custom Region (640x480) to pin Discord, WhatsApp, logs, or chat cleanly at 1:1 native R36S resolution!"
+                Text = "Auto-connect ON (watching 192.168.77.1:7474).\r\n\r\nFor an EXTENDED desktop inside Windows System > Display, install a free virtual display driver (ParsecVDD or IddSampleDriver), then pick it in Capture Source above. Without a driver, this mirrors directly over USB!"
             };
-            _cardScrCfg.Controls.AddRange(new Control[] { _scrInfoLbl, _scrIpLbl, _scrIpBox, _scrDetectBtn, _scrSrcLbl, _scrSrcBox, _scrFpsLbl, _scrFpsBox, _scrRegLbl, _scrX, _scrY, _scrW, _scrH, _scrCenterBtn, _scrStartBtn, _scrStatusLbl });
+            _cardScrCfg.Controls.AddRange(new Control[] { _scrInfoLbl, _scrIpLbl, _scrIpBox, _scrDetectBtn, _scrSrcLbl, _scrSrcBox, _scrFpsLbl, _scrFpsBox, _scrRegLbl, _scrX, _scrY, _scrW, _scrH, _scrCenterBtn, _scrAutoChk, _scrStartBtn, _scrWinDispBtn, _scrStatusLbl });
 
             _cardScrPrev = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  LIVE 640x480 PREVIEW", Margin = new Padding(6, 0, 2, 4) };
             _scrPrevPic = new PictureBox
@@ -1056,11 +1067,165 @@ namespace ProjectArcadiaManager
             };
             _cardScrPrev.Controls.Add(_scrPrevPic);
 
+            // Auto-connect watcher (runs silently even before clicking SCREEN tab!)
+            _scrAutoTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+            _scrAutoTimer.Tick += (s, e) => ProbeAutoConnectScreen();
+            _scrAutoTimer.Start();
+
             grid.Controls.Add(_cardScrCfg, 0, 0);
             grid.Controls.Add(_cardScrPrev, 1, 0);
             p.Controls.Add(grid);
-            FormClosing += (s, e) => { _scrRunning = false; };
+            FormClosing += (s, e) => { _scrRunning = false; if (_scrAutoTimer != null) _scrAutoTimer.Stop(); };
             return p;
+        }
+
+        private void ProbeAutoConnectScreen()
+        {
+            if (_scrRunning || _scrAutoProbing || _scrAutoChk == null || !_scrAutoChk.Checked) return;
+            string curIp = _scrIpBox.Text.Trim();
+            _scrAutoProbing = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    string[] candidates = string.IsNullOrEmpty(curIp) ? new[] { "192.168.77.1", "192.168.7.2" } : new[] { curIp, "192.168.77.1", "192.168.7.2" };
+                    foreach (string ip in candidates)
+                    {
+                        try
+                        {
+                            using (var tc = new System.Net.Sockets.TcpClient())
+                            {
+                                var ar = tc.BeginConnect(ip, 7474, null, null);
+                                if (ar.AsyncWaitHandle.WaitOne(350) && tc.Connected)
+                                {
+                                    tc.EndConnect(ar);
+                                    BeginInvoke(new Action(() =>
+                                    {
+                                        if (!_scrRunning && _scrAutoChk.Checked)
+                                        {
+                                            _scrIpBox.Text = ip;
+                                            Log("[Screen] Auto-detected R36S PC 2nd Screen at " + ip + ":7474 — starting mirror!");
+                                            StartMirror();
+                                        }
+                                    }));
+                                    break;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                finally { _scrAutoProbing = false; }
+            });
+        }
+
+        private static byte HidToVk(byte hid)
+        {
+            if (hid >= 0x04 && hid <= 0x1D) return (byte)('A' + (hid - 0x04));
+            if (hid >= 0x1E && hid <= 0x26) return (byte)('1' + (hid - 0x1E));
+            if (hid == 0x27) return (byte)'0';
+            if (hid >= 0x3A && hid <= 0x45) return (byte)(0x70 + (hid - 0x3A)); // F1..F12
+            switch (hid)
+            {
+                case 0x28: return 0x0D; // Enter
+                case 0x29: return 0x1B; // Esc
+                case 0x2A: return 0x08; // Backspace
+                case 0x2B: return 0x09; // Tab
+                case 0x2C: return 0x20; // Space
+                case 0x2D: return 0xBD; // -
+                case 0x2E: return 0xBB; // =
+                case 0x36: return 0xBC; // ,
+                case 0x37: return 0xBE; // .
+                case 0x38: return 0xBF; // /
+                default: return 0;
+            }
+        }
+
+        private static void ExecWin32SingleStep(string step)
+        {
+            step = (step ?? "").Trim();
+            if (step.StartsWith("KEY "))
+            {
+                string[] ps = step.Substring(4).Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (ps.Length >= 2)
+                {
+                    byte mod = Convert.ToByte(ps[0].Replace("0x", ""), 16);
+                    byte hid = Convert.ToByte(ps[1].Replace("0x", ""), 16);
+                    byte vk = HidToVk(hid);
+                    if ((mod & 0x01) != 0) keybd_event(0x11, 0, 0, UIntPtr.Zero); // Ctrl
+                    if ((mod & 0x02) != 0) keybd_event(0x10, 0, 0, UIntPtr.Zero); // Shift
+                    if ((mod & 0x04) != 0) keybd_event(0x12, 0, 0, UIntPtr.Zero); // Alt
+                    if ((mod & 0x08) != 0) keybd_event(0x5B, 0, 0, UIntPtr.Zero); // LWin
+                    if (vk != 0) { keybd_event(vk, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(25); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+                    if ((mod & 0x08) != 0) keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+                    if ((mod & 0x04) != 0) keybd_event(0x12, 0, 2, UIntPtr.Zero);
+                    if ((mod & 0x02) != 0) keybd_event(0x10, 0, 2, UIntPtr.Zero);
+                    if ((mod & 0x01) != 0) keybd_event(0x11, 0, 2, UIntPtr.Zero);
+                }
+            }
+            else if (step.StartsWith("MEDIA "))
+            {
+                string hx = step.Substring(6).Trim().Replace("0x", "");
+                int usage = Convert.ToInt32(hx, 16);
+                byte vk = usage == 0xCD ? (byte)0xB3 : (usage == 0xB5 ? (byte)0xB0 : (usage == 0xB6 ? (byte)0xB1 : (usage == 0xE2 ? (byte)0xAD : (byte)0)));
+                if (vk != 0) { keybd_event(vk, 0, 0, UIntPtr.Zero); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+            }
+            else if (step.StartsWith("CLICK "))
+            {
+                int mask = 1; int.TryParse(step.Substring(6).Trim(), out mask);
+                if ((mask & 1) != 0) { mouse_event(0x02, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(20); mouse_event(0x04, 0, 0, 0, UIntPtr.Zero); }
+                if ((mask & 2) != 0) { mouse_event(0x08, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(20); mouse_event(0x10, 0, 0, 0, UIntPtr.Zero); }
+                if ((mask & 4) != 0) { mouse_event(0x20, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(20); mouse_event(0x40, 0, 0, 0, UIntPtr.Zero); }
+            }
+            else if (step.StartsWith("MOVE "))
+            {
+                string[] ps = step.Substring(5).Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                int dx = 0, dy = 0;
+                if (ps.Length >= 2 && int.TryParse(ps[0], out dx) && int.TryParse(ps[1], out dy))
+                    mouse_event(0x01, dx, dy, 0, UIntPtr.Zero);
+            }
+            else if (step.StartsWith("SCROLL "))
+            {
+                int dz = 0;
+                if (int.TryParse(step.Substring(7).Trim(), out dz))
+                    mouse_event(0x0800, 0, 0, dz * 120, UIntPtr.Zero);
+            }
+            else if (step.StartsWith("WAIT "))
+            {
+                int ms = 0;
+                if (int.TryParse(step.Substring(5).Trim(), out ms))
+                    System.Threading.Thread.Sleep(Math.Max(0, Math.Min(5000, ms)));
+            }
+            else if (step.StartsWith("TYPE "))
+            {
+                SendKeys.SendWait(step.Substring(5));
+            }
+        }
+
+        private void ExecuteDeckTileOnPc(int tileIdx)
+        {
+            if (_deckTiles == null || tileIdx < 0 || tileIdx >= _deckTiles.Count) return;
+            DeckTile t = _deckTiles[tileIdx];
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (t.Kind == "MACRO")
+                    {
+                        foreach (string st in t.Value.Split(';')) ExecWin32SingleStep(st);
+                    }
+                    else if (t.Kind == "MEDIA")
+                    {
+                        ExecWin32SingleStep("MEDIA " + t.Value);
+                    }
+                    else
+                    {
+                        ExecWin32SingleStep("KEY " + t.Value);
+                    }
+                    Log("[Screen+Deck] Fired tile " + (tileIdx + 1) + ": " + t.Label);
+                }
+                catch (Exception ex) { Log("[Screen+Deck] Error: " + ex.Message); }
+            });
         }
 
         private void DetectConsoleUsbIpAsync()
@@ -1068,10 +1233,10 @@ namespace ProjectArcadiaManager
             _scrStatusLbl.Text = "Scanning USB network link...";
             Task.Run(() =>
             {
-                string found = "192.168.7.2";
+                string found = "192.168.77.1";
                 try
                 {
-                    var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '192.168.7.*' -or $_.IPAddress -like '192.168.42.*' -or $_.IPAddress -like '172.16.*' } | Select-Object -ExpandProperty IPAddress -First 1\"")
+                    var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '192.168.77.*' -or $_.IPAddress -like '192.168.7.*' -or $_.IPAddress -like '192.168.42.*' -or $_.IPAddress -like '172.16.*' } | Select-Object -ExpandProperty IPAddress -First 1\"")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
                     using (var pr = Process.Start(psi))
                     {
@@ -1159,6 +1324,28 @@ namespace ProjectArcadiaManager
                     cli.NoDelay = true;
                     cli.Connect(ip, 7474);
                     var ns = cli.GetStream();
+                    // Spawn background reader for live Stream Deck button presses sent back over the SAME TCP link!
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            using (var sr = new StreamReader(ns, System.Text.Encoding.ASCII, false, 128, true))
+                            {
+                                while (_scrRunning && cli.Connected)
+                                {
+                                    string line = sr.ReadLine();
+                                    if (line == null) break;
+                                    if (line.StartsWith("DECK "))
+                                    {
+                                        int tidx = -1;
+                                        if (int.TryParse(line.Substring(5).Trim(), out tidx))
+                                            ExecuteDeckTileOnPc(tidx);
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    });
                     int delayMs = 1000 / fps;
                     byte[] hdr = new byte[12];
                     int frameCnt = 0;
@@ -2152,8 +2339,20 @@ namespace ProjectArcadiaManager
             _cardCinGrab = new NeoCard { Dock = DockStyle.Fill, HeaderText = "VIDEO GRABBER  ->  ARCADIAFLIX (OFFLINE)", Margin = new Padding(2, 0, 8, 2) };
             _cinToolLbl = new Label { Location = new Point(16, 38), Size = new Size(420, 20), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Checking yt-dlp & FFmpeg (headless, zero browser windows)..." };
 
-            Label uLbl = new Label { Text = "VIDEO LINK (YouTube, HLS .m3u8, DASH .mpd, MP4, any link)", Location = new Point(16, 62), AutoSize = true, Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
-            _cinUrlBox = new TextBox { Location = new Point(16, 80), Size = new Size(420, 25), Font = new Font("Consolas", 8.8f) };
+            Label uLbl = new Label { Text = "VIDEO LINK OR LOCAL FILE  (YouTube, HLS .m3u8, MP4, or pick file ->)", Location = new Point(16, 62), AutoSize = true, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold) };
+            _cinUrlBox = new TextBox { Location = new Point(16, 80), Size = new Size(336, 25), Font = new Font("Consolas", 8.8f) };
+            NeoButton cinPickBtn = new NeoButton { Text = "PICK FILE", Location = new Point(358, 78), Size = new Size(78, 28), Font = new Font("Segoe UI", 7.4f, FontStyle.Bold), ShadowOffset = 2 };
+            cinPickBtn.Click += (s, e) =>
+            {
+                using (OpenFileDialog ofd = new OpenFileDialog { Filter = "Videos|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.m4v|All Files|*.*" })
+                {
+                    if (ofd.ShowDialog() != DialogResult.OK) return;
+                    _cinUrlBox.Text = ofd.FileName;
+                    if (string.IsNullOrWhiteSpace(_cinTitleBox.Text))
+                        _cinTitleBox.Text = CleanCinemaTitle(Path.GetFileNameWithoutExtension(ofd.FileName));
+                }
+            };
+            _cardCinGrab.Controls.Add(cinPickBtn);
 
             Label rLbl = new Label { Text = "OPTIONAL REFERER HEADER (for protected HLS/stream links)", Location = new Point(16, 110), AutoSize = true, Font = new Font("Segoe UI", 7.6f, FontStyle.Bold) };
             _cinRefBox = new TextBox { Location = new Point(16, 128), Size = new Size(420, 23), Font = new Font("Consolas", 8.4f) };
@@ -2416,9 +2615,10 @@ namespace ProjectArcadiaManager
         private void GrabAndCompressCinemaAsync()
         {
             string url = _cinUrlBox.Text.Trim();
-            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            bool isLocalFile = File.Exists(url);
+            if (!isLocalFile && !url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show("Paste a valid http:// or https:// video link first.", "Invalid Link", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Paste a valid http:// or https:// DRM-free link, or click [PICK FILE] to import a local video.", "Link or File Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             if (string.IsNullOrEmpty(_ffmpegPath)) DetectFfmpeg();
@@ -2451,12 +2651,12 @@ namespace ProjectArcadiaManager
             {
                 string tmpDir = Path.Combine(Path.GetTempPath(), "arcadia-cinema-dl");
                 Directory.CreateDirectory(tmpDir);
-                string rawFile = Path.Combine(tmpDir, "raw_" + DateTime.UtcNow.Ticks + ".mp4");
+                string rawFile = isLocalFile ? url : Path.Combine(tmpDir, "raw_" + DateTime.UtcNow.Ticks + ".mp4");
                 try
                 {
-                    // 1. Download via yt-dlp (headless, supports YouTube/HLS/DASH/social/direct) OR ffmpeg direct/HLS fallback
-                    bool downloaded = false;
-                    if (!string.IsNullOrEmpty(_ytDlpPath))
+                    // 1. Download via yt-dlp/ffmpeg (skipped automatically when importing a local video file)
+                    bool downloaded = isLocalFile;
+                    if (!isLocalFile && !string.IsNullOrEmpty(_ytDlpPath))
                     {
                         string refArg = string.IsNullOrEmpty(referer) ? "" : " --referer \"" + referer + "\"";
                         string yArgs = "--no-warnings --no-playlist -f \"bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best\" --merge-output-format mp4" +
@@ -2557,7 +2757,7 @@ namespace ProjectArcadiaManager
                 }
                 finally
                 {
-                    try { if (File.Exists(rawFile)) File.Delete(rawFile); } catch { }
+                    try { if (!isLocalFile && File.Exists(rawFile)) File.Delete(rawFile); } catch { }
                 }
             });
         }
@@ -3458,7 +3658,7 @@ namespace ProjectArcadiaManager
             Panel p = new Panel { Dock = DockStyle.Fill };
             _cardAboutInfo = new NeoCard { Dock = DockStyle.Fill, HeaderText = "PROJECT ARCADIA MANAGER  |  ABOUT & PORTABILITY" };
             _aboutBox = MakeInfoBox(
-                "PROJECT ARCADIA  (Arcadia OS v2.1)\r\n" +
+                "PROJECT ARCADIA  (Arcadia OS v2.1.5)\r\n" +
                 "Open-source Switch-style OS for the R36S V2.7 clone (HiChip E3100, MIPS 74Kc, 128 MB RAM).\r\n\r\n" +
                 "PORTABILITY:\r\n" +
                 "- Single zero-dependency EXE for Windows 10 and Windows 11.\r\n" +
@@ -3634,6 +3834,8 @@ namespace ProjectArcadiaManager
                 _scrStartBtn.FillColor = _scrRunning ? _th.Coral : _th.Mint; _scrStartBtn.InkColor = Color.FromArgb(17, 17, 17);
                 _scrDetectBtn.FillColor = _th.Yellow; _scrDetectBtn.InkColor = Color.FromArgb(17, 17, 17);
                 _scrCenterBtn.FillColor = _th.NeutralBtn; _scrCenterBtn.InkColor = _th.Text;
+                if (_scrWinDispBtn != null) { _scrWinDispBtn.FillColor = _th.Sky; _scrWinDispBtn.InkColor = Color.FromArgb(17, 17, 17); _scrWinDispBtn.BorderColor = _th.Border; _scrWinDispBtn.ShadowColor = _th.Shadow; _scrWinDispBtn.Invalidate(); }
+                if (_scrAutoChk != null) { _scrAutoChk.ForeColor = _th.Text; _scrAutoChk.BackColor = _th.Card; }
                 foreach (NeoButton sb in new[] { _scrStartBtn, _scrDetectBtn, _scrCenterBtn })
                 { sb.BorderColor = _th.Border; sb.ShadowColor = _th.Shadow; sb.Invalidate(); }
                 _scrIpBox.BackColor = _th.LogBg; _scrIpBox.ForeColor = _th.Text;
@@ -3727,9 +3929,9 @@ namespace ProjectArcadiaManager
             try
             {
                 var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-                return v != null ? v.ToString() : "2.1.2.0";
+                return v != null ? v.ToString() : "2.1.5.0";
             }
-            catch { return "2.1.2.0"; }
+            catch { return "2.1.5.0"; }
         }
 
         private static string HttpGetTextWithCurlFallback(string url, int timeoutSec)

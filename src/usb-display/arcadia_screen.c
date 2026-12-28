@@ -102,14 +102,37 @@ static int open_inputs(int *fds, int max_n) {
     return n;
 }
 
-static void poll_exit_buttons(int *fds, int n, int *sel, int *st, int *b_pressed) {
+static void poll_buttons_and_deck(int *fds, int n, int cli_fd, int *sel, int *st, int *b_pressed) {
     struct input_event ev;
     for (int i = 0; i < n; i++) {
         while (read(fds[i], &ev, sizeof ev) == (ssize_t)sizeof ev) {
             if (ev.type == EV_KEY && ev.value != 2) {
-                if (ev.code == KEY_ESC)     *sel = (ev.value != 0);
-                if (ev.code == KEY_ENTER)   *st  = (ev.value != 0);
-                if (ev.code == KEY_LEFTALT && ev.value == 1) *b_pressed = 1;
+                if (ev.code == KEY_ESC)   *sel = (ev.value != 0);
+                if (ev.code == KEY_ENTER) *st  = (ev.value != 0);
+                if (ev.code == KEY_LEFTALT && ev.value == 1 && cli_fd < 0) *b_pressed = 1;
+                /* While mirroring (cli_fd >= 0), send button presses back over TCP as live Stream Deck triggers! */
+                if (cli_fd >= 0 && ev.value == 1) {
+                    int tile = -1;
+                    switch (ev.code) {
+                        case KEY_LEFTCTRL:  tile = 0; break; /* A -> Tile 1 */
+                        case KEY_LEFTALT:   tile = 1; break; /* B -> Tile 2 */
+                        case KEY_SPACE:     tile = 2; break; /* X -> Tile 3 */
+                        case KEY_LEFTSHIFT: tile = 3; break; /* Y -> Tile 4 */
+                        case KEY_TAB:       tile = 4; break; /* L1 -> Tile 5 */
+                        case KEY_BACKSPACE: tile = 5; break; /* R1 -> Tile 6 */
+                        case KEY_PAGEUP:    tile = 6; break; /* L2 -> Tile 7 */
+                        case KEY_PAGEDOWN:  tile = 7; break; /* R2 -> Tile 8 */
+                        case KEY_UP:        tile = 8; break; /* UP -> Tile 9 */
+                        case KEY_DOWN:      tile = 9; break; /* DOWN -> Tile 10 */
+                        case KEY_LEFT:      tile = 10; break; /* LEFT -> Tile 11 */
+                        case KEY_RIGHT:     tile = 11; break; /* RIGHT -> Tile 12 */
+                    }
+                    if (tile >= 0) {
+                        char msg[16];
+                        int ml = snprintf(msg, sizeof msg, "DECK %d\n", tile);
+                        if (send(cli_fd, msg, (size_t)ml, MSG_NOSIGNAL) < 0) {}
+                    }
+                }
             }
         }
     }
@@ -165,7 +188,7 @@ int main(int argc, char **argv) {
     fflush(stderr);
 
     while (!g_stop) {
-        poll_exit_buttons(ev_fds, ev_n, &sel, &st, &b_pressed);
+        poll_buttons_and_deck(ev_fds, ev_n, -1, &sel, &st, &b_pressed);
         if ((sel && st) || b_pressed) break;
 
         struct pollfd pfd = { .fd = srv, .events = POLLIN };
@@ -180,7 +203,7 @@ int main(int argc, char **argv) {
 
         uint8_t hdr[12];
         while (!g_stop) {
-            poll_exit_buttons(ev_fds, ev_n, &sel, &st, &b_pressed);
+            poll_buttons_and_deck(ev_fds, ev_n, cli, &sel, &st, &b_pressed);
             if (sel && st) { g_stop = 1; break; }
             b_pressed = 0;
 

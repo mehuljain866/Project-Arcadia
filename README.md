@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <b>Project version: v2.1 &nbsp;|&nbsp; Operating system: Arcadia OS v2.1</b>
+  <b>Project version: v2.1.5 &nbsp;|&nbsp; Operating system: Arcadia OS v2.1.5</b>
 </p>
 
 ## What you get
@@ -25,9 +25,9 @@
 | :--- | :--- |
 | **Hardware support** | Built for the R36S V2.7 clone (`HiChip E3100`, single-core `MIPS 74Kc`, `128 MB` RAM) |
 | **Interface** | Switch-style Basic White, Basic Black, and **OLED Glow** themes, custom **Fit / Fill** blurred wallpapers, and Favorites tabs |
-| **Safe updates** | `Project Arcadia Manager.exe` (`116 KB`) and `update.bat` update the OS safely via SHA-256 while keeping your ROMs, saves, videos, and photos |
+| **Safe updates** | `Project Arcadia Manager.exe` (with **in-app Check for Updates** & **one-click self-updater**, no SD needed!) and `update.bat` update the OS safely via SHA-256 while keeping your ROMs, saves, videos, and photos |
 | **Games and box art** | Drag-and-drop transfer over USB-C OTG or SD card reader, with automatic cover art downloads |
-| **Daily use** | Real sleep, slide to power off, PNG screenshots, video player, **iPod Classic music player** (`L-Stick` / `L2/R2` seek, `.lrc` lyrics, cover art, `X` HP/Speaker toggle), playtime tracker, `Y` quick resume, **3 save-state slots**, **OLED Glow** theme, offline **Browser**, **USB HID Controller / Stream Deck**, and **PC 2nd Screen (`640×480`)** |
+| **Daily use** | Real sleep, slide to power off, PNG screenshots, **ArcadiaFlix** offline Shows & Movies app (IMDb posters, hidden from `Media > Videos`), **iPod Classic music player** (`L-Stick` / `L2/R2` seek, `.lrc` lyrics, `X` HP/Speaker toggle), **emulator fast-forward** (`FN+R2` / `FN+L2`: `1.5x–3x` + badge), playtime tracker, `Y` quick resume, **3 save-state slots**, **OLED Glow** theme, rich **`.arcweb` Browser** (`Aa` Reading Mode), **Xbox 360 XInput Controller** (profiles, layouts, turbo, `2xFN` screen-off) + **AutoHotkey Stream Deck**, and **auto-connecting PC 2nd Screen (`640×480`)** |
 | **Systems** | GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores (Atari 2600/7800, WonderSwan, PC Engine, PICO-8) and native C ports |
 | **License** | GNU GPLv3 |
 
@@ -194,6 +194,26 @@ Copy the stripped binary to `/usr/local/bin/arcadia-home` inside `nzroot.img`.
 
 </details>
 
+## Changelog (v2.x)
+
+- **v2.1.5** — Xbox/Nintendo/PlayStation layout swap, 4 saved controller profiles, per-button remapping & Turbo (`5/10/15/20 Hz`) via Hold-`FN` menu; `PC 2nd Screen` fixed default IP (`192.168.77.1`), auto-connects when Manager is open, and fires live `DECK` macros over the same TCP socket.
+- **v2.1.3** — Added **ArcadiaFlix** offline Netflix-style Shows & Movies app (isolated under `games\cinema\`, hidden from `Media > Videos`), Manager `CINEMA` tab (headless `yt-dlp`/`ffmpeg` link grabber, R36S compression, keyless IMDb/Cinemeta posters & metadata, offline PC queue + `SYNC` that clears PC copies after transfer).
+- **v2.1.2** — Added in-app **Check for Updates** (works without plugging in an SD card for both App & OS firmware) and one-click **Project Arcadia Manager self-updater** via `more/version.json`.
+- **v2.1.1** — Replaced generic HID gamepad with native **Xbox 360 Wired XInput (`045E:028E`)** for Rocket League & modern PC games, fixed physical `L2`/`R2` trigger swap, added **double-tap `FN` real backlight screen-off** in Controller mode, upgraded Stream Deck with **AutoHotkey-style macros + mouse control** (`DECK` tab in Manager), and added universal libretro **fast-forward (`FN+R2` / `FN+L2`: `1x / 1.5x / 1.75x / 2x / 3x`)** with a top-right corner badge.
+- **v2.1** — Rich `.arcweb` v2 offline Browser with inline images & Edge-Mobile `Aa` Reading Mode, iPod Classic music UI + Cover Flow, battery ADC smoothing (`Full → 100%`), and resilient IPv4 `update.ps1`.
+- **v2.0** — OLED Glow theme, PC 2nd Screen (`640×480` USB TCP mirror), USB HID Gamepad + Stream Deck, Playtime & 3 Save-State Slots sync, Store tab for native C MIPS ports & extra cores.
+
+### Key Features (v2.x — Latest)
+
+- **Native Xbox 360 Wired Controller (XInput `045E:028E`):** Plug-and-play `xusb22.sys` support on Windows 10/11 (Rocket League ready) with **Xbox / Nintendo / PlayStation** layout swap, **4 saved profiles**, **per-button remapping**, **Turbo (`5/10/15/20 Hz`)**, `FN+SELECT` D-Pad mode (`Stick / D-Pad / Both`), and **`2xFN` real backlight screen-off** while the controller keeps running.
+- **AutoHotkey-Style Stream Deck (`DECK` tab):** 12 customizable macro tiles executing multi-step **keyboard combos, text typing, media keys, mouse clicks, relative moves, scroll, and delays** — works both standalone (`FN+START` in Controller mode) and **live while `PC 2nd Screen` is mirroring**.
+- **Auto-Connecting PC 2nd Screen (`640×480`):** Open `PC 2nd Screen` on the R36S with Manager running and it connects automatically over USB (`192.168.77.1:7474`) using fast RGB565 RLE compression, with a custom capture region and `SYSTEM > DISPLAY` shortcut.
+- **ArcadiaFlix Offline Shows & Movies (`CINEMA` tab):** Netflix Mobile iOS-inspired console app with **keyless IMDb/Cinemeta posters, backdrops, ratings, and multi-season episodes**. Headlessly grabs DRM-free video links via `yt-dlp`/`ffmpeg`, compresses to `640×480` H.264 baseline, stages in `cinema-queue\` when unplugged, deletes PC copies on **`SYNC`**, and stays completely hidden from `Media > Videos`.
+- **Universal Emulator Fast-Forward:** `LD_PRELOAD` shim (`libarcadia_ff.so`) across all libretro cores — `FN+R2` steps up (`1.5x → 1.75x → 2x → 3x`), `FN+L2` steps down (never below `1x`), with a live top-right badge.
+- **In-App Updates & Self-Updater:** Check both **Manager App** and **Arcadia OS firmware** versions with **no SD card plugged in**; update the `.exe` in place with one click and SHA-256 verification.
+- **Rich Offline Web Reader (`.arcweb` v2):** Downloads articles with inline images from the `WEB` tab; Edge-Mobile `Aa` Reading Mode (`Paper / Sepia / Night / OS Theme`) on the console.
+- **iPod Classic Music Player & Themes:** Cover Flow, synced `.lrc` lyrics, `L-Stick` / `L2/R2` seek, `X` Speaker/Headphone toggle, plus **Basic White**, **Basic Black**, and **OLED Glow** themes.
+
 ## Repository structure
 
 ```text
@@ -202,9 +222,9 @@ Project-Arcadia/
 │   ├── arcadia-home/       # Pure-C Switch-style OS frontend (MIPS 74Kc)
 │   ├── arcadia-manager/    # C# WinForms Windows manager app
 │   ├── native-games/       # Pure-C native .arc games + ALSA SFX synth
-│   ├── usb-controller/     # Composite USB HID Gamepad + Stream Deck
-│   ├── usb-display/        # USB TCP 640×480 PC 2nd Screen receiver
-│   └── system/             # Device scripts (MTP, USB pad, video, boot)
+│   ├── usb-controller/     # Native Xbox 360 XInput + Composite HID Macro Deck
+│   ├── usb-display/        # USB TCP 640×480 PC 2nd Screen + live Deck receiver
+│   └── system/             # Device scripts, libarcadia_ff.so fast-forward shim, boot
 ├── tools/                  # Windows .bat card tools (install, update, mount, covers)
 ├── store/                  # Downloadable Store packages (native games & extra cores)
 ├── more/installer/         # PowerShell card scripts fetched by Manager & tools/*.bat

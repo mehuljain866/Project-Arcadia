@@ -678,6 +678,25 @@ static int g_pad_screen_off = 0;         /* 1 = real backlight off while USB con
 static uint64_t g_pad_fn_last_tap_ms = 0;
 static uint64_t g_pad_fn_down_ms = 0;
 static int g_pad_fn_chord_used = 0;
+static int g_pad_fn_long_fired = 0;
+
+/* 4 Saved Controller Profiles (inspired by r36s-padlink, MIT):
+ * Layout swap (Xbox/Nintendo/PlayStation), per-button remapping & Turbo (5/10/15/20 Hz) */
+#define PAD_PROFILE_COUNT 4
+#define PAD_PROFILES_SD   "/sdcard/nzeus/games/pad_profiles.ini"
+#define PAD_PROFILES_DATA "/data/arcadia/pad_profiles.ini"
+typedef struct {
+    int layout;            /* 0=Xbox (position), 1=Nintendo (A<->B, X<->Y), 2=PlayStation */
+    int dpad_mode;         /* 0=Left Stick, 1=D-Pad, 2=Both */
+    int turbo_hz;          /* 0, 5, 10, 15, 20 */
+    unsigned int turbo_mask;
+    int map[11];           /* physical 0..10 -> output 0..10 */
+} PadProfile;
+static PadProfile g_pad_profs[PAD_PROFILE_COUNT];
+static int g_pad_prof_idx = 0;
+static int g_pad_menu_open = 0;
+static int g_pad_menu_row = 0;    /* 0:Profile 1:Layout 2:DPad 3:TurboHz 4:TurboBtns 5:Remap 6:Reset */
+static int g_pad_menu_btn = 0;    /* cursor inside TurboBtns (0..7) or Remap (0..10) */
 
 /* Album state: game folders + Favorites + Delete + Samsung Gallery filmstrip */
 #define MAX_ALBUM_FOLDERS 32
@@ -3824,7 +3843,7 @@ static void render_settings(const Theme *th) {
         else
             snprintf(bat_s, sizeof bat_s, "%d%% %s", g_bat_smooth, g_charging ? "(Chg)" : "");
         const char *klabels[5] = { "Product", "Model", "OS", "Battery", "Games" };
-        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1", bat_s, games_s };
+        const char *kvals[5]   = { "R36S V2.7", "HC16E3100", "Arcadia v2.1.5", bat_s, games_s };
         for (int i = 0; i < 5; i++) {
             int rowy = 174 + i * 30;
             draw_text_sz(tx, rowy, klabels[i], 0, th->muted, 255);
@@ -5337,6 +5356,68 @@ static void pad_send_cmd(const char *cmd) {
     close(fd);
 }
 
+static void pad_prof_reset_one(PadProfile *p) {
+    p->layout = 0;
+    p->dpad_mode = 0;
+    p->turbo_hz = 0;
+    p->turbo_mask = 0;
+    for (int i = 0; i < 11; i++) p->map[i] = i;
+}
+
+static void pad_profiles_load(void) {
+    for (int i = 0; i < PAD_PROFILE_COUNT; i++) pad_prof_reset_one(&g_pad_profs[i]);
+    g_pad_prof_idx = 0;
+    FILE *f = fopen(PAD_PROFILES_SD, "r");
+    if (!f) f = fopen(PAD_PROFILES_DATA, "r");
+    if (!f) return;
+    char ln[160];
+    while (fgets(ln, sizeof ln, f)) {
+        char *nl = strpbrk(ln, "\r\n"); if (nl) *nl = '\0';
+        int idx = 0, val = 0, s = 0, d = 0;
+        unsigned int uv = 0;
+        if (sscanf(ln, "active=%d", &val) == 1 && val >= 0 && val < PAD_PROFILE_COUNT) g_pad_prof_idx = val;
+        else if (sscanf(ln, "p%d.layout=%d", &idx, &val) == 2 && idx >= 0 && idx < PAD_PROFILE_COUNT && val >= 0 && val <= 2) g_pad_profs[idx].layout = val;
+        else if (sscanf(ln, "p%d.dpad=%d", &idx, &val) == 2 && idx >= 0 && idx < PAD_PROFILE_COUNT && val >= 0 && val <= 2) g_pad_profs[idx].dpad_mode = val;
+        else if (sscanf(ln, "p%d.turbo_hz=%d", &idx, &val) == 2 && idx >= 0 && idx < PAD_PROFILE_COUNT) g_pad_profs[idx].turbo_hz = val;
+        else if (sscanf(ln, "p%d.turbo_mask=%x", &idx, &uv) == 2 && idx >= 0 && idx < PAD_PROFILE_COUNT) g_pad_profs[idx].turbo_mask = uv;
+        else if (sscanf(ln, "p%d.map%d=%d", &idx, &s, &d) == 3 && idx >= 0 && idx < PAD_PROFILE_COUNT && s >= 0 && s < 11 && d >= 0 && d < 11) g_pad_profs[idx].map[s] = d;
+    }
+    fclose(f);
+}
+
+static void pad_profiles_save(void) {
+    FILE *f = fopen(PAD_PROFILES_SD, "w");
+    if (!f) f = fopen(PAD_PROFILES_DATA, "w");
+    if (!f) return;
+    fprintf(f, "active=%d\n", g_pad_prof_idx);
+    for (int i = 0; i < PAD_PROFILE_COUNT; i++) {
+        PadProfile *p = &g_pad_profs[i];
+        fprintf(f, "p%d.layout=%d\np%d.dpad=%d\np%d.turbo_hz=%d\np%d.turbo_mask=0x%04X\n",
+                i, p->layout, i, p->dpad_mode, i, p->turbo_hz, i, p->turbo_mask);
+        for (int m = 0; m < 11; m++)
+            if (p->map[m] != m) fprintf(f, "p%d.map%d=%d\n", i, m, p->map[m]);
+    }
+    fclose(f);
+}
+
+static void pad_push_active_profile(void) {
+    PadProfile *p = &g_pad_profs[g_pad_prof_idx];
+    char cmd[96];
+    static const char *lay_cmd[3] = { "LAYOUT XBOX\n", "LAYOUT NINTENDO\n", "LAYOUT PS\n" };
+    static const char *dp_cmd[3]  = { "DPADMODE STICK\n", "DPADMODE DPAD\n", "DPADMODE BOTH\n" };
+    pad_send_cmd(lay_cmd[p->layout % 3]);
+    pad_send_cmd(dp_cmd[p->dpad_mode % 3]);
+    snprintf(cmd, sizeof cmd, "TURBO %d 0x%04X\n", p->turbo_hz, p->turbo_mask);
+    pad_send_cmd(cmd);
+    pad_send_cmd("RESETMAP\n");
+    for (int m = 0; m < 11; m++) {
+        if (p->map[m] != m) {
+            snprintf(cmd, sizeof cmd, "REMAP %d %d\n", m, p->map[m]);
+            pad_send_cmd(cmd);
+        }
+    }
+}
+
 static void present_fb(void);
 static void pad_enter(const Theme *th) {
     memset(g_pad_btns, 0, sizeof g_pad_btns);
@@ -5348,9 +5429,14 @@ static void pad_enter(const Theme *th) {
     g_pad_fn_last_tap_ms = 0;
     g_pad_fn_down_ms = 0;
     g_pad_fn_chord_used = 0;
+    g_pad_fn_long_fired = 0;
+    g_pad_menu_open = 0;
+    g_pad_menu_row = 0;
+    g_pad_menu_btn = 0;
     g_deck_sel = 0;
     g_deck_flash_t = 0.0f;
     deck_load_defaults_and_ini();
+    pad_profiles_load();
     g_pad_state = 1;
     snprintf(g_pad_msg, sizeof g_pad_msg, "Switching USB port to Gamepad / Stream Deck...");
     set_screen(SCR_CONTROLLER);
@@ -5364,6 +5450,7 @@ static void pad_enter(const Theme *th) {
     int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
     if (rc == 0) {
         g_pad_state = 1;
+        pad_push_active_profile();
         snprintf(g_pad_msg, sizeof g_pad_msg, "Plug USB-C OTG cable into PC (Xbox 360 XInput)");
     } else {
         g_pad_state = -1;
@@ -5388,6 +5475,7 @@ static void pad_exit(const Theme *th) {
     g_pad_state = 0;
     g_pad_exit_ms = 0;
     g_pad_deck_mode = 0;
+    g_pad_menu_open = 0;
     g_sel_held_ui = 0;
     memset(g_pad_btns, 0, sizeof g_pad_btns);
     set_screen(SCR_HOME);
@@ -5531,7 +5619,68 @@ static void render_controller(const Theme *th) {
     fill_rrect(bx + 78, by + 236, 18, 8, 3, g_pad_btns[8] ? lit : dim, 255);
     fill_rrect(bx + 104, by + 236, 18, 8, 3, g_pad_btns[9] ? lit : dim, 255);
 
-    draw_footer(th, "FN+START Deck   2xFN Screen Off   Hold SEL+ST Exit");
+    /* Active profile, layout & turbo pills */
+    {
+        PadProfile *ap = &g_pad_profs[g_pad_prof_idx];
+        static const char *lay_short[3] = { "XBOX", "NINT", "PS" };
+        char pb[24]; snprintf(pb, sizeof pb, "P%d %s", g_pad_prof_idx + 1, lay_short[ap->layout % 3]);
+        fill_rrect(22, 68, 88, 22, 11, th->chip_bg, 255);
+        stroke_rrect(22, 68, 88, 22, 11, 1, badge, 255);
+        draw_text_centered_sz(66, 71, pb, 0, th->text, 255, 80);
+        if (ap->turbo_hz > 0) {
+            char tb[24]; snprintf(tb, sizeof tb, "TURBO %dHz", ap->turbo_hz);
+            fill_rrect(SCR_W - 122, 68, 100, 22, 11, (Color){245, 198, 48}, 255);
+            draw_text_centered_sz(SCR_W - 72, 71, tb, 0, (Color){17, 17, 17}, 255, 92);
+        }
+    }
+
+    if (g_pad_menu_open) {
+        PadProfile *ap = &g_pad_profs[g_pad_prof_idx];
+        static const char *lay_names[3]  = { "Xbox (Position)", "Nintendo (Label)", "PlayStation" };
+        static const char *dpad_names[3] = { "Left Stick", "D-Pad", "Both" };
+        static const char *btn_names[11] = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "SEL", "ST", "FN" };
+        fill_rect(0, 0, SCR_W, SCR_H, (Color){0, 0, 0}, 168);
+        int mx = 70, my = 54, mw = 500, mh = 368;
+        fill_rrect(mx + 5, my + 5, mw, mh, 14, (Color){17, 17, 17}, 255);
+        fill_rrect(mx, my, mw, mh, 14, th->modal_bg, 255);
+        stroke_rrect(mx, my, mw, mh, 14, 3, th->accent, 255);
+        draw_text_sz(mx + 22, my + 16, "Controller Profiles & Mapping", 2, th->text, 255);
+        draw_text_sz(mx + mw - 124, my + 22, "B Save & Close", 0, th->muted, 255);
+        fill_rect(mx + 18, my + 48, mw - 36, 1, th->divider, 255);
+
+        const char *rlabels[7] = { "Profile", "Button Layout", "D-Pad Mode", "Turbo Speed", "Turbo Buttons", "Remap Button", "Reset Profile" };
+        for (int r = 0; r < 7; r++) {
+            int ry = my + 60 + r * 42;
+            int sel = (r == g_pad_menu_row);
+            if (sel) {
+                fill_rrect(mx + 16, ry, mw - 32, 36, 8, th->chip_bg, 255);
+                stroke_rrect(mx + 16, ry, mw - 32, 36, 8, 2, th->accent, 255);
+            }
+            draw_text_sz(mx + 28, ry + 10, rlabels[r], 0, th->text, 255);
+            char vb[96] = "";
+            if (r == 0) snprintf(vb, sizeof vb, "<  Profile %d / 4  >", g_pad_prof_idx + 1);
+            else if (r == 1) snprintf(vb, sizeof vb, "<  %s  >", lay_names[ap->layout % 3]);
+            else if (r == 2) snprintf(vb, sizeof vb, "<  %s  >", dpad_names[ap->dpad_mode % 3]);
+            else if (r == 3) {
+                if (ap->turbo_hz == 0) snprintf(vb, sizeof vb, "<  Off  >");
+                else snprintf(vb, sizeof vb, "<  %d Hz  >", ap->turbo_hz);
+            } else if (r == 4) {
+                int b = g_pad_menu_btn % 8;
+                snprintf(vb, sizeof vb, "< %s : %s >  (A Toggle)", btn_names[b], (ap->turbo_mask & (1u << b)) ? "ON" : "OFF");
+            } else if (r == 5) {
+                int b = g_pad_menu_btn % 11;
+                snprintf(vb, sizeof vb, "< %s -> %s >  (A Next)", btn_names[b], btn_names[ap->map[b] % 11]);
+            } else {
+                snprintf(vb, sizeof vb, "Press A to reset P%d", g_pad_prof_idx + 1);
+            }
+            int vw = text_width_sz(vb, 0);
+            draw_text_sz(mx + mw - 28 - vw, ry + 10, vb, 0, sel ? th->accent : th->muted, 255);
+        }
+        draw_footer(th, "U/D Option   L/R Change   A Toggle/Cycle   B Save & Close");
+        return;
+    }
+
+    draw_footer(th, "Hold FN Menu   FN+START Deck   2xFN Screen Off   Hold SEL+ST Exit");
 }
 
 static void music_wheel_update(float lx, float ly) {
@@ -6624,20 +6773,16 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                 if (down) {
                     g_pad_fn_down_ms = tnow;
                     g_pad_fn_chord_used = 0;
+                    g_pad_fn_long_fired = 0;
                 } else {
                     uint64_t held = (g_pad_fn_down_ms > 0 && tnow >= g_pad_fn_down_ms) ? (tnow - g_pad_fn_down_ms) : 9999;
-                    if (!g_pad_fn_chord_used && held < 350) {
+                    if (!g_pad_fn_long_fired && !g_pad_fn_chord_used && held < 350 && !g_pad_menu_open) {
                         uint64_t gap = (g_pad_fn_last_tap_ms > 0 && tnow >= g_pad_fn_last_tap_ms) ? (tnow - g_pad_fn_last_tap_ms) : 9999;
                         if (gap >= 50 && gap <= 450) {
                             g_pad_fn_last_tap_ms = 0;
                             g_pad_screen_off = !g_pad_screen_off;
-                            if (g_pad_screen_off) {
-                                /* Real IPS backlight power-off (never FBIOBLANK!) — USB controller keeps running */
-                                backlight_off_all();
-                            } else {
-                                apply_brightness(g_brightness);
-                                g_need_full_redraw = 1;
-                            }
+                            if (g_pad_screen_off) backlight_off_all();
+                            else { apply_brightness(g_brightness); g_need_full_redraw = 1; }
                         } else {
                             g_pad_fn_last_tap_ms = tnow;
                         }
@@ -6653,6 +6798,35 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     }
     /* When inside Wired PC Controller / Stream Deck app */
     if (g_screen == SCR_CONTROLLER && code != KEY_POWER && code != KEY_VOLUMEUP && code != KEY_VOLUMEDOWN) {
+        if (g_pad_menu_open) {
+            if (down) {
+                PadProfile *ap = &g_pad_profs[g_pad_prof_idx];
+                static const int hz_opts[5] = { 0, 5, 10, 15, 20 };
+                if (code == KEY_UP && g_pad_menu_row > 0) g_pad_menu_row--;
+                else if (code == KEY_DOWN && g_pad_menu_row < 6) g_pad_menu_row++;
+                else if (code == KEY_LEFT || code == KEY_RIGHT) {
+                    int dir = (code == KEY_RIGHT) ? 1 : -1;
+                    if (g_pad_menu_row == 0) g_pad_prof_idx = (g_pad_prof_idx + dir + PAD_PROFILE_COUNT) % PAD_PROFILE_COUNT;
+                    else if (g_pad_menu_row == 1) ap->layout = (ap->layout + dir + 3) % 3;
+                    else if (g_pad_menu_row == 2) ap->dpad_mode = (ap->dpad_mode + dir + 3) % 3;
+                    else if (g_pad_menu_row == 3) {
+                        int hi = 0; for (int k = 0; k < 5; k++) if (hz_opts[k] == ap->turbo_hz) hi = k;
+                        ap->turbo_hz = hz_opts[(hi + dir + 5) % 5];
+                    } else if (g_pad_menu_row == 4) g_pad_menu_btn = (g_pad_menu_btn + dir + 8) % 8;
+                    else if (g_pad_menu_row == 5) g_pad_menu_btn = (g_pad_menu_btn + dir + 11) % 11;
+                } else if (code == KEY_LEFTCTRL && !is_repeat) {
+                    if (g_pad_menu_row == 4) ap->turbo_mask ^= (1u << (g_pad_menu_btn % 8));
+                    else if (g_pad_menu_row == 5) { int b = g_pad_menu_btn % 11; ap->map[b] = (ap->map[b] + 1) % 11; }
+                    else if (g_pad_menu_row == 6) { pad_prof_reset_one(ap); show_toast("Profile reset"); }
+                } else if (code == KEY_LEFTALT && !is_repeat) {
+                    g_pad_menu_open = 0;
+                    pad_profiles_save();
+                    pad_push_active_profile();
+                    pad_send_cmd("PAUSE 0\n");
+                }
+            }
+            return;
+        }
         if (down && !is_repeat && g_fn_held) g_pad_fn_chord_used = 1;
         switch (code) {
             case KEY_LEFTCTRL:  g_pad_btns[0] = down; break;
@@ -6689,6 +6863,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             } else {
                 int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
                 g_pad_state = (rc == 0) ? 1 : -1;
+                if (rc == 0) pad_push_active_profile();
                 snprintf(g_pad_msg, sizeof g_pad_msg, rc == 0
                     ? "Plug USB-C OTG cable into PC (Xbox 360 XInput)"
                     : "USB XInput failed (check /run/arcadia-pad/hid.log)");
@@ -6887,14 +7062,16 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         } else {
                             const Theme *th = active_theme();
                             fill_screen(th->bg);
-                            fill_rrect(70, 150, 500, 178, 14, th->modal_bg, 255);
-                            stroke_rrect(70, 150, 500, 178, 14, 2, th->accent, 255);
-                            draw_text_centered_sz(SCR_W / 2, 180, "PC 2nd Screen (640x480)", 2, th->text, 255, 460);
+                            fill_rrect(58, 128, 524, 224, 14, th->modal_bg, 255);
+                            stroke_rrect(58, 128, 524, 224, 14, 2, th->accent, 255);
+                            draw_text_centered_sz(SCR_W / 2, 154, "PC 2nd Screen + Deck (640x480)", 2, th->text, 255, 480);
+                            draw_text_centered_sz(SCR_W / 2, 196, "1. Plug USB-C cable into your PC", 0, th->text, 255, 480);
+                            draw_text_centered_sz(SCR_W / 2, 222, "2. Open Project Arcadia Manager", 0, th->accent, 255, 480);
+                            draw_text_centered_sz(SCR_W / 2, 248, "   -> Auto-connects! (Zero setup needed)", 0, th->muted, 255, 480);
+                            draw_text_centered_sz(SCR_W / 2, 276, "Press A/B/X/Y/L/R/D-Pad for Deck Macros", 0, th->muted, 255, 480);
                             char ipm[96];
-                            snprintf(ipm, sizeof ipm, "Connect to %s:7474 in Manager > SCREEN", g_usb_ip[0] ? g_usb_ip : "USB IP");
-                            draw_text_centered_sz(SCR_W / 2, 224, ipm, 0, th->accent, 255, 460);
-                            draw_text_centered_sz(SCR_W / 2, 260, "Plug USB-C OTG cable into PC (PC Mode).", 0, th->muted, 255, 460);
-                            draw_text_centered_sz(SCR_W / 2, 290, "B to cancel  |  Hold SELECT+START while mirroring", 0, th->muted, 255, 460);
+                            snprintf(ipm, sizeof ipm, "USB IP: %s:7474  |  B Cancel  |  Hold SEL+ST Exit", g_usb_ip[0] ? g_usb_ip : "auto");
+                            draw_text_centered_sz(SCR_W / 2, 314, ipm, 0, th->muted, 255, 490);
                             present_fb();
                             if (access("/usr/local/sbin/arcadia-screen", X_OK) == 0) {
                                 int rc = system("/usr/local/sbin/arcadia-screen 7474 >/run/arcadia-screen.log 2>&1");
@@ -7634,6 +7811,14 @@ int main(int argc, char **argv) {
                 if (g_deck_flash_t <= 0.0f) { g_deck_flash_t = 0.0f; g_need_full_redraw = 1; }
             }
             pad_poll_status(frame_start);
+            if (!g_pad_deck_mode && !g_pad_menu_open && !g_pad_screen_off &&
+                g_fn_held && g_pad_fn_down_ms > 0 && !g_pad_fn_chord_used && !g_pad_fn_long_fired &&
+                frame_start - g_pad_fn_down_ms >= 550) {
+                g_pad_fn_long_fired = 1;
+                g_pad_menu_open = 1;
+                pad_send_cmd("PAUSE 1\n");
+                g_need_full_redraw = 1;
+            }
             if (g_pad_btns[8] && g_pad_btns[9] && !g_fn_held) {
                 if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;
                 else if (frame_start - g_pad_exit_ms >= 600) pad_exit(active_theme());

@@ -24,7 +24,14 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+
+static uint64_t now_mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+}
 
 static volatile sig_atomic_t g_stop = 0;
 static void on_sig(int s) { (void)s; g_stop = 1; }
@@ -270,10 +277,16 @@ int main(int argc, char **argv) {
     int evn = open_inputs(evs, 16);
 
     int up = 0, dn = 0, lt = 0, rt = 0;
-    int b_a = 0, b_b = 0, b_x = 0, b_y = 0;
-    int b_lb = 0, b_rb = 0, b_lt = 0, b_rt = 0;
-    int b_back = 0, b_start = 0, b_guide = 0, b_l3 = 0, b_r3 = 0;
+    int phys[11]; /* 0:A 1:B 2:X 3:Y 4:LB 5:RB 6:LT 7:RT 8:Back 9:Start 10:Guide */
+    int out_map[11];
+    memset(phys, 0, sizeof phys);
+    for (int i = 0; i < 11; i++) out_map[i] = i;
+    int b_l3 = 0, b_r3 = 0;
     int combo_fired = 0, dpad_mode = 0; /* 0=Left Stick (default), 1=D-Pad, 2=Both */
+    int layout_mode = 0;                 /* 0=Xbox (position), 1=Nintendo (label A<->B, X<->Y), 2=PlayStation */
+    int turbo_hz = 0;                    /* 0=Off, 5, 10, 15, 20 */
+    unsigned int turbo_mask = 0;         /* bitmask of button indices 0..7 with turbo */
+    int menu_paused = 0;                 /* 1 while on-console Hold-FN menu is open */
     int has_abs_xy = 0, has_abs_trig = 0;
     int16_t lx = 0, ly = 0, rx = 0, ry = 0;
     uint8_t trig_l = 0, trig_r = 0;
@@ -281,7 +294,7 @@ int main(int argc, char **argv) {
     memset(rep, 0, sizeof rep);
     memset(last_rep, 0xFF, sizeof last_rep);
     int enabled = 0;
-    char cbuf[128]; int clen = 0;
+    char cbuf[256]; int clen = 0;
 
     while (!g_stop) {
         struct pollfd pfds[2] = {
@@ -315,6 +328,27 @@ int main(int argc, char **argv) {
                     if (!strcmp(line, "DPADMODE STICK")) { dpad_mode = 0; last_rep[0] = 0xFF; }
                     else if (!strcmp(line, "DPADMODE HAT") || !strcmp(line, "DPADMODE DPAD")) { dpad_mode = 1; last_rep[0] = 0xFF; }
                     else if (!strcmp(line, "DPADMODE BOTH")) { dpad_mode = 2; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "LAYOUT XBOX")) { layout_mode = 0; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "LAYOUT NINTENDO")) { layout_mode = 1; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "LAYOUT PS")) { layout_mode = 2; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "PAUSE 1")) { menu_paused = 1; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "PAUSE 0")) { menu_paused = 0; last_rep[0] = 0xFF; }
+                    else if (!strcmp(line, "RESETMAP")) { for (int m = 0; m < 11; m++) out_map[m] = m; last_rep[0] = 0xFF; }
+                    else if (!strncmp(line, "REMAP ", 6)) {
+                        int s = -1, d = -1;
+                        if (sscanf(line + 6, "%d %d", &s, &d) == 2 && s >= 0 && s < 11 && d >= 0 && d < 11) {
+                            out_map[s] = d;
+                            last_rep[0] = 0xFF;
+                        }
+                    } else if (!strncmp(line, "TURBO ", 6)) {
+                        int hz = 0; unsigned int mk = 0;
+                        if (sscanf(line + 6, "%d %x", &hz, &mk) == 2) {
+                            if (hz != 0 && hz != 5 && hz != 10 && hz != 15 && hz != 20) hz = 0;
+                            turbo_hz = hz;
+                            turbo_mask = mk & 0x0FFFu;
+                            last_rep[0] = 0xFF;
+                        }
+                    }
                     line = nl + 1;
                 }
                 clen = (int)strlen(line);
@@ -335,22 +369,22 @@ int main(int argc, char **argv) {
                         /* R36S V2.7 clone keycodes verified on real hardware:
                          *   KEY_PAGEUP = physical L2 (inner left)  -> XInput LT
                          *   KEY_PAGEDOWN = physical R2 (inner right) -> XInput RT */
-                        case KEY_LEFTCTRL:  case BTN_SOUTH:  b_a = v; break;
-                        case KEY_LEFTALT:   case BTN_EAST:   b_b = v; break;
-                        case KEY_SPACE:     case BTN_WEST:   b_x = v; break;
-                        case KEY_LEFTSHIFT: case BTN_NORTH:  b_y = v; break;
-                        case KEY_TAB:       case BTN_TL:     b_lb = v; break;
-                        case KEY_BACKSPACE: case BTN_TR:     b_rb = v; break;
-                        case KEY_PAGEUP:    case BTN_TL2:    b_lt = v; break; /* L2 / LT */
-                        case KEY_PAGEDOWN:  case BTN_TR2:    b_rt = v; break; /* R2 / RT */
-                        case KEY_ESC:       case BTN_SELECT: b_back = v; break;
-                        case KEY_ENTER:     case BTN_START:  b_start = v; break;
-                        case KEY_MENU:      case KEY_HOME:   case BTN_MODE: b_guide = v; break;
+                        case KEY_LEFTCTRL:  case BTN_SOUTH:  phys[0] = v; break; /* A */
+                        case KEY_LEFTALT:   case BTN_EAST:   phys[1] = v; break; /* B */
+                        case KEY_SPACE:     case BTN_WEST:   phys[2] = v; break; /* X */
+                        case KEY_LEFTSHIFT: case BTN_NORTH:  phys[3] = v; break; /* Y */
+                        case KEY_TAB:       case BTN_TL:     phys[4] = v; break; /* LB */
+                        case KEY_BACKSPACE: case BTN_TR:     phys[5] = v; break; /* RB */
+                        case KEY_PAGEUP:    case BTN_TL2:    phys[6] = v; break; /* L2 / LT (inner left) */
+                        case KEY_PAGEDOWN:  case BTN_TR2:    phys[7] = v; break; /* R2 / RT (inner right) */
+                        case KEY_ESC:       case BTN_SELECT: phys[8] = v; break; /* Back / Select */
+                        case KEY_ENTER:     case BTN_START:  phys[9] = v; break; /* Start */
+                        case KEY_MENU:      case KEY_HOME:   case BTN_MODE: phys[10] = v; break; /* Guide / FN */
                         case BTN_THUMBL:                     b_l3 = v; break;
                         case BTN_THUMBR:                     b_r3 = v; break;
                     }
-                    if (!b_guide || !b_back) combo_fired = 0;
-                    if (b_guide && b_back && !combo_fired) {
+                    if (!phys[10] || !phys[8]) combo_fired = 0;
+                    if (phys[10] && phys[8] && !combo_fired && !menu_paused) {
                         dpad_mode = (dpad_mode + 1) % 3;
                         combo_fired = 1;
                         fprintf(stderr, "arcadia-xinput: dpad_mode=%d\n", dpad_mode);
@@ -367,42 +401,66 @@ int main(int argc, char **argv) {
             }
         }
 
-        uint8_t b0 = 0, b1 = 0;
-        int16_t olx = lx, oly = ly;
-        if (has_abs_xy || dpad_mode == 1 || dpad_mode == 2) {
-            if (up) b0 |= 0x01;
-            if (dn) b0 |= 0x02;
-            if (lt) b0 |= 0x04;
-            if (rt) b0 |= 0x08;
-        }
-        if (!has_abs_xy && (dpad_mode == 0 || dpad_mode == 2)) {
-            olx = (int16_t)((rt - lt) * 32767);
-            oly = (int16_t)((up - dn) * 32767); /* XInput +Y is UP! */
-        }
-        if (b_start) b0 |= 0x10;
-        if (b_back)  b0 |= 0x20;
-        if (b_l3)    b0 |= 0x40;
-        if (b_r3)    b0 |= 0x80;
-
-        if (b_lb)    b1 |= 0x01;
-        if (b_rb)    b1 |= 0x02;
-        if (b_guide) b1 |= 0x04;
-        if (b_a)     b1 |= 0x10;
-        if (b_b)     b1 |= 0x20;
-        if (b_x)     b1 |= 0x40;
-        if (b_y)     b1 |= 0x80;
-
         memset(rep, 0, sizeof rep);
         rep[0] = 0x00;
         rep[1] = 0x14;
-        rep[2] = b0;
-        rep[3] = b1;
-        rep[4] = has_abs_trig ? trig_l : (b_lt ? 255 : 0);
-        rep[5] = has_abs_trig ? trig_r : (b_rt ? 255 : 0);
-        put_le16(rep + 6,  olx);
-        put_le16(rep + 8,  oly);
-        put_le16(rep + 10, rx);
-        put_le16(rep + 12, ry);
+        if (!menu_paused) {
+            uint8_t b0 = 0, b1 = 0;
+            int out_btn[11];
+            memset(out_btn, 0, sizeof out_btn);
+            int turbo_phase = 1;
+            if (turbo_hz > 0) {
+                uint64_t half_ms = (uint64_t)(500 / turbo_hz);
+                if (half_ms < 10) half_ms = 10;
+                turbo_phase = ((now_mono_ms() / half_ms) & 1ULL) == 0;
+            }
+            for (int i = 0; i < 11; i++) {
+                if (!phys[i]) continue;
+                int dst = out_map[i];
+                /* Nintendo label mode swaps A<->B (0<->1) and X<->Y (2<->3) to match printed R36S shell */
+                if (layout_mode == 1) {
+                    if (dst == 0) dst = 1;
+                    else if (dst == 1) dst = 0;
+                    else if (dst == 2) dst = 3;
+                    else if (dst == 3) dst = 2;
+                }
+                if (turbo_hz > 0 && (turbo_mask & (1u << i)) && !turbo_phase) continue;
+                out_btn[dst] = 1;
+            }
+
+            int16_t olx = lx, oly = ly;
+            if (has_abs_xy || dpad_mode == 1 || dpad_mode == 2) {
+                if (up) b0 |= 0x01;
+                if (dn) b0 |= 0x02;
+                if (lt) b0 |= 0x04;
+                if (rt) b0 |= 0x08;
+            }
+            if (!has_abs_xy && (dpad_mode == 0 || dpad_mode == 2)) {
+                olx = (int16_t)((rt - lt) * 32767);
+                oly = (int16_t)((up - dn) * 32767); /* XInput +Y is UP! */
+            }
+            if (out_btn[9])  b0 |= 0x10; /* Start */
+            if (out_btn[8])  b0 |= 0x20; /* Back */
+            if (b_l3)        b0 |= 0x40;
+            if (b_r3)        b0 |= 0x80;
+
+            if (out_btn[4])  b1 |= 0x01; /* LB */
+            if (out_btn[5])  b1 |= 0x02; /* RB */
+            if (out_btn[10]) b1 |= 0x04; /* Guide */
+            if (out_btn[0])  b1 |= 0x10; /* A */
+            if (out_btn[1])  b1 |= 0x20; /* B */
+            if (out_btn[2])  b1 |= 0x40; /* X */
+            if (out_btn[3])  b1 |= 0x80; /* Y */
+
+            rep[2] = b0;
+            rep[3] = b1;
+            rep[4] = (turbo_hz > 0 && (turbo_mask & (1u << 6))) ? (out_btn[6] ? 255 : 0) : (has_abs_trig ? trig_l : (out_btn[6] ? 255 : 0));
+            rep[5] = (turbo_hz > 0 && (turbo_mask & (1u << 7))) ? (out_btn[7] ? 255 : 0) : (has_abs_trig ? trig_r : (out_btn[7] ? 255 : 0));
+            put_le16(rep + 6,  olx);
+            put_le16(rep + 8,  oly);
+            put_le16(rep + 10, rx);
+            put_le16(rep + 12, ry);
+        }
 
         if (enabled && memcmp(rep, last_rep, sizeof rep) != 0) {
             if (write(ep1, rep, sizeof rep) == (ssize_t)sizeof rep)

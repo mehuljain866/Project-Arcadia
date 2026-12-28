@@ -1,11 +1,11 @@
 {
-  "app_version": "2.1.3.0",
+  "app_version": "2.1.5.0",
   "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-  "app_sha256": "90fcaecca7e3470f7fe760f017a9cf8b7f2152d407ae71b540ca98655a243b39",
-  "app_size": 174080,
-  "os_tag": "v2.1",
-  "os_version": "2.1.3",
-  "os_sha256": "bab3dd20d25e68fbd1219a6901664086910daab6e1b3eed7fad7a072d9a2dc76",
-  "os_size_gz": 514756925,
-  "notes": "ArcadiaFlix offline Netflix-style Shows & Movies app (IMDb/Cinemeta posters & metadata, hidden from Media > Videos), headless link downloader + R36S compressor, offline PC queue + Sync (deletes PC copies after transfer), self-updater, 2xFN real backlight-off, XInput Xbox 360 pad, Deck macros & fast-forward."
+  "app_sha256": "e3dcdf71afe2be99074b905e86ae0fb8b54c7343bb425796e7fb0667950f60a5",
+  "app_size": 180224,
+  "os_tag": "v2.1.5",
+  "os_version": "2.1.5",
+  "os_sha256": "724e8f26c90ea16df14af9173375b9567d3430276b9a9f0704e7c7058ce2de55",
+  "os_size_gz": 514761664,
+  "notes": "v2.1.5: Xbox/Nintendo/PlayStation layout swap, 4 saved controller profiles, per-button remapping & Turbo (5/10/15/20 Hz) via Hold-FN menu; auto-connecting PC 2nd Screen (192.168.77.1:7474) with live Deck macros over TCP; Cinema local file import; README v2.x Changelog & Key Features."
 }
