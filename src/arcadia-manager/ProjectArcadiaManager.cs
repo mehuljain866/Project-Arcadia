@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.1.0")]
-[assembly: AssemblyFileVersion("2.1.1.0")]
-[assembly: AssemblyInformationalVersion("2.1.1")]
+[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyFileVersion("2.1.2.0")]
+[assembly: AssemblyInformationalVersion("2.1.2")]
 
 namespace ProjectArcadiaManager
 {
@@ -241,6 +241,8 @@ namespace ProjectArcadiaManager
         private const string ApiReleaseUrl = "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases/latest";
         private const string RawInstallerBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/more/installer/";
         private const string RawStoreBase = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/store/";
+        private const string RawVersionJsonUrl = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/more/version.json";
+        private const string AppDownloadFallbackUrl = RepoUrl + "/releases/latest/download/Project.Arcadia.Manager.exe";
 
         private readonly string _exeDir;
         private NeoTheme _th = NeoTheme.Light();
@@ -267,6 +269,17 @@ namespace ProjectArcadiaManager
         private Panel _pageAbout;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
+        private Panel _updBanner;
+        private Label _updBannerLbl;
+        private NeoButton _btnCheckUpd, _btnUpdateApp;
+        private string _latestAppVer = "";
+        private string _latestAppUrl = AppDownloadFallbackUrl;
+        private string _latestAppSha = "";
+        private string _latestOsTag = "";
+        private string _latestOsVer = "";
+        private string _latestOsSha = "";
+        private long _latestOsGzBytes = 0;
+        private bool _appUpdateAvail = false;
         private NeoCard _cardSavesPlay, _cardSavesSlots;
         private NeoCard _cardScrCfg, _cardScrPrev;
         private NeoCard _cardVideoConv, _cardWpMaker;
@@ -619,7 +632,26 @@ namespace ProjectArcadiaManager
             };
             _cardLog.Controls.Add(_logBox);
 
+            // Live App + OS Update Banner (works WITHOUT plugging in the SD card!)
+            _updBanner = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(6, 6, 6, 2) };
+            _updBannerLbl = new Label
+            {
+                Location = new Point(12, 8),
+                Size = new Size(640, 34),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
+                Text = "App v" + GetCurrentAppVersionString() + "  |  Click [CHECK UPDATES] to check App & OS firmware (no SD needed)."
+            };
+            _btnCheckUpd = new NeoButton { Text = "CHECK UPDATES", Size = new Size(134, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(664, 8), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _btnCheckUpd.Click += (s, e) => CheckUpdatesAsync(true);
+            _btnUpdateApp = new NeoButton { Text = "UPDATE APP", Size = new Size(124, 34), Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(806, 8), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _btnUpdateApp.Click += (s, e) => SelfUpdateAppAsync();
+            _updBanner.Controls.Add(_updBannerLbl);
+            _updBanner.Controls.Add(_btnCheckUpd);
+            _updBanner.Controls.Add(_btnUpdateApp);
+
             p.Controls.Add(_cardLog);
+            p.Controls.Add(_updBanner);
             p.Controls.Add(grid);
             return p;
         }
@@ -3052,6 +3084,17 @@ namespace ProjectArcadiaManager
                 foreach (Label sl in new[] { _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl }) sl.BackColor = _th.Card;
                 _scrStatusLbl.BackColor = _th.Card;
             }
+            if (_updBanner != null)
+            {
+                _updBanner.BackColor = _th.Bg;
+                _updBannerLbl.ForeColor = _th.Text;
+                _updBannerLbl.BackColor = _th.Bg;
+                _btnCheckUpd.FillColor = _th.Yellow; _btnCheckUpd.InkColor = Color.FromArgb(17, 17, 17);
+                _btnCheckUpd.BorderColor = _th.Border; _btnCheckUpd.ShadowColor = _th.Shadow; _btnCheckUpd.Invalidate();
+                _btnUpdateApp.FillColor = _appUpdateAvail ? _th.Lime : _th.NeutralBtn;
+                _btnUpdateApp.InkColor = _appUpdateAvail ? Color.FromArgb(17, 17, 17) : _th.Text;
+                _btnUpdateApp.BorderColor = _th.Border; _btnUpdateApp.ShadowColor = _th.Shadow; _btnUpdateApp.Invalidate();
+            }
             if (_deckApplyBtn != null)
             {
                 _deckApplyBtn.FillColor = _th.Sky; _deckApplyBtn.InkColor = Color.FromArgb(17, 17, 17);
@@ -3103,52 +3146,365 @@ namespace ProjectArcadiaManager
             _statusRemote.ForeColor = _th.Muted;
         }
 
-        private void FetchLatestReleaseAsync()
+        private static string GetCurrentAppVersionString()
         {
-            Task.Run(() =>
+            try
             {
-                string json = null;
+                var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+                return v != null ? v.ToString() : "2.1.2.0";
+            }
+            catch { return "2.1.2.0"; }
+        }
+
+        private static string HttpGetTextWithCurlFallback(string url, int timeoutSec)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "Project-Arcadia-Manager";
+                req.Timeout = timeoutSec * 1000;
+                req.ReadWriteTimeout = timeoutSec * 1000;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), System.Text.Encoding.UTF8))
+                    return sr.ReadToEnd();
+            }
+            catch
+            {
                 try
                 {
-                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ApiReleaseUrl);
-                    req.UserAgent = "Project-Arcadia-Manager";
-                    req.Timeout = 5000;
-                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                    using (StreamReader sr = new StreamReader(resp.GetResponseStream()))
-                        json = sr.ReadToEnd();
-                }
-                catch
-                {
-                    // Fallback to IPv4 via built-in Windows curl.exe when .NET hits IPv6 stalls
-                    try
+                    var psi = new ProcessStartInfo("curl.exe", "-4 -sSL --retry 2 --connect-timeout " + timeoutSec + " --max-time " + (timeoutSec + 6) + " -H \"User-Agent: Project-Arcadia-Manager\" \"" + url + "\"")
                     {
-                        var psi = new ProcessStartInfo("curl.exe", "-4 -sS --max-time 10 -H \"User-Agent: Project-Arcadia-Manager\" \"" + ApiReleaseUrl + "\"")
-                        {
-                            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
-                        };
-                        using (var proc = Process.Start(psi))
-                        {
-                            string outTxt = proc.StandardOutput.ReadToEnd();
-                            proc.WaitForExit(11000);
-                            if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(outTxt)) json = outTxt;
-                        }
+                        CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+                    };
+                    using (var proc = Process.Start(psi))
+                    {
+                        string outTxt = proc.StandardOutput.ReadToEnd();
+                        proc.WaitForExit((timeoutSec + 8) * 1000);
+                        if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(outTxt)) return outTxt;
                     }
-                    catch { }
                 }
-                if (!string.IsNullOrEmpty(json) && json.Contains("\"tag_name\""))
+                catch { }
+            }
+            return null;
+        }
+
+        private static string ExtractJsonString(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"([^\"]*)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        private static long ExtractJsonLong(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return 0;
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(\\d+)");
+            long v;
+            return (m.Success && long.TryParse(m.Groups[1].Value, out v)) ? v : 0;
+        }
+
+        private static Version ParseVersionSafe(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return new Version(0, 0, 0, 0);
+            string clean = s.Trim().TrimStart('v', 'V');
+            int sp = clean.IndexOfAny(new[] { ' ', '-', '+' });
+            if (sp > 0) clean = clean.Substring(0, sp);
+            string[] parts = clean.Split('.');
+            int maj = 0, min = 0, bld = 0, rev = 0;
+            if (parts.Length > 0) int.TryParse(parts[0], out maj);
+            if (parts.Length > 1) int.TryParse(parts[1], out min);
+            if (parts.Length > 2) int.TryParse(parts[2], out bld);
+            if (parts.Length > 3) int.TryParse(parts[3], out rev);
+            return new Version(Math.Max(0, maj), Math.Max(0, min), Math.Max(0, bld), Math.Max(0, rev));
+        }
+
+        private static string FindLocalCardVersion(out string localSha, out string cardDesc)
+        {
+            localSha = ""; cardDesc = "";
+            foreach (DriveInfo di in DriveInfo.GetDrives())
+            {
+                try
                 {
-                    Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                    string tag = m.Success ? m.Groups[1].Value : "available";
-                    bool hasImg = json.Contains("nzroot.img");
-                    Invoke((Action)(() =>
+                    if (!di.IsReady) continue;
+                    string nz = Path.Combine(di.RootDirectory.FullName, "nzeus");
+                    if (!Directory.Exists(nz)) continue;
+                    string ver = "";
+                    string vp = Path.Combine(nz, "VERSION");
+                    if (File.Exists(vp)) ver = File.ReadAllText(vp).Trim();
+                    string sp = Path.Combine(nz, "nzroot.img.sha256");
+                    if (File.Exists(sp))
                     {
-                        _statusRemote.Text = "Release: " + tag + (hasImg ? "  [update ready]" : "  [no image yet]");
-                        Log("Latest release: " + tag + (hasImg ? " (auto-update ready)." : " (upload nzroot.img.gz to enable auto-update)."));
-                    }));
+                        string line = File.ReadAllText(sp).Trim();
+                        if (line.Length >= 64) localSha = line.Substring(0, 64).ToLowerInvariant();
+                    }
+                    cardDesc = di.Name;
+                    return ver;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private void FetchLatestReleaseAsync()
+        {
+            CheckUpdatesAsync(false);
+        }
+
+        private void CheckUpdatesAsync(bool interactive)
+        {
+            if (_btnCheckUpd != null)
+            {
+                Invoke((Action)(() =>
+                {
+                    _btnCheckUpd.Enabled = false;
+                    _btnCheckUpd.Text = "CHECKING...";
+                    if (interactive) _updBannerLbl.Text = "Checking GitHub for App & OS firmware updates (no SD card required)...";
+                }));
+            }
+            Task.Run(() =>
+            {
+                string curAppStr = GetCurrentAppVersionString();
+                Version curAppVer = ParseVersionSafe(curAppStr);
+
+                // 1. Primary source: more/version.json (fast raw.githubusercontent.com, zero API rate limit)
+                string vjson = HttpGetTextWithCurlFallback(RawVersionJsonUrl + "?t=" + DateTime.UtcNow.Ticks, 8);
+                string appVer = "", appUrl = AppDownloadFallbackUrl, appSha = "";
+                string osTag = "", osVer = "", osSha = "", notes = "";
+                long osGzBytes = 0;
+
+                if (!string.IsNullOrEmpty(vjson) && vjson.Contains("app_version"))
+                {
+                    appVer = ExtractJsonString(vjson, "app_version");
+                    string u = ExtractJsonString(vjson, "app_url");
+                    if (!string.IsNullOrEmpty(u)) appUrl = u;
+                    appSha = ExtractJsonString(vjson, "app_sha256").ToLowerInvariant();
+                    osTag = ExtractJsonString(vjson, "os_tag");
+                    osVer = ExtractJsonString(vjson, "os_version");
+                    osSha = ExtractJsonString(vjson, "os_sha256").ToLowerInvariant();
+                    osGzBytes = ExtractJsonLong(vjson, "os_size_gz");
+                    notes = ExtractJsonString(vjson, "notes");
+                }
+
+                // 2. Fallback / supplement: GitHub Releases API (so even without version.json it detects releases!)
+                string rjson = HttpGetTextWithCurlFallback(ApiReleaseUrl, 8);
+                bool hasImg = !string.IsNullOrEmpty(osSha);
+                if (!string.IsNullOrEmpty(rjson) && rjson.Contains("\"tag_name\""))
+                {
+                    string tag = ExtractJsonString(rjson, "tag_name");
+                    if (string.IsNullOrEmpty(osTag)) osTag = tag;
+                    if (string.IsNullOrEmpty(osVer)) osVer = tag.TrimStart('v', 'V');
+                    if (rjson.Contains("nzroot.img")) hasImg = true;
+                }
+
+                // 3. Fallback OS SHA from live release checksum file if missing
+                if (string.IsNullOrEmpty(osSha) && hasImg)
+                {
+                    string shTxt = HttpGetTextWithCurlFallback(RepoUrl + "/releases/latest/download/nzroot.img.sha256", 8);
+                    if (!string.IsNullOrEmpty(shTxt) && shTxt.Trim().Length >= 64)
+                        osSha = shTxt.Trim().Substring(0, 64).ToLowerInvariant();
+                }
+
+                bool reached = !string.IsNullOrEmpty(appVer) || !string.IsNullOrEmpty(osTag);
+                bool appNewer = reached && !string.IsNullOrEmpty(appVer) && ParseVersionSafe(appVer) > curAppVer;
+
+                // Optional check if an SD card happens to be plugged in (instant marker check; never required!)
+                string cardSha, cardDesc;
+                string cardVer = FindLocalCardVersion(out cardSha, out cardDesc);
+                bool osDiffOnCard = false;
+                string osSummary;
+                if (!reached)
+                {
+                    osSummary = "OS: offline";
+                }
+                else if (cardVer != null)
+                {
+                    if (!string.IsNullOrEmpty(cardSha) && !string.IsNullOrEmpty(osSha))
+                        osDiffOnCard = !cardSha.Equals(osSha, StringComparison.OrdinalIgnoreCase);
+                    else if (!string.IsNullOrEmpty(cardVer) && !string.IsNullOrEmpty(osVer))
+                        osDiffOnCard = ParseVersionSafe(osVer) > ParseVersionSafe(cardVer);
+                    osSummary = "SD " + cardDesc + ": " + (osDiffOnCard ? ("OS UPDATE READY (" + osTag + ")") : ("OS up to date (" + (string.IsNullOrEmpty(cardVer) ? osTag : cardVer) + ")"));
                 }
                 else
                 {
-                    Invoke((Action)(() => _statusRemote.Text = "Release: offline / unreachable"));
+                    string shortSha = osSha.Length >= 8 ? (" #" + osSha.Substring(0, 8)) : "";
+                    string szMb = osGzBytes > 0 ? (" · " + (osGzBytes / 1048576) + " MB") : "";
+                    osSummary = "OS online: " + (string.IsNullOrEmpty(osTag) ? "v?" : osTag) + (string.IsNullOrEmpty(osVer) ? "" : (" (v" + osVer + ")")) + shortSha + szMb + " [no SD plugged in]";
+                }
+
+                Invoke((Action)(() =>
+                {
+                    _latestAppVer = appVer;
+                    _latestAppUrl = appUrl;
+                    _latestAppSha = appSha;
+                    _latestOsTag = osTag;
+                    _latestOsVer = osVer;
+                    _latestOsSha = osSha;
+                    _latestOsGzBytes = osGzBytes;
+                    _appUpdateAvail = appNewer;
+
+                    if (_btnCheckUpd != null)
+                    {
+                        _btnCheckUpd.Enabled = true;
+                        _btnCheckUpd.Text = "CHECK UPDATES";
+                    }
+                    if (_btnUpdateApp != null)
+                    {
+                        _btnUpdateApp.Text = appNewer ? ("UPDATE -> v" + appVer) : "UPDATE APP";
+                        _btnUpdateApp.FillColor = appNewer ? _th.Lime : _th.NeutralBtn;
+                        _btnUpdateApp.InkColor = appNewer ? Color.FromArgb(17, 17, 17) : _th.Text;
+                        _btnUpdateApp.Invalidate();
+                    }
+
+                    if (!reached)
+                    {
+                        _statusRemote.Text = "Release: offline / unreachable";
+                        if (_updBannerLbl != null) _updBannerLbl.Text = "Offline — could not reach GitHub. Check internet and retry.";
+                        Log("[Updates] Could not reach GitHub.");
+                        if (interactive) MessageBox.Show("Could not reach GitHub to check for updates.\nCheck your internet connection and try again.", "Update Check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    string appSummary = appNewer
+                        ? ("APP UPDATE: v" + curAppStr + " -> v" + appVer)
+                        : ("App v" + curAppStr + " (up to date)");
+                    _statusRemote.Text = "Release: " + (string.IsNullOrEmpty(osTag) ? "ready" : osTag) + (appNewer ? ("  [APP v" + appVer + "!]") : (hasImg ? "  [OS ready]" : ""));
+                    if (_updBannerLbl != null) _updBannerLbl.Text = appSummary + "   |   " + osSummary;
+                    Log("[Updates] " + appSummary + " | " + osSummary);
+                    if (!string.IsNullOrEmpty(notes)) Log("[Updates] Notes: " + notes);
+
+                    if (interactive)
+                    {
+                        string msg =
+                            "COMPANION APP (Project Arcadia Manager)\n" +
+                            "  Installed: v" + curAppStr + "\n" +
+                            "  Latest:    " + (string.IsNullOrEmpty(appVer) ? "(not listed)" : "v" + appVer) + "\n" +
+                            "  Status:    " + (appNewer ? "UPDATE AVAILABLE! Click [UPDATE APP] to install." : "Up to date!") + "\n\n" +
+                            "ARCADIA OS FIRMWARE (nzroot.img)\n" +
+                            "  Latest online: " + (string.IsNullOrEmpty(osTag) ? "?" : osTag) + (string.IsNullOrEmpty(osVer) ? "" : " (build " + osVer + ")") + "\n" +
+                            (string.IsNullOrEmpty(osSha) ? "" : "  Build SHA256:  " + osSha.Substring(0, Math.Min(16, osSha.Length)) + "...\n") +
+                            (cardVer != null
+                                ? "  Plugged SD (" + cardDesc + "): " + (osDiffOnCard ? "UPDATE AVAILABLE — click [Update OS (Keep Data)]" : "Up to date!")
+                                : "  Plugged SD: None detected (check works without SD card!)\n              Plug in your SD card to run [Update OS (Keep Data)].") +
+                            (string.IsNullOrEmpty(notes) ? "" : "\n\nLATEST NOTES:\n" + notes);
+                        MessageBox.Show(msg, "Project Arcadia Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }));
+            });
+        }
+
+        private static string ComputeSha256Hex(string filePath)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var fs = File.OpenRead(filePath))
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private void SelfUpdateAppAsync()
+        {
+            string curExe = Application.ExecutablePath;
+            string curStr = GetCurrentAppVersionString();
+            string targetUrl = string.IsNullOrEmpty(_latestAppUrl) ? AppDownloadFallbackUrl : _latestAppUrl;
+            string expectSha = _latestAppSha;
+
+            if (!string.IsNullOrEmpty(_latestAppVer) && !_appUpdateAvail)
+            {
+                var dr = MessageBox.Show(
+                    "You are already on v" + curStr + " (latest: v" + _latestAppVer + ").\n\nRe-download and replace Project Arcadia Manager.exe anyway?",
+                    "App Already Up to Date", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
+            else if (_appUpdateAvail)
+            {
+                var dr = MessageBox.Show(
+                    "Download and install Project Arcadia Manager v" + _latestAppVer + "?\n\nThe app will close briefly, replace itself in place, and restart automatically.",
+                    "Update Companion App", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
+
+            if (_btnUpdateApp != null) { _btnUpdateApp.Enabled = false; _btnUpdateApp.Text = "UPDATING..."; }
+            if (_updBannerLbl != null) _updBannerLbl.Text = "Downloading latest Project Arcadia Manager.exe...";
+            Log("[SelfUpdate] Downloading " + targetUrl);
+
+            Task.Run(() =>
+            {
+                string tmpNew = Path.Combine(Path.GetTempPath(), "Project.Arcadia.Manager.new.exe");
+                try
+                {
+                    if (File.Exists(tmpNew)) File.Delete(tmpNew);
+                    bool got = false;
+                    try
+                    {
+                        using (WebClient wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                            wc.DownloadFile(targetUrl, tmpNew);
+                            got = File.Exists(tmpNew) && new FileInfo(tmpNew).Length > 50000;
+                        }
+                    }
+                    catch { }
+
+                    if (!got)
+                    {
+                        var psi = new ProcessStartInfo("curl.exe", "-4 -sSL --retry 3 --connect-timeout 20 --max-time 120 -o \"" + tmpNew + "\" \"" + targetUrl + "\"")
+                        {
+                            CreateNoWindow = true, UseShellExecute = false
+                        };
+                        using (var p = Process.Start(psi))
+                        {
+                            p.WaitForExit(130000);
+                            got = (p.ExitCode == 0 && File.Exists(tmpNew) && new FileInfo(tmpNew).Length > 50000);
+                        }
+                    }
+                    if (!got) throw new Exception("Download failed or file too small.");
+
+                    // Validate Windows PE header (MZ)
+                    byte[] hdr = new byte[2];
+                    using (var fs = File.OpenRead(tmpNew)) { fs.Read(hdr, 0, 2); }
+                    if (hdr[0] != 0x4D || hdr[1] != 0x5A) throw new Exception("Downloaded file is not a valid Windows EXE.");
+
+                    // Verify SHA-256 when provided by version.json
+                    string actualSha = ComputeSha256Hex(tmpNew);
+                    if (!string.IsNullOrEmpty(expectSha) && !actualSha.Equals(expectSha, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("SHA-256 mismatch (got " + actualSha.Substring(0, 12) + ", expected " + expectSha.Substring(0, 12) + ").");
+
+                    // Spawn detached swap script: wait for current PID -> replace EXE -> relaunch -> delete self
+                    int pid = Process.GetCurrentProcess().Id;
+                    string batPath = Path.Combine(Path.GetTempPath(), "arcadia_self_update.cmd");
+                    string bat =
+                        "@echo off\r\n" +
+                        "setlocal\r\n" +
+                        ":waitloop\r\n" +
+                        "tasklist /FI \"PID eq " + pid + "\" 2>NUL | find /I \"" + pid + "\" >NUL\r\n" +
+                        "if not errorlevel 1 (\r\n" +
+                        "  timeout /t 1 /nobreak >NUL\r\n" +
+                        "  goto waitloop\r\n" +
+                        ")\r\n" +
+                        "move /Y \"" + tmpNew + "\" \"" + curExe + "\" >NUL\r\n" +
+                        "if errorlevel 1 copy /Y \"" + tmpNew + "\" \"" + curExe + "\" >NUL\r\n" +
+                        "del /Q \"" + tmpNew + "\" >NUL 2>&1\r\n" +
+                        "start \"\" \"" + curExe + "\"\r\n" +
+                        "del /Q \"%~f0\" >NUL 2>&1\r\n";
+                    File.WriteAllText(batPath, bat, new System.Text.UTF8Encoding(false));
+
+                    Log("[SelfUpdate] Verified (" + actualSha.Substring(0, 12) + "...). Restarting into new version...");
+                    Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + batPath + "\"")
+                    {
+                        CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden
+                    });
+                    Invoke((Action)(() => Application.Exit()));
+                }
+                catch (Exception ex)
+                {
+                    Invoke((Action)(() =>
+                    {
+                        if (_btnUpdateApp != null) { _btnUpdateApp.Enabled = true; _btnUpdateApp.Text = _appUpdateAvail ? ("UPDATE -> v" + _latestAppVer) : "UPDATE APP"; }
+                        if (_updBannerLbl != null) _updBannerLbl.Text = "App update failed: " + ex.Message;
+                        Log("[SelfUpdate] Error: " + ex.Message);
+                        MessageBox.Show("Failed to update Project Arcadia Manager:\n" + ex.Message, "Update Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }));
                 }
             });
         }

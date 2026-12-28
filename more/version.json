@@ -1,0 +1,11 @@
+{
+  "app_version": "2.1.2.0",
+  "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
+  "app_sha256": "fc421752c182feefb79080e07ee7136b5ff907d1166b6dfe8df7042fbabcbfc4",
+  "app_size": 150528,
+  "os_tag": "v2.1",
+  "os_version": "2.1.1",
+  "os_sha256": "64609b96d4f3d94b130525f635622f8c2e36b74a31dab01b82732d2f2d0f6829",
+  "os_size_gz": 514765290,
+  "notes": "In-app Check for Updates (no SD needed) + Manager self-updater, double-tap FN real backlight screen-off in Controller mode, Xbox 360 XInput (045E:028E), L2/R2 fix, AutoHotkey Deck macros, and libretro fast-forward (1.5x..3x)."
+}
