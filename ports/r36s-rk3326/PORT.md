@@ -14,6 +14,15 @@
 | Compatible Base OS | `nzeus-deck v1.0-beta.5-rk3326`, `Zenith v0.3.0`, ArkOS / dArkOS, ROCKNIX |
 | J2ME Core | `bin/nano_j2me_libretro.so` (`aarch64` with native ARM64 JIT `nj_jit_arm64.c`) |
 
+## Boot File (`.dtb`) — Not Needed for the Overlay
+You do **not** need to hunt down a panel `.dtb` file to try Arcadia's overlay. Keep your existing working ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact — `install-overlay.sh` never touches your bootloader, kernel, or `.dtb` files. *(A panel `.dtb` is only required if you ever flash a full RK3326 OS image from scratch.)*
+
+## Included Binaries (`bin/`)
+- `arcadia-home`, `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `nano_j2me_libretro.so` (`aarch64` ARM64 JIT) + `.info` + MIT license
+- `native/*.arc` (10 `aarch64` C games)
+- `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)
+
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA volume, and display output of `arcadia-home` on RK3326 have **not** been tested yet.
 - HiChip-specific USB gadget/MTP/controller scripts and `1880a000.audio/headphones` speaker sysfs do **not** exist on RK3326.

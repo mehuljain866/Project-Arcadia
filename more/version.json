@@ -1,11 +1,11 @@
-{
+﻿{
     "app_version":  "2.1.6.0",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "2962125b65454ae7aaeee0ab61e2201984838a3d43282b4e9830e3e7da810a3b",
-    "app_size":  233472,
+    "app_sha256":  "b72a5f224518162d5b45cd18ebf67de209efe1eafd0182eb2fd9f5e520bbf361",
+    "app_size":  235008,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.6.0: First-run Console Specs Configurator (SoC + RAM MB), strict cross-contamination locks, grayed disabled controls, Dark Mode contrast fixes, hardened overlay installers, and VM-verified static Allwinner A33 overlay."
+    "notes":  "v2.1.6.0: Phone-simple first-run Console Configurator (SoC + RAM MB + boot-file guidance), cross-contamination locks, grayed disabled controls, Dark Mode contrast fixes, hardened overlay installers, and VM-verified static Allwinner A33 overlay."
 }

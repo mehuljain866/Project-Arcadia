@@ -14,11 +14,15 @@ Clear separation between **what is done & hardware-tested**, **what is currently
 - [x] Boot-time optimizations in local `arcadia_home.c` (font glyph cache, wallpaper render cache, deferred USB status poll, lazy `r36s.png` load, tighter `nzeus-usbnet-boot` poll)
 - [x] Windows Manager `v2.1.6.0` first-run Console Configurator (pick SoC + enter RAM in MB), single-source-of-truth embedded `more/devices.json`, strict cross-contamination locks, grayed disabled controls, and Dark Mode contrast fixes
 
+- [x] Allwinner A33 (`ports/r36s-a33`) static musl ARMv7 overlay verified in 512 MB Cortex-A7 Linux VM (`install-overlay.sh`, 7 `arcadia-home` preview modes, `arcadia-perf-tune.sh`, `arcadia-bt-pad.sh`)
+- [x] `update.ps1` patched to resolve `os_tag: v2.1.5` from `more/version.json` across Manager-only releases
+- [x] `README.md`, `ports/README.md`, and `PORT.md` docs updated with boot-file (`.dtb` / `script.bin` / `Bubbles.scr`) guidance
+
 ## Currently Working On (NOT Yet Hardware-Tested)
 - [ ] **HiChip E3100 (`v2.1.6` OS image):** Bake fast-boot `arcadia-home` + `nano_j2me_libretro.so` (MIPS32 JIT) into `nzroot.img.gz`, verify real boot time and game launch on physical R36S V2.7 clone
-- [ ] **Release sync:** Publish Manager `v2.1.6.0` EXE to GitHub Releases and update `more/version.json` SHA-256/size
+- [ ] **GitHub Release `v2.1.6`:** Publish `Project.Arcadia.Manager.exe` (`v2.1.6.0`) + A33 & RK3326 overlay zips as `Latest` (awaiting GitHub sign-in in browser)
 - [ ] **Rockchip RK3326 (`ports/r36s-rk3326`, experimental overlay):** Test `arcadia-home` (`aarch64`), `nano_j2me_libretro.so` (ARM64 JIT), native `.arc` games, input mapping, ALSA volume, and hardened `install-overlay.sh` on real R36S / R36H hardware
-- [ ] **Allwinner A33 (`ports/r36s-a33`, experimental overlay):** Test `arcadia-home` (`armv7hf`), `nano_j2me_libretro.so` (ARMv7+NEON), native `.arc` games, ALSA mixer control, and hardened `install-overlay.sh` on real `GA36-MB` hardware
+- [ ] **Allwinner A33 (`ports/r36s-a33`, VM-verified overlay):** Test on physical `GA36-MB` hardware (input mapping, ALSA mixer, display output, Wi-Fi/BT dongle)
 - [ ] **Platform HAL (`src/platform/`):** Gradually extract remaining HiChip-specific USB/storage/speaker calls from `arcadia_home.c` into `hichip.c` / `rk3326.c` / `a33.c`
 - [ ] **Global tuner → per-system tuning:** Upgrade `arcadia-perf-tune.sh` from a global toggle to per-core/per-emulator hooks after physical testing
 

@@ -572,15 +572,23 @@ namespace ProjectArcadiaManager
 
             Label preview = new Label
             {
-                Location = new Point(20, 254), Size = new Size(504, 46), BorderStyle = BorderStyle.FixedSingle,
-                Padding = new Padding(8, 6, 8, 4), BackColor = _th.Card, ForeColor = _th.Text, Font = new Font("Consolas", 8.2f)
+                Location = new Point(20, 250), Size = new Size(504, 56), BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(8, 5, 8, 4), BackColor = _th.Card, ForeColor = _th.Text, Font = new Font("Consolas", 8.0f)
             };
             Action updPrev = () =>
             {
                 DeviceProfile d = _deviceProfiles[socBox.SelectedIndex];
                 string st = d.HardwareTested ? "HARDWARE-TESTED" : (d.InstallationType == "planned" ? "PLANNED (READ-ONLY)" : "EXPERIMENTAL OVERLAY");
+                string bootNote = d.IsImageOs
+                    ? "Boot file: uses stock Bubbles.scr (or rescue-board.scr); auto-updates nzroot.img.gz"
+                    : (d.InstallationType == "planned"
+                        ? "Boot file: not started yet"
+                        : (d.Id.Contains("a33")
+                            ? "Boot file: NO script.bin/.dtb needed — overlay keeps your stock OS boot files"
+                            : "Boot file: NO .dtb needed — overlay keeps your existing OS boot files"));
                 preview.Text = "Status: " + st + "  |  Arch: " + d.Arch + "  |  Vulkan: " + d.VulkanStatus +
-                               "\r\nHeadroom: " + ComputeHeadroomSummary(d, (int)ramNum.Value);
+                               "\r\nHeadroom: " + ComputeHeadroomSummary(d, (int)ramNum.Value) +
+                               "\r\n" + bootNote;
             };
             socBox.SelectedIndexChanged += (s, e) => { ramNum.Value = _deviceProfiles[socBox.SelectedIndex].RamMb; updPrev(); };
             ramNum.ValueChanged += (s, e) => updPrev();
@@ -751,27 +759,35 @@ namespace ProjectArcadiaManager
                 {
                     _guideStepsBox.Text =
                         "ACTIVE TARGET: " + d.Name + "\r\nSTATUS: " + st + "\r\n\r\n" +
+                        "BOOT FILE (R36S V2.7 HICHIP):\r\n" +
+                        "- Updating an existing card? NO boot file needed — click [Update OS].\r\n" +
+                        "- New blank SD card? Manager reads your stock cubegm\\Bubbles.scr\r\n" +
+                        "  (or uses built-in rescue-board.scr if you lost your original card).\r\n\r\n" +
                         "FIRST-TIME / REINSTALL:\r\n" +
-                        "1. Download nzroot.img.gz & nzdata.img from GitHub Releases\r\n" +
-                        "   into card\\nzeus\\ (extract nzroot.img.gz for full install).\r\n" +
+                        "1. Download nzroot.img.gz (from release v2.1.5 -> extract nzroot.img)\r\n" +
+                        "   and nzdata.img (from release v2.0) into card\\nzeus\\.\r\n" +
                         "2. Existing R36S card: [Install / Reinstall OS].\r\n" +
                         "   Blank microSD card: [New Blank SD Card].\r\n\r\n" +
                         "SAFE UPDATE (NO DATA LOST):\r\n" +
-                        "- Click [Update OS (Keep Data)]. Downloads nzroot.img.gz,\r\n" +
+                        "- Click [Update OS (Keep Data)]. Downloads nzroot.img.gz (v2.1.5),\r\n" +
                         "  verifies SHA-256, and keeps ROMs, saves, videos & photos.\r\n\r\n" +
                         "STORE TAB:\r\n" +
                         "- Installs native C MIPS games, extra cores & nano_j2me (MIPS32 JIT).";
                 }
                 else
                 {
+                    string bf = d.Id.Contains("a33") ? "script.bin / .dtb" : ".dtb";
                     _guideStepsBox.Text =
                         "ACTIVE TARGET: " + d.Name + "\r\nSTATUS: " + st + "\r\n\r\n" +
-                        "NON-DESTRUCTIVE OVERLAY PORT:\r\n" +
-                        "- This target is NOT a full OS image yet.\r\n" +
-                        "- Click [Install Arcadia Port] on ACTIONS to download the\r\n" +
-                        "  " + d.Arch + " overlay bundle (console.conf, arcadia-home,\r\n" +
-                        "  nano_j2me_libretro.so, perf script & native .arc games).\r\n" +
-                        "- Copy the folder to your console and run: sh install-overlay.sh\r\n\r\n" +
+                        "DO I NEED A BOOT / " + bf.ToUpper() + " FILE?\r\n" +
+                        "- NO! Keep your existing working SD card as-is.\r\n" +
+                        "- Arcadia runs as a non-destructive overlay and NEVER touches\r\n" +
+                        "  your bootloader, kernel, or " + bf + " files.\r\n\r\n" +
+                        "SETUP STEPS:\r\n" +
+                        "1. Click [Install Arcadia Port] on ACTIONS to download the\r\n" +
+                        "   " + d.Arch + " overlay bundle (arcadia-home, arcadia-screen,\r\n" +
+                        "   arcadia-usbhid, arcadia-bt-pad.sh, nano_j2me & 10 .arc games).\r\n" +
+                        "2. Copy the folder to your console and run: sh install-overlay.sh\r\n\r\n" +
                         "SAFETY WARNING:\r\n" +
                         "- HiChip disk/card tools (Fix Card, Restore Stock OS, Open/Close Card)\r\n" +
                         "  are disabled for safety while this profile is selected.\r\n" +

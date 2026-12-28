@@ -1,6 +1,7 @@
 # Port: R36S Allwinner A33 Clones (`GA36-MB`, ARMv7-A)
 
-> **Status: Currently working on (experimental — PC-cross-compiled only, NOT yet tested on physical Allwinner A33 hardware).**
+> **Status: VM-verified in a 512 MB Cortex-A7 ARMv7 Linux VM (`qemu-system-arm`); physical `GA36-MB` hardware testing is pending.**
+> See [`A33-COMPAT.md`](A33-COMPAT.md) for media fallback, gallery paths, USB 2nd monitor, `2×FN` Bluetooth/Wi-Fi, battery damper, and RTC auto-clock details.
 
 | Field | Value |
 |---|---|
@@ -15,6 +16,15 @@
 | J2ME Core | `bin/nano_j2me_libretro.so` (`armv7hf` + NEON hard-float interpreter; no ARM32 JIT upstream) |
 
 > **CRITICAL WARNING:** Do **NOT** flash ArkOS, dArkOS, ROCKNIX, `nzeus-deck`, or any RK3326 image onto an Allwinner A33 board. Both CPU architecture (`armv7` vs `arm64`) and boot format (`script.bin` vs Rockchip GPT/extlinux) are completely incompatible.
+
+## Boot File (`script.bin` / `.dtb`) — Not Needed
+You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your stock working EmuELEC SD card as-is — Arcadia installs as a non-destructive userspace overlay and never touches your bootloader, kernel, `script.bin`, or `.dtb` files.
+
+## Included Binaries (`bin/`, static musl zero-dependency standalone)
+- `arcadia-home`, `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `nano_j2me_libretro.so` (`armv7hf` + NEON for RetroArch) + `.info` + MIT license
+- `native/*.arc` (10 static ARMv7 C games)
+- `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)
 
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA mixer control, and display output of `arcadia-home` on Allwinner A33 have **not** been tested yet.

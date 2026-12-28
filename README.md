@@ -2,7 +2,7 @@
 
 **A shared operating environment for budget handheld gaming devices** — combining a pure-C Switch-inspired frontend, native games, emulation and J2ME (`nano_j2me`) integration, offline media/web apps, and a portable Windows companion (`Project Arcadia Manager`).
 
-> **Versions:** Released HiChip OS image: **`v2.1.5`** · Windows Manager source: **`v2.1.6.0`** (release asset upload pending).
+> **Start Here — Download the Companion App:** [**Project Arcadia Manager `v2.1.6.0`**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) · Released HiChip E3100 OS image: [**`v2.1.5`**](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5) (`nzdata.img` in [**`v2.0`**](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0)).
 
 ## 01 — Hardware Compatibility
 
@@ -12,8 +12,15 @@ Project Arcadia separates its **shared platform (`src/`)** from **hardware-speci
 | :--- | :--- | :--- | :--- |
 | **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100 · `mipsel` · 128 MB | Full OS image (`nzroot.img`) | **Hardware-tested (`v2.1.5`)** |
 | **R36S / R36H** (`R36S-V12`, Panels 0–5) | Rockchip RK3326 · `aarch64` · 1 GB | Userspace overlay only | **Currently working on (experimental — untested on hardware)** |
-| **R36S GA36-MB clone** | Allwinner A33 · `armv7hf` · 512 MB | Userspace overlay only | **Currently working on (experimental — untested on hardware)** |
+| **R36S GA36-MB clone** | Allwinner A33 · `armv7hf` · 512 MB | Userspace overlay only (static musl) | **VM-verified (512 MB Cortex-A7) · physical test pending** |
 | **RK3566 handhelds** | Rockchip RK3566 · `aarch64` · 1–2 GB | Not started | **Planned (deferred until existing 3 targets are verified)** |
+
+### Do I Need a `.dtb` / Boot File?
+- **HiChip E3100 (`R36S V2.7 clone`):**
+  - **Updating an existing Arcadia card:** **No manual file needed** — click **`Update OS (Keep Data)`** inside the Manager (automatically downloads `nzroot.img.gz` from `v2.1.5` and verifies SHA-256).
+  - **New blank SD card:** The Manager copies your console's **`cubegm\Bubbles.scr`** board file from the original SD card (read-only). Lost the original card? A built-in **`rescue-board.scr`** fallback is included.
+- **Rockchip RK3326 (`R36S / R36H`):** **No `.dtb` hunting needed** for Arcadia's overlay — keep your working ArkOS / AmberELEC / ROCKNIX / Zenith card intact. The overlay **never touches your bootloader, kernel, or `.dtb`**. *(A panel `.dtb` is only needed if you flash a full RK3326 OS image from scratch.)*
+- **Allwinner A33 (`GA36-MB` clone):** **No `script.bin` or `.dtb` needed** — keep your working stock EmuELEC SD card intact. The overlay **never touches your bootloader, kernel, or `script.bin`**.
 
 > [!WARNING]
 > **HiChip E3100, Rockchip RK3326, and Allwinner A33 are NOT interchangeable.** Never flash an RK3326 or HiChip OS image onto an Allwinner A33 board, and never run HiChip disk/boot-sector tools (`Fix Card`, `Open/Close Card`, `Restore Stock OS`) on non-HiChip cards. The Windows Manager disables those tools automatically when RK3326 or A33 is selected.
@@ -49,9 +56,9 @@ When you open **Project Arcadia Manager (`v2.1.6.0`)** for the first time (or cl
 See [`TODO.md`](TODO.md) for the live checklist of what is done, currently being worked on, and planned.
 
 ### HiChip E3100 (Hardware-tested full OS)
-1. Download **[Project Arcadia Manager.exe](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** and keep **`TARGET DEVICE`** set to **`HiChip E3100`**.
-2. **Updating an existing card:** click **Update OS (Keep Data)** (downloads `nzroot.img.gz`, checks SHA-256, preserves ROMs/saves/media).
-3. **Fresh install:** download `nzroot.img.gz` and `nzdata.img` from [**Releases**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) into `card\nzeus\`, then click **New Blank SD Card** or **Install / Reinstall OS**.
+1. Download [**`Project.Arcadia.Manager.exe` (`v2.1.6.0`)**](https://github.com/mehuljain866/Project-Arcadia/releases/latest) and select **`HiChip E3100`** on the first-run setup screen.
+2. **Updating an existing card:** click **`Update OS (Keep Data)`** (automatically downloads `nzroot.img.gz` from `v2.1.5`, checks SHA-256, and preserves ROMs/saves/media).
+3. **Fresh install / blank SD:** download `nzroot.img.gz` from [**`v2.1.5`**](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5) (extract to `nzroot.img`) and `nzdata.img` from [**`v2.0`**](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0) into `card\nzeus\`, then click **`Install / Reinstall OS`** or **`New Blank SD Card`**.
 4. Manual `.bat` scripts are also available under `tools/`.
 
 ### Rockchip RK3326 & Allwinner A33 (Experimental overlays — currently working on)
@@ -71,8 +78,8 @@ zig cc -target mipsel-linux-gnueabihf.2.31 -mcpu=mips32r2 -O2 -s -Isrc/arcadia-h
 # Rockchip RK3326 (ARM64)
 zig cc -target aarch64-linux-gnu.2.17 -mcpu=cortex_a35 -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -ldl -o ports/r36s-rk3326/bin/arcadia-home
 
-# Allwinner A33 (ARMv7 hard-float + NEON)
-zig cc -target arm-linux-gnueabihf.2.17 -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -ldl -o ports/r36s-a33/bin/arcadia-home
+# Allwinner A33 (static zero-dependency ARMv7 hard-float + NEON — works on sunxi 3.4.39 & glibc 2.36+)
+zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -o ports/r36s-a33/bin/arcadia-home
 ```
 
 Windows Manager (`csc.exe` from .NET Framework 4.x):
@@ -109,8 +116,10 @@ Project-Arcadia/
 
 ## 07 — Testing & Contributing
 
-- **HiChip E3100** is the stable reference implementation.
-- **RK3326** and **Allwinner A33** binaries are PC-cross-compiled only — real hardware boot, input, audio, and overlay install reports are very welcome via GitHub Issues.
+- **HiChip E3100** is the stable reference implementation (hardware-tested `v2.1.5`).
+- **Allwinner A33** overlay binaries are **VM-verified** inside a 512 MB Cortex-A7 (`armv7l`) Linux VM (`install-overlay.sh`, all 7 preview modes, `arcadia-perf-tune.sh`, `arcadia-bt-pad.sh`); physical `GA36-MB` hardware testing is pending.
+- **Rockchip RK3326** overlay binaries are PC-cross-compiled only; physical R36S / R36H testing is pending.
+- Real hardware boot, input, audio, and overlay install reports are very welcome via GitHub Issues.
 - Please do not submit copyrighted ROMs, `.jar` games, vendor firmware dumps, or disk images.
 
 ## 08 — Credits & License
