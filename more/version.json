@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.5.8",
+    "app_version":  "2.1.5.9",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "c65ecce28f4234c3cf400b0b5a926e3157014a579ef01353179652154d15831f",
-    "app_size":  204800,
+    "app_sha256":  "0b309e72a48addbb041fece1a6c24dcba1697c00798b1baacaf57b0575a79eab",
+    "app_size":  204288,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.5.8: Moved MODE/Release status labels into the ABOUT tab and expanded all 10 top navigation tab pills evenly across the full window width."
+    "notes":  "v2.1.5.9: Fixed black rectangle behind DARK/LIGHT MODE button (GDI+ transparent clear), removed Headless label text on CINEMA tab."
 }

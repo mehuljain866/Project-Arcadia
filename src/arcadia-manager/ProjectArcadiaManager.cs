@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.8")]
-[assembly: AssemblyFileVersion("2.1.5.8")]
+[assembly: AssemblyVersion("2.1.5.9")]
+[assembly: AssemblyFileVersion("2.1.5.9")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -111,7 +111,14 @@ namespace ProjectArcadiaManager
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : Color.White);
+            Color clearCol = Color.White;
+            Control cur = Parent;
+            while (cur != null)
+            {
+                if (cur.BackColor.A == 255 && cur.BackColor != Color.Transparent) { clearCol = cur.BackColor; break; }
+                cur = cur.Parent;
+            }
+            g.Clear(clearCol);
 
             int ox = _down ? ShadowOffset - 1 : (_hover ? 1 : 0);
             int oy = _down ? ShadowOffset - 1 : (_hover ? 1 : 0);
@@ -181,7 +188,14 @@ namespace ProjectArcadiaManager
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : Color.White);
+            Color clearCol = Color.White;
+            Control cur = Parent;
+            while (cur != null)
+            {
+                if (cur.BackColor.A == 255 && cur.BackColor != Color.Transparent) { clearCol = cur.BackColor; break; }
+                cur = cur.Parent;
+            }
+            g.Clear(clearCol);
 
             Rectangle sr = new Rectangle(5, 5, Width - 7, Height - 7);
             Rectangle br = new Rectangle(1, 1, Width - 7, Height - 7);
@@ -2432,7 +2446,7 @@ namespace ProjectArcadiaManager
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 
             _cardCinGrab = new NeoCard { Dock = DockStyle.Fill, HeaderText = "VIDEO GRABBER  ->  ARCADIAFLIX (OFFLINE)", Margin = new Padding(2, 0, 8, 2) };
-            _cinToolLbl = new Label { Location = new Point(16, 38), Size = new Size(420, 20), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Checking yt-dlp & FFmpeg (headless, zero browser windows)..." };
+            _cinToolLbl = new Label { Location = new Point(16, 38), Size = new Size(420, 20), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Checking yt-dlp & FFmpeg..." };
 
             Label uLbl = new Label { Text = "VIDEO LINK OR LOCAL FILE  (YouTube, HLS .m3u8, MP4, or pick file ->)", Location = new Point(16, 62), AutoSize = true, Font = new Font("Segoe UI", 7.5f, FontStyle.Bold) };
             _cinUrlBox = new TextBox { Location = new Point(16, 80), Size = new Size(336, 25), Font = new Font("Consolas", 8.8f) };
@@ -2528,7 +2542,7 @@ namespace ProjectArcadiaManager
             {
                 string ff = !string.IsNullOrEmpty(_ffmpegPath) ? "OK" : "MISSING";
                 string yd = !string.IsNullOrEmpty(_ytDlpPath) ? "OK" : "missing (direct/HLS only)";
-                _cinToolLbl.Text = "FFmpeg: " + ff + "   |   yt-dlp: " + yd + "   |   Headless (no popup windows)";
+                _cinToolLbl.Text = "FFmpeg: " + ff + "   |   yt-dlp: " + yd;
             }
         }
 
@@ -2740,7 +2754,7 @@ namespace ProjectArcadiaManager
 
             _cinGrabBtn.Enabled = false;
             _cinGrabBtn.Text = "GRABBING...";
-            _cinStatusLbl.Text = "Downloading headlessly (no popup windows)...";
+            _cinStatusLbl.Text = "Downloading...";
 
             Task.Run(() =>
             {
