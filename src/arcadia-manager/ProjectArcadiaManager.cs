@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.5")]
-[assembly: AssemblyFileVersion("2.1.5.5")]
+[assembly: AssemblyVersion("2.1.5.6")]
+[assembly: AssemblyFileVersion("2.1.5.6")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -323,6 +323,7 @@ namespace ProjectArcadiaManager
         private ComboBox _deckKindBox;
         private Label _deckStatusLbl, _deckTargetLbl, _deckHelpLbl;
         private NeoButton _deckApplyBtn, _deckResetBtn, _deckSaveBtn;
+        private NeoButton _deckPickAppBtn, _deckBrowseExeBtn, _deckTestAppBtn;
         private NeoButton[] _deckInsertBtns;
         private static readonly string[] _deckDialCodes = { "OFF", "VOL", "SCROLL", "MOUSE", "BRIGHT" };
         private static readonly string[] _deckDialNames = { "Off (Normal)", "PC Volume Dial", "PC Scroll Dial", "PC Mouse Cursor", "Brightness Dial" };
@@ -1216,6 +1217,12 @@ namespace ProjectArcadiaManager
             {
                 SendKeys.SendWait(step.Substring(5));
             }
+            else if (step.StartsWith("APP ", StringComparison.OrdinalIgnoreCase))
+            {
+                string appPath = step.Substring(4).Trim().Trim('"');
+                if (!string.IsNullOrEmpty(appPath))
+                    Process.Start(new ProcessStartInfo(appPath) { UseShellExecute = true });
+            }
         }
 
         private void ExecuteDeckTileOnPc(int tileIdx)
@@ -1229,6 +1236,10 @@ namespace ProjectArcadiaManager
                     if (t.Kind == "MACRO")
                     {
                         foreach (string st in t.Value.Split(';')) ExecWin32SingleStep(st);
+                    }
+                    else if (t.Kind == "APP")
+                    {
+                        ExecWin32SingleStep("APP " + t.Value);
                     }
                     else if (t.Kind == "MEDIA")
                     {
@@ -3577,7 +3588,7 @@ namespace ProjectArcadiaManager
             {
                 selLine1 = _deckTiles[_deckSelIdx].Label;
                 selTag = _deckTiles[_deckSelIdx].Kind;
-                tagCol = selTag == "MACRO" ? _th.Yellow : (selTag == "MEDIA" ? _th.Coral : _th.Sky);
+                tagCol = selTag == "MACRO" ? _th.Yellow : (selTag == "MEDIA" ? _th.Coral : (selTag == "APP" ? _th.Lime : _th.Sky));
             }
             else { selLine1 = ""; selTag = "KEY"; tagCol = _th.Sky; }
 
@@ -3768,12 +3779,17 @@ namespace ProjectArcadiaManager
             Label sLbl = new Label { Text = "SUBTITLE", Location = new Point(226, 6), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
             _deckSubBox = new TextBox { Location = new Point(226, 24), Size = new Size(204, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f) };
 
-            Label kLbl = new Label { Text = "ACTION TYPE", Location = new Point(16, 58), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckKindBox = new ComboBox { Location = new Point(16, 76), Size = new Size(414, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.0f) };
-            _deckKindBox.Items.AddRange(new object[] { "MACRO  (Sequence: keys + clicks + mouse + waits)", "KEY  (Single shortcut: <modHex> <hidHex>)", "MEDIA  (Media usage: <usageHex>)" });
+            Label kLbl = new Label { Text = "ACTION TYPE", Location = new Point(16, 56), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckKindBox = new ComboBox { Location = new Point(16, 74), Size = new Size(414, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.0f) };
+            _deckKindBox.Items.AddRange(new object[] {
+                "MACRO  (Sequence: keys + clicks + mouse + waits + app)",
+                "KEY  (Single shortcut: <modHex> <hidHex>)",
+                "MEDIA  (Media usage: <usageHex>)",
+                "APP  (Launch PC app / .exe file via Manager Deck)"
+            });
 
-            Label vLbl = new Label { Text = "COMMAND / MACRO SEQUENCE  (separate steps with ; )", Location = new Point(16, 110), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckValBox = new TextBox { Location = new Point(16, 128), Size = new Size(414, 82), Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.2f) };
+            Label vLbl = new Label { Text = "COMMAND / MACRO / APP PATH  (separate macro steps with ; )", Location = new Point(16, 106), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckValBox = new TextBox { Location = new Point(16, 124), Size = new Size(414, 62), Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.0f) };
 
             string[] insLabels = { "+ Key", "+ Type", "+ L-Click", "+ R-Click", "+ Move", "+ Scroll", "+ Wait", "+ Media" };
             string[] insSnips = { "KEY 0x01 0x06", "TYPE hello world", "CLICK 1", "CLICK 2", "MOVE 120 0", "SCROLL -3", "WAIT 200", "MEDIA 0x00CD" };
@@ -3781,24 +3797,30 @@ namespace ProjectArcadiaManager
             for (int i = 0; i < insLabels.Length; i++)
             {
                 string sn = insSnips[i];
-                NeoButton ib = new NeoButton { Text = insLabels[i], Location = new Point(16 + (i % 4) * 105, 218 + (i / 4) * 34), Size = new Size(99, 28), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+                NeoButton ib = new NeoButton { Text = insLabels[i], Location = new Point(16 + (i % 4) * 105, 194 + (i / 4) * 32), Size = new Size(99, 26), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
                 ib.Click += (s, e) => InsertDeckStep(sn);
                 _deckInsertBtns[i] = ib;
                 _deckMacroPanel.Controls.Add(ib);
             }
 
-            _deckApplyBtn = new NeoButton { Text = "APPLY TO SELECTED BUTTON", Location = new Point(16, 292), Size = new Size(414, 38) };
+            _deckPickAppBtn = new NeoButton { Text = "PICK INSTALLED APP", Location = new Point(16, 262), Size = new Size(160, 30), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _deckPickAppBtn.Click += (s, e) => OpenInstalledAppPicker();
+            _deckBrowseExeBtn = new NeoButton { Text = "BROWSE .EXE...", Location = new Point(182, 262), Size = new Size(132, 30), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _deckBrowseExeBtn.Click += (s, e) => BrowseExeForDeck();
+            _deckTestAppBtn = new NeoButton { Text = "TEST RUN", Location = new Point(320, 262), Size = new Size(110, 30), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+            _deckTestAppBtn.Click += (s, e) => TestRunCurrentDeckEditor();
+
+            _deckApplyBtn = new NeoButton { Text = "APPLY TO SELECTED BUTTON", Location = new Point(16, 300), Size = new Size(414, 36) };
             _deckApplyBtn.Click += (s, e) => ApplyDeckEditorToTile();
 
             _deckHelpLbl = new Label
             {
-                Location = new Point(16, 336), Size = new Size(414, 56), Font = new Font("Consolas", 7.7f),
-                Text = "Ops: KEY <mod> <hid> | TYPE <text> | CLICK <1=L,2=R,4=M>\r\n" +
+                Location = new Point(16, 342), Size = new Size(414, 52), Font = new Font("Consolas", 7.6f), UseMnemonic = false,
+                Text = "Ops: KEY <mod> <hid> | TYPE <text> | APP <path> | CLICK <1=L,2=R,4=M>\r\n" +
                        "     MOVE <dx> <dy> | SCROLL <dz> | WAIT <ms> | MEDIA <hex>\r\n" +
-                       "Mod: 01=Ctrl 02=Shift 04=Alt 08=Win  (combine: Ctrl+Shift=03)\r\n" +
-                       "Key: 04..1D=A..Z  28=Enter 29=Esc 2B=Tab 2C=Space 3A..45=F1..F12"
+                       "Mod: 01=Ctrl 02=Shift 04=Alt 08=Win | Key: 04..1D=A..Z 28=Enter 29=Esc"
             };
-            _deckMacroPanel.Controls.AddRange(new Control[] { lLbl, _deckLabelBox, sLbl, _deckSubBox, kLbl, _deckKindBox, vLbl, _deckValBox, _deckApplyBtn, _deckHelpLbl });
+            _deckMacroPanel.Controls.AddRange(new Control[] { lLbl, _deckLabelBox, sLbl, _deckSubBox, kLbl, _deckKindBox, vLbl, _deckValBox, _deckPickAppBtn, _deckBrowseExeBtn, _deckTestAppBtn, _deckApplyBtn, _deckHelpLbl });
 
             // Panel 2: Analog Stick Dial Config (L-STICK=100, R-STICK=101)
             _deckDialPanel = new Panel { Location = new Point(0, 34), Size = new Size(444, 396), BackColor = Color.Transparent, Visible = false };
@@ -3834,6 +3856,154 @@ namespace ProjectArcadiaManager
             p.Controls.Add(grid);
             SelectDeckTile(0);
             return p;
+        }
+
+        private List<KeyValuePair<string, string>> ScanInstalledPcApps()
+        {
+            var dict = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string[] builtIns = {
+                "Calculator|calc.exe",
+                "Command Prompt|cmd.exe",
+                "File Explorer|explorer.exe",
+                "Notepad|notepad.exe",
+                "Paint|mspaint.exe",
+                "PowerShell|powershell.exe",
+                "Settings|ms-settings:",
+                "Snipping Tool|SnippingTool.exe",
+                "Task Manager|taskmgr.exe"
+            };
+            foreach (string bi in builtIns)
+            {
+                string[] ps = bi.Split('|');
+                if (!dict.ContainsKey(ps[0])) dict[ps[0]] = ps[1];
+            }
+
+            string[] roots = {
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs)
+            };
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (string lnk in Directory.GetFiles(root, "*.lnk", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(lnk).Trim();
+                        string low = name.ToLowerInvariant();
+                        if (string.IsNullOrEmpty(name)) continue;
+                        if (low.Contains("uninstall") || low.Contains("readme") || low.Contains("help") || low.Contains("license") || low.Contains("website")) continue;
+                        if (!dict.ContainsKey(name)) dict[name] = lnk;
+                    }
+                }
+                catch { }
+            }
+            var list = new List<KeyValuePair<string, string>>();
+            foreach (var kv in dict) list.Add(kv);
+            return list;
+        }
+
+        private void ApplyPickedAppToDeckEditor(string appName, string targetPath)
+        {
+            string lbl = (appName ?? "APP").Trim().ToUpperInvariant();
+            if (lbl.Length > 18) lbl = lbl.Substring(0, 18).Trim();
+            _deckLabelBox.Text = lbl;
+            _deckSubBox.Text = "Launch App";
+            _deckKindBox.SelectedIndex = 3; // APP
+            _deckValBox.Text = targetPath;
+            _deckStatusLbl.Text = "Selected app: " + appName + ". Click [APPLY] then [SAVE & SYNC].";
+        }
+
+        private void OpenInstalledAppPicker()
+        {
+            List<KeyValuePair<string, string>> allApps = ScanInstalledPcApps();
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "Pick Installed PC App (" + allApps.Count + " found)";
+                dlg.Size = new Size(480, 520);
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false; dlg.MinimizeBox = false;
+                dlg.BackColor = _th.Card; dlg.ForeColor = _th.Text;
+
+                Label hdr = new Label { Text = "SEARCH INSTALLED APPS (Start Menu + Windows tools):", Location = new Point(14, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = _th.Text };
+                TextBox search = new TextBox { Location = new Point(14, 34), Size = new Size(436, 26), Font = new Font("Segoe UI", 9.5f), BackColor = _th.LogBg, ForeColor = _th.Text };
+                ListBox lb = new ListBox { Location = new Point(14, 68), Size = new Size(436, 356), Font = new Font("Segoe UI", 9.5f), BackColor = _th.LogBg, ForeColor = _th.Text };
+                NeoButton btnOk = new NeoButton { Text = "SELECT APP", Location = new Point(14, 432), Size = new Size(214, 38), FillColor = _th.Mint, InkColor = Color.FromArgb(17, 17, 17), BorderColor = _th.Border, ShadowColor = _th.Shadow };
+                NeoButton btnBrowse = new NeoButton { Text = "BROWSE .EXE...", Location = new Point(236, 432), Size = new Size(122, 38), FillColor = _th.Yellow, InkColor = Color.FromArgb(17, 17, 17), BorderColor = _th.Border, ShadowColor = _th.Shadow };
+                NeoButton btnCancel = new NeoButton { Text = "CANCEL", Location = new Point(364, 432), Size = new Size(86, 38), FillColor = _th.Coral, InkColor = Color.FromArgb(17, 17, 17), BorderColor = _th.Border, ShadowColor = _th.Shadow };
+
+                var shown = new List<KeyValuePair<string, string>>();
+                Action fill = () =>
+                {
+                    string q = search.Text.Trim();
+                    lb.BeginUpdate();
+                    lb.Items.Clear();
+                    shown.Clear();
+                    foreach (var kv in allApps)
+                    {
+                        if (q.Length == 0 || kv.Key.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            shown.Add(kv);
+                            lb.Items.Add(kv.Key);
+                        }
+                    }
+                    lb.EndUpdate();
+                    if (lb.Items.Count > 0) lb.SelectedIndex = 0;
+                };
+                search.TextChanged += (s, e) => fill();
+                Action commit = () =>
+                {
+                    if (lb.SelectedIndex >= 0 && lb.SelectedIndex < shown.Count)
+                    {
+                        var kv = shown[lb.SelectedIndex];
+                        ApplyPickedAppToDeckEditor(kv.Key, kv.Value);
+                        dlg.DialogResult = DialogResult.OK;
+                        dlg.Close();
+                    }
+                };
+                lb.DoubleClick += (s, e) => commit();
+                btnOk.Click += (s, e) => commit();
+                btnBrowse.Click += (s, e) => { dlg.Close(); BrowseExeForDeck(); };
+                btnCancel.Click += (s, e) => dlg.Close();
+
+                dlg.Controls.AddRange(new Control[] { hdr, search, lb, btnOk, btnBrowse, btnCancel });
+                fill();
+                dlg.ShowDialog(this);
+            }
+        }
+
+        private void BrowseExeForDeck()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "Select Executable or Shortcut to Launch";
+                ofd.Filter = "Apps & Shortcuts (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All files (*.*)|*.*";
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                {
+                    string name = Path.GetFileNameWithoutExtension(ofd.FileName);
+                    ApplyPickedAppToDeckEditor(name, ofd.FileName);
+                }
+            }
+        }
+
+        private void TestRunCurrentDeckEditor()
+        {
+            try
+            {
+                string v = _deckValBox.Text.Trim();
+                if (string.IsNullOrEmpty(v)) return;
+                if (_deckKindBox.SelectedIndex == 3)
+                    Process.Start(new ProcessStartInfo(v.Trim('"')) { UseShellExecute = true });
+                else if (_deckKindBox.SelectedIndex == 0)
+                    foreach (string st in v.Split(';')) ExecWin32SingleStep(st);
+                else if (_deckKindBox.SelectedIndex == 2)
+                    ExecWin32SingleStep("MEDIA " + v);
+                else
+                    ExecWin32SingleStep("KEY " + v);
+                _deckStatusLbl.Text = "Test ran current button action on PC.";
+            }
+            catch (Exception ex) { _deckStatusLbl.Text = "Test run failed: " + ex.Message; }
         }
 
         private void InsertDeckStep(string snippet)
@@ -3896,7 +4066,8 @@ namespace ProjectArcadiaManager
             _deckLabelBox.Text = t.Label;
             _deckSubBox.Text = t.Sub;
             _deckKindBox.SelectedIndex = t.Kind.Equals("MACRO", StringComparison.OrdinalIgnoreCase) ? 0
-                                       : t.Kind.Equals("MEDIA", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+                                       : t.Kind.Equals("MEDIA", StringComparison.OrdinalIgnoreCase) ? 2
+                                       : t.Kind.Equals("APP", StringComparison.OrdinalIgnoreCase) ? 3 : 1;
             _deckValBox.Text = t.Value;
             _deckDialPanel.Visible = false;
             _deckMacroPanel.Visible = true;
@@ -3923,7 +4094,9 @@ namespace ProjectArcadiaManager
             t.Label = _deckLabelBox.Text.Replace("|", "/").Trim();
             t.Sub = _deckSubBox.Text.Replace("|", "/").Trim();
             if (string.IsNullOrEmpty(t.Label)) t.Label = "TILE " + (_deckSelIdx + 1);
-            t.Kind = _deckKindBox.SelectedIndex == 0 ? "MACRO" : (_deckKindBox.SelectedIndex == 2 ? "MEDIA" : "KEY");
+            t.Kind = _deckKindBox.SelectedIndex == 0 ? "MACRO"
+                   : (_deckKindBox.SelectedIndex == 2 ? "MEDIA"
+                   : (_deckKindBox.SelectedIndex == 3 ? "APP" : "KEY"));
             t.Value = _deckValBox.Text.Replace("\r", " ").Replace("\n", " ").Replace("|", "/").Trim();
             RefreshDeckGridUI();
             _deckStatusLbl.Text = "Updated " + DeckControlName(_deckSelIdx) + ". Click [SAVE & SYNC] to push to device.";
@@ -3944,6 +4117,8 @@ namespace ProjectArcadiaManager
                     sb.AppendLine(t.Label + "|" + t.Sub + "|MACRO|" + t.Value);
                 else if (t.Kind == "MEDIA")
                     sb.AppendLine(t.Label + "|" + t.Sub + "|MEDIA|" + t.Value);
+                else if (t.Kind == "APP")
+                    sb.AppendLine(t.Label + "|" + t.Sub + "|APP|" + t.Value);
                 else
                 {
                     string[] parts = t.Value.Split(new[] { ' ', '|', ',' }, StringSplitOptions.RemoveEmptyEntries);
@@ -4005,6 +4180,8 @@ namespace ProjectArcadiaManager
                         _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "MACRO", Value = parts[3].Trim() };
                     else if (kind == "MEDIA")
                         _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "MEDIA", Value = parts[3].Trim() };
+                    else if (kind == "APP")
+                        _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "APP", Value = parts[3].Trim() };
                     else if (parts.Length >= 5)
                         _deckTiles[i] = new DeckTile { Label = parts[0].Trim(), Sub = parts[1].Trim(), Kind = "KEY", Value = parts[3].Trim() + " " + parts[4].Trim() };
                     else continue;
@@ -4345,6 +4522,14 @@ namespace ProjectArcadiaManager
                 if (_deckInsertBtns != null)
                     foreach (NeoButton ib in _deckInsertBtns)
                     { ib.FillColor = _th.Yellow; ib.InkColor = Color.FromArgb(17, 17, 17); ib.BorderColor = _th.Border; ib.ShadowColor = _th.Shadow; ib.Invalidate(); }
+                if (_deckPickAppBtn != null)
+                {
+                    _deckPickAppBtn.FillColor = _th.Lime; _deckPickAppBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    _deckBrowseExeBtn.FillColor = _th.Violet; _deckBrowseExeBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    _deckTestAppBtn.FillColor = _th.NeutralBtn; _deckTestAppBtn.InkColor = _th.Text;
+                    foreach (NeoButton ab in new[] { _deckPickAppBtn, _deckBrowseExeBtn, _deckTestAppBtn })
+                    { ab.BorderColor = _th.Border; ab.ShadowColor = _th.Shadow; ab.Invalidate(); }
+                }
                 foreach (TextBox tb in new[] { _deckLabelBox, _deckSubBox, _deckValBox }) { tb.BackColor = _th.LogBg; tb.ForeColor = _th.Text; }
                 _deckKindBox.BackColor = _th.LogBg; _deckKindBox.ForeColor = _th.Text;
                 if (_deckDialModeBox != null) { _deckDialModeBox.BackColor = _th.LogBg; _deckDialModeBox.ForeColor = _th.Text; }

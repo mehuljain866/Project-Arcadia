@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.5.5",
+    "app_version":  "2.1.5.6",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "320146ddc0fdd50f472db38167ae1fe87f3670dba783cee4d5bbc3f68692b6bd",
-    "app_size":  197632,
+    "app_sha256":  "f85d5762a56f24515f056657f5d52e8d63c4f15877395baf0411c84724f3c10f",
+    "app_size":  204288,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.5.5: Replaced cramped DECK grid with interactive visual R36S console map (D-Pad, A/B/X/Y, SELECT/START, no shoulder buttons) + clickable L-STICK/R-STICK dial/mouse modes (Volume, Scroll, Mouse, Brightness) saved in deck.ini."
+    "notes":  "v2.1.5.6: Added PC APP launcher to DECK tab — pick any installed app from a searchable list or browse any .exe/.lnk/.bat file, test run it, and chain APP steps inside macros."
 }
