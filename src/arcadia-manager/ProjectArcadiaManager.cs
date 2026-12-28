@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.3")]
-[assembly: AssemblyFileVersion("2.1.5.3")]
+[assembly: AssemblyVersion("2.1.5.4")]
+[assembly: AssemblyFileVersion("2.1.5.4")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -1633,8 +1633,8 @@ namespace ProjectArcadiaManager
             {
                 try
                 {
-                    string args = "-y -i \"" + src + "\" -vf \"scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,fps=30\" " +
-                                  "-c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p -b:v 700k -maxrate 900k -bufsize 1200k " +
+                    string args = "-y -i \"" + src + "\" -vf \"scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2,fps=24\" " +
+                                  "-c:v mpeg4 -q:v 6 -maxrate 650k -bufsize 1200k -pix_fmt yuv420p " +
                                   "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + outPath + "\"";
                     ProcessStartInfo psi = new ProcessStartInfo(_ffmpegPath, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
                     using (Process pr = Process.Start(psi))
@@ -2756,8 +2756,8 @@ namespace ProjectArcadiaManager
                     Directory.CreateDirectory(destDir);
 
                     string finalMp4 = Path.Combine(destDir, fileStem + ".mp4");
-                    string cArgs = "-y -i \"" + rawFile + "\" -vf \"scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:(ow-iw)/2:(oh-ih)/2,fps=30\" " +
-                                   "-c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420p -b:v 700k -maxrate 900k -bufsize 1200k " +
+                    string cArgs = "-y -i \"" + rawFile + "\" -vf \"scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2,fps=24\" " +
+                                   "-c:v mpeg4 -q:v 6 -maxrate 650k -bufsize 1200k -pix_fmt yuv420p " +
                                    "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + finalMp4 + "\"";
                     var cpsi = new ProcessStartInfo(_ffmpegPath, cArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
                     using (var pr = Process.Start(cpsi))

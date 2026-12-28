@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.5.3",
+    "app_version":  "2.1.5.4",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "e5ce83908da7f79a730d833e928c456b35f073d1d25a960d863c0b0f72215db5",
+    "app_sha256":  "460762dd605cbb3379d9c60907b97e07f652919511d04b0ade7a1f3b23aeba52",
     "app_size":  184832,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
-    "os_sha256":  "65498c956a5161acd4c8f8585027a4d580228683f321650aa5daf647ac483605",
-    "os_size_gz":  514762424,
-    "notes":  "v2.1.5: ArcadiaFlix cover-cropped hero banner \u0026 screenshots (mplayer built-in), Controller profiles/layouts/turbo, auto-connect PC 2nd Screen (192.168.77.1:7474) + live Deck macros, local Cinema import \u0026 README v2.x changelog."
+    "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
+    "os_size_gz":  514749921,
+    "notes":  "v2.1.5.4: Fixed video playback (removed -cache fork, -identify double-launch \u0026 -hardframedrop in nzeus-video; switched Manager converter/Cinema to fast 480x360 MPEG-4 @ 24fps for smooth 900 MHz MIPS playback) + FFmpeg auto-installer \u0026 Open Card fix."
 }
