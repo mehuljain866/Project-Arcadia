@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,8 +11,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.5.4")]
-[assembly: AssemblyFileVersion("2.1.5.4")]
+[assembly: AssemblyVersion("2.1.5.5")]
+[assembly: AssemblyFileVersion("2.1.5.5")]
 [assembly: AssemblyInformationalVersion("2.1.5")]
 
 namespace ProjectArcadiaManager
@@ -300,16 +300,32 @@ namespace ProjectArcadiaManager
         private NeoCard _cardVideoConv, _cardWpMaker;
         private NeoCard _cardDeckGrid, _cardDeckEdit;
 
-        // Custom Stream Deck Macro Editor state
+        // Custom Stream Deck Macro Editor & Visual R36S Console Map state
         private class DeckTile { public string Label = "", Sub = "", Kind = "KEY", Value = "0x00 0x00"; }
+        private class DeckHitZone { public int Id; public string Name; public Rectangle Rect; public bool IsCircle; public Color Accent; }
+        private class DeckConsoleCanvas : Panel
+        {
+            public DeckConsoleCanvas() { DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.Hand; }
+        }
         private List<DeckTile> _deckTiles = new List<DeckTile>();
-        private NeoButton[] _deckTileBtns = new NeoButton[12];
-        private int _deckSelIdx = 0;
+        private DeckConsoleCanvas _deckConsoleCanvas;
+        private List<DeckHitZone> _deckHitZones = new List<DeckHitZone>();
+        private int _deckHoverId = -1;
+        private NeoButton[] _deckExtraBtns = new NeoButton[2]; // tiles 6 & 7 (extra slots)
+        private int _deckSelIdx = 0; // 0..11 = button tiles, 100 = L-STICK, 101 = R-STICK
+        private string _deckLStickDial = "VOL";
+        private string _deckRStickDial = "MOUSE";
+        private Panel _deckMacroPanel, _deckDialPanel;
+        private Label _deckDialTitleLbl, _deckDialDescLbl, _deckDialNoteLbl;
+        private ComboBox _deckDialModeBox;
+        private NeoButton _deckDialApplyBtn;
         private TextBox _deckLabelBox, _deckSubBox, _deckValBox;
         private ComboBox _deckKindBox;
         private Label _deckStatusLbl, _deckTargetLbl, _deckHelpLbl;
         private NeoButton _deckApplyBtn, _deckResetBtn, _deckSaveBtn;
         private NeoButton[] _deckInsertBtns;
+        private static readonly string[] _deckDialCodes = { "OFF", "VOL", "SCROLL", "MOUSE", "BRIGHT" };
+        private static readonly string[] _deckDialNames = { "Off (Normal)", "PC Volume Dial", "PC Scroll Dial", "PC Mouse Cursor", "Brightness Dial" };
 
         // PC 2nd Screen Mirror state + Auto-Connect + Live Deck Macros over TCP
         private volatile bool _scrRunning = false;
@@ -3403,50 +3419,361 @@ namespace ProjectArcadiaManager
             };
         }
 
+        private static string DeckControlName(int id)
+        {
+            switch (id)
+            {
+                case 0: return "A BUTTON";
+                case 1: return "B BUTTON";
+                case 2: return "X BUTTON";
+                case 3: return "Y BUTTON";
+                case 4: return "SELECT";
+                case 5: return "START";
+                case 6: return "EXTRA 7";
+                case 7: return "EXTRA 8";
+                case 8: return "D-PAD UP";
+                case 9: return "D-PAD DOWN";
+                case 10: return "D-PAD LEFT";
+                case 11: return "D-PAD RIGHT";
+                case 100: return "L-STICK DIAL";
+                case 101: return "R-STICK DIAL";
+                default: return "TILE " + (id + 1);
+            }
+        }
+
+        private static int DialCodeToIndex(string code)
+        {
+            for (int i = 0; i < _deckDialCodes.Length; i++)
+                if (string.Equals(_deckDialCodes[i], code, StringComparison.OrdinalIgnoreCase)) return i;
+            return 0;
+        }
+
+        private static string DialShortTag(string code)
+        {
+            switch ((code ?? "OFF").ToUpperInvariant())
+            {
+                case "VOL": return "VOL";
+                case "SCROLL": return "SCRL";
+                case "MOUSE": return "MOUSE";
+                case "BRIGHT": return "BRT";
+                default: return "OFF";
+            }
+        }
+
+        private static string DialDescription(string code)
+        {
+            switch ((code ?? "OFF").ToUpperInvariant())
+            {
+                case "VOL": return "Tilt stick up/down or rotate to adjust Windows master volume.";
+                case "SCROLL": return "Use the analog stick as a smooth vertical/horizontal scroll wheel.";
+                case "MOUSE": return "Move the PC mouse cursor smoothly using this analog stick.";
+                case "BRIGHT": return "Adjust display brightness steps up/down when supported on PC.";
+                default: return "Stick stays in standard mode with no Deck dial action assigned.";
+            }
+        }
+
+        private void BuildDeckHitZones()
+        {
+            _deckHitZones.Clear();
+            // Centered vertical R36S silhouette occupies x=116..314 (w=198), y=10..296 (h=286) inside 432x314 canvas
+            // D-Pad (left, top): UP=8, DOWN=9, LEFT=10, RIGHT=11
+            _deckHitZones.Add(new DeckHitZone { Id = 8, Name = "▲", Rect = new Rectangle(154, 152, 26, 26), IsCircle = false, Accent = Color.FromArgb(255, 138, 128) });
+            _deckHitZones.Add(new DeckHitZone { Id = 9, Name = "▼", Rect = new Rectangle(154, 204, 26, 26), IsCircle = false, Accent = Color.FromArgb(255, 138, 128) });
+            _deckHitZones.Add(new DeckHitZone { Id = 10, Name = "◄", Rect = new Rectangle(128, 178, 26, 26), IsCircle = false, Accent = Color.FromArgb(255, 138, 128) });
+            _deckHitZones.Add(new DeckHitZone { Id = 11, Name = "►", Rect = new Rectangle(180, 178, 26, 26), IsCircle = false, Accent = Color.FromArgb(255, 138, 128) });
+
+            // Face buttons (right, top): Y=3, X=2, A=0, B=1
+            _deckHitZones.Add(new DeckHitZone { Id = 3, Name = "Y", Rect = new Rectangle(248, 152, 26, 26), IsCircle = true, Accent = Color.FromArgb(255, 224, 102) });
+            _deckHitZones.Add(new DeckHitZone { Id = 2, Name = "X", Rect = new Rectangle(222, 178, 26, 26), IsCircle = true, Accent = Color.FromArgb(116, 192, 252) });
+            _deckHitZones.Add(new DeckHitZone { Id = 0, Name = "A", Rect = new Rectangle(274, 178, 26, 26), IsCircle = true, Accent = Color.FromArgb(255, 135, 135) });
+            _deckHitZones.Add(new DeckHitZone { Id = 1, Name = "B", Rect = new Rectangle(248, 204, 26, 26), IsCircle = true, Accent = Color.FromArgb(140, 233, 154) });
+
+            // System pills (center): SELECT=4, START=5
+            _deckHitZones.Add(new DeckHitZone { Id = 4, Name = "SEL", Rect = new Rectangle(186, 232, 26, 16), IsCircle = false, Accent = Color.FromArgb(208, 191, 255) });
+            _deckHitZones.Add(new DeckHitZone { Id = 5, Name = "STA", Rect = new Rectangle(218, 232, 26, 16), IsCircle = false, Accent = Color.FromArgb(255, 224, 102) });
+
+            // Analog Sticks (bottom): L-STICK=100, R-STICK=101
+            _deckHitZones.Add(new DeckHitZone { Id = 100, Name = "L", Rect = new Rectangle(146, 248, 36, 36), IsCircle = true, Accent = Color.FromArgb(150, 242, 215) });
+            _deckHitZones.Add(new DeckHitZone { Id = 101, Name = "R", Rect = new Rectangle(248, 248, 36, 36), IsCircle = true, Accent = Color.FromArgb(116, 192, 252) });
+        }
+
+        private int HitTestDeckConsole(Point pt)
+        {
+            for (int i = _deckHitZones.Count - 1; i >= 0; i--)
+            {
+                DeckHitZone z = _deckHitZones[i];
+                if (z.IsCircle)
+                {
+                    float cx = z.Rect.X + z.Rect.Width / 2f;
+                    float cy = z.Rect.Y + z.Rect.Height / 2f;
+                    float r = z.Rect.Width / 2f + 2f;
+                    float dx = pt.X - cx, dy = pt.Y - cy;
+                    if (dx * dx + dy * dy <= r * r) return z.Id;
+                }
+                else if (z.Rect.Contains(pt)) return z.Id;
+            }
+            return -1;
+        }
+
+        private void PaintDeckConsole(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            g.Clear(_th.Card);
+
+            // Subtle blueprint grid in canvas background
+            using (Pen gp = new Pen(Color.FromArgb(_th.Dark ? 22 : 16, _th.Border), 1))
+            {
+                for (int x = 0; x < _deckConsoleCanvas.Width; x += 22) g.DrawLine(gp, x, 0, x, _deckConsoleCanvas.Height);
+                for (int y = 0; y < _deckConsoleCanvas.Height; y += 22) g.DrawLine(gp, 0, y, _deckConsoleCanvas.Width, y);
+            }
+
+            // Handheld body (no shoulder buttons — only face, D-Pad, Select/Start, and sticks)
+            Rectangle body = new Rectangle(116, 8, 198, 282);
+            Rectangle shadow = new Rectangle(body.X + 5, body.Y + 5, body.Width, body.Height);
+            Color bodyCol = _th.Dark ? Color.FromArgb(46, 50, 62) : Color.FromArgb(38, 42, 52);
+            using (GraphicsPath sp = MakeRoundedRect(shadow, 18))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(_th.Dark ? 120 : 210, _th.Shadow)))
+                g.FillPath(sb, sp);
+            using (GraphicsPath bp = MakeRoundedRect(body, 18))
+            using (SolidBrush bb = new SolidBrush(bodyCol))
+            using (Pen bpen = new Pen(_th.Border, 3))
+            {
+                g.FillPath(bb, bp);
+                g.DrawPath(bpen, bp);
+            }
+
+            // Mini LCD Screen showing currently selected control + mapping
+            Rectangle bezel = new Rectangle(132, 24, 166, 114);
+            using (GraphicsPath bzp = MakeRoundedRect(bezel, 8))
+            using (SolidBrush bzb = new SolidBrush(Color.FromArgb(15, 17, 22)))
+            using (Pen bzpen = new Pen(Color.FromArgb(80, 86, 102), 1.5f))
+            {
+                g.FillPath(bzb, bzp);
+                g.DrawPath(bzpen, bzp);
+            }
+
+            Rectangle scr = new Rectangle(140, 32, 150, 98);
+            using (SolidBrush sbg = new SolidBrush(Color.FromArgb(20, 26, 36)))
+                g.FillRectangle(sbg, scr);
+
+            string selTitle = DeckControlName(_deckSelIdx);
+            string selLine1, selTag;
+            Color tagCol;
+            if (_deckSelIdx == 100)
+            {
+                selLine1 = _deckDialNames[DialCodeToIndex(_deckLStickDial)];
+                selTag = "DIAL";
+                tagCol = _th.Mint;
+            }
+            else if (_deckSelIdx == 101)
+            {
+                selLine1 = _deckDialNames[DialCodeToIndex(_deckRStickDial)];
+                selTag = "DIAL";
+                tagCol = _th.Sky;
+            }
+            else if (_deckSelIdx >= 0 && _deckSelIdx < _deckTiles.Count)
+            {
+                selLine1 = _deckTiles[_deckSelIdx].Label;
+                selTag = _deckTiles[_deckSelIdx].Kind;
+                tagCol = selTag == "MACRO" ? _th.Yellow : (selTag == "MEDIA" ? _th.Coral : _th.Sky);
+            }
+            else { selLine1 = ""; selTag = "KEY"; tagCol = _th.Sky; }
+
+            using (Font fTop = new Font("Segoe UI", 7.2f, FontStyle.Bold))
+            using (Font fMain = new Font("Segoe UI", 10.2f, FontStyle.Bold))
+            using (Font fSub = new Font("Segoe UI", 7.2f))
+            using (SolidBrush wb = new SolidBrush(Color.White))
+            using (SolidBrush mb = new SolidBrush(Color.FromArgb(180, 190, 206)))
+            using (SolidBrush tb = new SolidBrush(tagCol))
+            {
+                g.DrawString("SELECTED", fTop, mb, scr.X + 8, scr.Y + 8);
+                Rectangle pill = new Rectangle(scr.Right - 50, scr.Y + 7, 42, 15);
+                using (SolidBrush pb = new SolidBrush(tagCol)) g.FillRectangle(pb, pill);
+                using (SolidBrush pbInk = new SolidBrush(Color.FromArgb(17, 17, 17)))
+                {
+                    StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString(selTag, fTop, pbInk, pill, sf);
+                }
+                g.DrawString(selTitle, fTop, tb, scr.X + 8, scr.Y + 28);
+                RectangleF mainRect = new RectangleF(scr.X + 8, scr.Y + 46, scr.Width - 16, 28);
+                StringFormat sfMain = new StringFormat { Trimming = StringTrimming.EllipsisCharacter };
+                g.DrawString(selLine1, fMain, wb, mainRect, sfMain);
+                string hint = (_deckSelIdx >= 100) ? "Dial mode on right ->" : "Click any button to map";
+                g.DrawString(hint, fSub, mb, scr.X + 8, scr.Y + 78);
+            }
+
+            // Speaker grille dots in center above Select/Start
+            using (SolidBrush db = new SolidBrush(Color.FromArgb(95, 102, 118)))
+            {
+                for (int r = 0; r < 2; r++)
+                    for (int c = 0; c < 4; c++)
+                        g.FillEllipse(db, 198 + c * 9, 178 + r * 8, 4, 4);
+            }
+
+            // D-pad center hub
+            using (SolidBrush hub = new SolidBrush(Color.FromArgb(24, 27, 34)))
+                g.FillRectangle(hub, 154, 178, 26, 26);
+
+            // Draw interactive buttons & analog sticks
+            StringFormat center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            foreach (DeckHitZone z in _deckHitZones)
+            {
+                bool isSel = (z.Id == _deckSelIdx);
+                bool isHover = (z.Id == _deckHoverId);
+                bool isStick = (z.Id == 100 || z.Id == 101);
+                Color fill = isSel ? z.Accent : (isHover ? ControlPaint.Light(z.Accent, 0.25f) : (isStick ? Color.FromArgb(62, 66, 78) : Color.FromArgb(28, 31, 38)));
+                Color ink = isSel ? Color.FromArgb(17, 17, 17) : (isHover ? Color.FromArgb(17, 17, 17) : Color.White);
+
+                if (isSel)
+                {
+                    Rectangle ring = Rectangle.Inflate(z.Rect, 4, 4);
+                    using (Pen rp = new Pen(z.Accent, 2.5f))
+                    {
+                        if (z.IsCircle) g.DrawEllipse(rp, ring);
+                        else g.DrawRectangle(rp, ring);
+                    }
+                }
+
+                using (SolidBrush fb = new SolidBrush(fill))
+                using (Pen bp = new Pen(Color.FromArgb(12, 12, 14), 2))
+                {
+                    if (z.IsCircle)
+                    {
+                        g.FillEllipse(fb, z.Rect);
+                        g.DrawEllipse(bp, z.Rect);
+                        if (isStick)
+                        {
+                            Rectangle inner = Rectangle.Inflate(z.Rect, -7, -7);
+                            using (Pen ip = new Pen(isSel ? Color.FromArgb(17, 17, 17) : Color.FromArgb(130, 138, 152), 1.5f))
+                                g.DrawEllipse(ip, inner);
+                        }
+                    }
+                    else
+                    {
+                        using (GraphicsPath zp = MakeRoundedRect(z.Rect, 4))
+                        {
+                            g.FillPath(fb, zp);
+                            g.DrawPath(bp, zp);
+                        }
+                    }
+                }
+                using (Font f = new Font("Segoe UI", z.Id == 4 || z.Id == 5 ? 6.0f : (isStick ? 7.8f : 8.2f), FontStyle.Bold))
+                using (SolidBrush ib = new SolidBrush(ink))
+                    g.DrawString(z.Name, f, ib, z.Rect, center);
+            }
+
+            // Callout labels beside the console pointing to the sticks & button groups
+            using (Font fCap = new Font("Segoe UI", 7.2f, FontStyle.Bold))
+            using (Font fSub = new Font("Segoe UI", 6.8f))
+            using (SolidBrush tb = new SolidBrush(_th.Text))
+            using (SolidBrush mb = new SolidBrush(_th.Muted))
+            using (SolidBrush lCol = new SolidBrush(_th.Dark ? _th.Mint : Color.FromArgb(14, 116, 90)))
+            using (SolidBrush rCol = new SolidBrush(_th.Dark ? _th.Sky : Color.FromArgb(24, 100, 171)))
+            using (Pen lp = new Pen(_th.Muted, 1f) { DashStyle = DashStyle.Dot })
+            {
+                g.DrawLine(lp, 84, 191, 126, 191);
+                g.DrawString("D-PAD", fCap, tb, 14, 180);
+                g.DrawString("4 hotkeys", fSub, mb, 14, 193);
+
+                g.DrawLine(lp, 302, 191, 332, 191);
+                g.DrawString("FACE (A/B/X/Y)", fCap, tb, 334, 180);
+                g.DrawString("4 hotkeys", fSub, mb, 334, 193);
+
+                g.DrawLine(lp, 94, 266, 144, 266);
+                g.DrawString("L-STICK DIAL", fCap, tb, 14, 254);
+                g.DrawString(DialShortTag(_deckLStickDial), fCap, lCol, 14, 268);
+
+                g.DrawLine(lp, 286, 266, 332, 266);
+                g.DrawString("R-STICK DIAL", fCap, tb, 334, 254);
+                g.DrawString(DialShortTag(_deckRStickDial), fCap, rCol, 334, 268);
+
+                g.DrawString("No shoulder buttons (L1/R1/L2/R2 stay free)", fSub, mb, 114, 299);
+            }
+        }
+
+        private GraphicsPath MakeRoundedRect(Rectangle r, int radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            int d = radius * 2;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         private Panel BuildDeckPage()
         {
             InitDefaultDeckTiles();
+            BuildDeckHitZones();
             Panel p = new Panel { Dock = DockStyle.Fill };
             TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 
-            _cardDeckGrid = new NeoCard { Dock = DockStyle.Fill, HeaderText = "STREAM DECK TILES (12 HOTKEYS)", Margin = new Padding(2, 0, 8, 2) };
-            _deckTargetLbl = new Label { Location = new Point(16, 40), Size = new Size(420, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Click a tile to edit. Sync writes Games\\deck.ini." };
+            _cardDeckGrid = new NeoCard { Dock = DockStyle.Fill, HeaderText = "VISUAL R36S CONSOLE MAP", Margin = new Padding(2, 0, 8, 2) };
+            _deckTargetLbl = new Label { Location = new Point(16, 40), Size = new Size(430, 20), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "Click any button or analog stick on the R36S to map it." };
             _cardDeckGrid.Controls.Add(_deckTargetLbl);
 
-            TableLayoutPanel tiles = new TableLayoutPanel { Location = new Point(14, 68), Size = new Size(432, 344), ColumnCount = 4, RowCount = 3 };
-            for (int c = 0; c < 4; c++) tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-            for (int r = 0; r < 3; r++) tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
-            for (int i = 0; i < 12; i++)
+            _deckConsoleCanvas = new DeckConsoleCanvas { Location = new Point(14, 62), Size = new Size(432, 314) };
+            _deckConsoleCanvas.Paint += PaintDeckConsole;
+            _deckConsoleCanvas.MouseMove += (s, e) =>
             {
-                int idx = i;
-                NeoButton tb = new NeoButton { Dock = DockStyle.Fill, Margin = new Padding(4), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
-                tb.Click += (s, e) => SelectDeckTile(idx);
-                _deckTileBtns[i] = tb;
-                tiles.Controls.Add(tb, i % 4, i / 4);
+                int hit = HitTestDeckConsole(e.Location);
+                if (hit != _deckHoverId) { _deckHoverId = hit; _deckConsoleCanvas.Invalidate(); }
+            };
+            _deckConsoleCanvas.MouseLeave += (s, e) =>
+            {
+                if (_deckHoverId != -1) { _deckHoverId = -1; _deckConsoleCanvas.Invalidate(); }
+            };
+            _deckConsoleCanvas.MouseClick += (s, e) =>
+            {
+                int hit = HitTestDeckConsole(e.Location);
+                if (hit != -1) SelectDeckTile(hit);
+            };
+            _cardDeckGrid.Controls.Add(_deckConsoleCanvas);
+
+            for (int k = 0; k < 2; k++)
+            {
+                int slotIdx = 6 + k;
+                NeoButton eb = new NeoButton { Location = new Point(16 + k * 218, 382), Size = new Size(212, 34), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+                eb.Click += (s, e) => SelectDeckTile(slotIdx);
+                _deckExtraBtns[k] = eb;
+                _cardDeckGrid.Controls.Add(eb);
             }
-            _cardDeckGrid.Controls.Add(tiles);
 
             _deckSaveBtn = new NeoButton { Text = "SAVE & SYNC DECK.INI TO CONSOLE / SD", Location = new Point(16, 424), Size = new Size(288, 40) };
             _deckSaveBtn.Click += (s, e) => SaveDeckIniToDevice();
             _deckResetBtn = new NeoButton { Text = "RESET DEFAULTS", Location = new Point(312, 424), Size = new Size(134, 40) };
-            _deckResetBtn.Click += (s, e) => { InitDefaultDeckTiles(); RefreshDeckGridUI(); SelectDeckTile(_deckSelIdx); _deckStatusLbl.Text = "Reset to 12 default tiles (click Save & Sync to apply)."; };
+            _deckResetBtn.Click += (s, e) =>
+            {
+                InitDefaultDeckTiles();
+                _deckLStickDial = "VOL";
+                _deckRStickDial = "MOUSE";
+                SelectDeckTile(_deckSelIdx);
+                _deckStatusLbl.Text = "Reset buttons & stick dials to defaults (click Save & Sync to apply).";
+            };
             _cardDeckGrid.Controls.Add(_deckSaveBtn);
             _cardDeckGrid.Controls.Add(_deckResetBtn);
 
-            _cardDeckEdit = new NeoCard { Dock = DockStyle.Fill, HeaderText = "MACRO EDITOR (AUTOHOTKEY-STYLE)", Margin = new Padding(8, 0, 2, 2) };
-            Label lLbl = new Label { Text = "TILE LABEL", Location = new Point(16, 40), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckLabelBox = new TextBox { Location = new Point(16, 58), Size = new Size(196, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f, FontStyle.Bold) };
-            Label sLbl = new Label { Text = "SUBTITLE", Location = new Point(226, 40), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckSubBox = new TextBox { Location = new Point(226, 58), Size = new Size(204, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f) };
+            _cardDeckEdit = new NeoCard { Dock = DockStyle.Fill, HeaderText = "BUTTON MACRO EDITOR", Margin = new Padding(8, 0, 2, 2) };
 
-            Label kLbl = new Label { Text = "ACTION TYPE", Location = new Point(16, 92), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckKindBox = new ComboBox { Location = new Point(16, 110), Size = new Size(414, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.0f) };
+            // Panel 1: Standard Button Macro Editor (tiles 0..11)
+            _deckMacroPanel = new Panel { Location = new Point(0, 34), Size = new Size(444, 396), BackColor = Color.Transparent };
+            Label lLbl = new Label { Text = "BUTTON LABEL", Location = new Point(16, 6), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckLabelBox = new TextBox { Location = new Point(16, 24), Size = new Size(196, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f, FontStyle.Bold) };
+            Label sLbl = new Label { Text = "SUBTITLE", Location = new Point(226, 6), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckSubBox = new TextBox { Location = new Point(226, 24), Size = new Size(204, 25), MaxLength = 18, Font = new Font("Segoe UI", 9.0f) };
+
+            Label kLbl = new Label { Text = "ACTION TYPE", Location = new Point(16, 58), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckKindBox = new ComboBox { Location = new Point(16, 76), Size = new Size(414, 25), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.0f) };
             _deckKindBox.Items.AddRange(new object[] { "MACRO  (Sequence: keys + clicks + mouse + waits)", "KEY  (Single shortcut: <modHex> <hidHex>)", "MEDIA  (Media usage: <usageHex>)" });
 
-            Label vLbl = new Label { Text = "COMMAND / MACRO SEQUENCE  (separate steps with ; )", Location = new Point(16, 144), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
-            _deckValBox = new TextBox { Location = new Point(16, 162), Size = new Size(414, 82), Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.2f) };
+            Label vLbl = new Label { Text = "COMMAND / MACRO SEQUENCE  (separate steps with ; )", Location = new Point(16, 110), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            _deckValBox = new TextBox { Location = new Point(16, 128), Size = new Size(414, 82), Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.2f) };
 
             string[] insLabels = { "+ Key", "+ Type", "+ L-Click", "+ R-Click", "+ Move", "+ Scroll", "+ Wait", "+ Media" };
             string[] insSnips = { "KEY 0x01 0x06", "TYPE hello world", "CLICK 1", "CLICK 2", "MOVE 120 0", "SCROLL -3", "WAIT 200", "MEDIA 0x00CD" };
@@ -3454,31 +3781,57 @@ namespace ProjectArcadiaManager
             for (int i = 0; i < insLabels.Length; i++)
             {
                 string sn = insSnips[i];
-                NeoButton ib = new NeoButton { Text = insLabels[i], Location = new Point(16 + (i % 4) * 105, 252 + (i / 4) * 34), Size = new Size(99, 28), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
+                NeoButton ib = new NeoButton { Text = insLabels[i], Location = new Point(16 + (i % 4) * 105, 218 + (i / 4) * 34), Size = new Size(99, 28), Font = new Font("Segoe UI", 7.8f, FontStyle.Bold) };
                 ib.Click += (s, e) => InsertDeckStep(sn);
                 _deckInsertBtns[i] = ib;
-                _cardDeckEdit.Controls.Add(ib);
+                _deckMacroPanel.Controls.Add(ib);
             }
 
-            _deckApplyBtn = new NeoButton { Text = "APPLY TO SELECTED TILE", Location = new Point(16, 326), Size = new Size(414, 38) };
+            _deckApplyBtn = new NeoButton { Text = "APPLY TO SELECTED BUTTON", Location = new Point(16, 292), Size = new Size(414, 38) };
             _deckApplyBtn.Click += (s, e) => ApplyDeckEditorToTile();
 
             _deckHelpLbl = new Label
             {
-                Location = new Point(16, 372), Size = new Size(414, 58), Font = new Font("Consolas", 7.8f),
+                Location = new Point(16, 336), Size = new Size(414, 56), Font = new Font("Consolas", 7.7f),
                 Text = "Ops: KEY <mod> <hid> | TYPE <text> | CLICK <1=L,2=R,4=M>\r\n" +
                        "     MOVE <dx> <dy> | SCROLL <dz> | WAIT <ms> | MEDIA <hex>\r\n" +
                        "Mod: 01=Ctrl 02=Shift 04=Alt 08=Win  (combine: Ctrl+Shift=03)\r\n" +
                        "Key: 04..1D=A..Z  28=Enter 29=Esc 2B=Tab 2C=Space 3A..45=F1..F12"
             };
-            _deckStatusLbl = new Label { Location = new Point(16, 434), Size = new Size(414, 36), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Tip: Press FN+START inside Controller app to switch Pad <-> Deck." };
+            _deckMacroPanel.Controls.AddRange(new Control[] { lLbl, _deckLabelBox, sLbl, _deckSubBox, kLbl, _deckKindBox, vLbl, _deckValBox, _deckApplyBtn, _deckHelpLbl });
 
-            _cardDeckEdit.Controls.AddRange(new Control[] { lLbl, _deckLabelBox, sLbl, _deckSubBox, kLbl, _deckKindBox, vLbl, _deckValBox, _deckApplyBtn, _deckHelpLbl, _deckStatusLbl });
+            // Panel 2: Analog Stick Dial Config (L-STICK=100, R-STICK=101)
+            _deckDialPanel = new Panel { Location = new Point(0, 34), Size = new Size(444, 396), BackColor = Color.Transparent, Visible = false };
+            _deckDialTitleLbl = new Label { Location = new Point(16, 12), Size = new Size(414, 24), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Text = "LEFT ANALOG STICK (L-STICK)" };
+            Label dModeLbl = new Label { Location = new Point(16, 48), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Bold), Text = "DIAL / CURSOR MODE" };
+            _deckDialModeBox = new ComboBox { Location = new Point(16, 68), Size = new Size(414, 28), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            _deckDialModeBox.Items.AddRange(_deckDialNames);
+            _deckDialModeBox.SelectedIndexChanged += (s, e) =>
+            {
+                if (_deckDialModeBox.SelectedIndex >= 0 && _deckDialDescLbl != null)
+                    _deckDialDescLbl.Text = DialDescription(_deckDialCodes[_deckDialModeBox.SelectedIndex]);
+            };
+
+            _deckDialDescLbl = new Label { Location = new Point(16, 108), Size = new Size(414, 48), Font = new Font("Segoe UI", 9.0f), Text = DialDescription("VOL") };
+            _deckDialApplyBtn = new NeoButton { Text = "APPLY DIAL MODE TO STICK", Location = new Point(16, 168), Size = new Size(414, 40) };
+            _deckDialApplyBtn.Click += (s, e) => ApplyDeckDialToStick();
+
+            _deckDialNoteLbl = new Label
+            {
+                Location = new Point(16, 224), Size = new Size(414, 148), Font = new Font("Segoe UI", 8.5f),
+                BorderStyle = BorderStyle.FixedSingle, Padding = new Padding(10), UseMnemonic = false,
+                Text = "HARDWARE NOTE (R36S V2.7 CLONE):\r\n\r\n" +
+                       "The R36S V2.7 clone PCB wires the analog sticks in parallel with the D-Pad and ABXY digital traces (no separate EV_ABS analog sensor).\r\n\r\n" +
+                       "Dial & mouse modes are saved in deck.ini as # DIAL|LSTICK / # DIAL|RSTICK directives and activate when real EV_ABS sticks are present or over live Manager Deck."
+            };
+            _deckDialPanel.Controls.AddRange(new Control[] { _deckDialTitleLbl, dModeLbl, _deckDialModeBox, _deckDialDescLbl, _deckDialApplyBtn, _deckDialNoteLbl });
+
+            _deckStatusLbl = new Label { Location = new Point(16, 434), Size = new Size(414, 36), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "Tip: Press FN+START inside Controller app to switch Pad <-> Deck." };
+            _cardDeckEdit.Controls.AddRange(new Control[] { _deckMacroPanel, _deckDialPanel, _deckStatusLbl });
 
             grid.Controls.Add(_cardDeckGrid, 0, 0);
             grid.Controls.Add(_cardDeckEdit, 1, 0);
             p.Controls.Add(grid);
-            RefreshDeckGridUI();
             SelectDeckTile(0);
             return p;
         }
@@ -3494,37 +3847,78 @@ namespace ProjectArcadiaManager
 
         private void RefreshDeckGridUI()
         {
-            if (_deckTileBtns == null) return;
-            Color[] cols = { _th.Sky, _th.Sky, _th.Sky, _th.Coral, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Coral, _th.Coral, _th.Lime, _th.Mint };
-            for (int i = 0; i < 12; i++)
+            if (_deckConsoleCanvas != null)
             {
-                if (_deckTileBtns[i] == null) continue;
-                DeckTile t = _deckTiles[i];
-                _deckTileBtns[i].Text = (i + 1) + ". " + t.Label + "\n[" + t.Kind + "] " + t.Sub;
-                bool sel = (i == _deckSelIdx);
-                _deckTileBtns[i].FillColor = sel ? cols[i] : _th.NeutralBtn;
-                _deckTileBtns[i].InkColor = sel ? Color.FromArgb(17, 17, 17) : _th.Text;
-                _deckTileBtns[i].BorderColor = _th.Border;
-                _deckTileBtns[i].ShadowColor = _th.Shadow;
-                _deckTileBtns[i].Invalidate();
+                _deckConsoleCanvas.BackColor = _th.Card;
+                _deckConsoleCanvas.Invalidate();
+            }
+            if (_deckExtraBtns != null)
+            {
+                Color[] cols = { _th.Mint, _th.Sky };
+                for (int k = 0; k < 2; k++)
+                {
+                    if (_deckExtraBtns[k] == null) continue;
+                    int idx = 6 + k;
+                    DeckTile t = _deckTiles[idx];
+                    bool sel = (_deckSelIdx == idx);
+                    _deckExtraBtns[k].Text = "EXTRA " + (idx + 1) + ": " + t.Label + " [" + t.Kind + "]";
+                    _deckExtraBtns[k].FillColor = sel ? cols[k] : _th.NeutralBtn;
+                    _deckExtraBtns[k].InkColor = sel ? Color.FromArgb(17, 17, 17) : _th.Text;
+                    _deckExtraBtns[k].BorderColor = _th.Border;
+                    _deckExtraBtns[k].ShadowColor = _th.Shadow;
+                    _deckExtraBtns[k].Invalidate();
+                }
             }
         }
 
         private void SelectDeckTile(int idx)
         {
+            if (idx == 100 || idx == 101)
+            {
+                _deckSelIdx = idx;
+                bool isLeft = (idx == 100);
+                string cur = isLeft ? _deckLStickDial : _deckRStickDial;
+                _cardDeckEdit.HeaderText = "ANALOG STICK DIAL — " + (isLeft ? "L-STICK" : "R-STICK");
+                _cardDeckEdit.Invalidate();
+                _deckDialTitleLbl.Text = isLeft ? "LEFT ANALOG STICK (L-STICK)" : "RIGHT ANALOG STICK (R-STICK)";
+                _deckDialModeBox.SelectedIndex = DialCodeToIndex(cur);
+                _deckDialDescLbl.Text = DialDescription(cur);
+                _deckMacroPanel.Visible = false;
+                _deckDialPanel.Visible = true;
+                RefreshDeckGridUI();
+                return;
+            }
             if (idx < 0 || idx >= _deckTiles.Count) return;
             _deckSelIdx = idx;
             DeckTile t = _deckTiles[idx];
+            _cardDeckEdit.HeaderText = "MACRO EDITOR — " + DeckControlName(idx);
+            _cardDeckEdit.Invalidate();
             _deckLabelBox.Text = t.Label;
             _deckSubBox.Text = t.Sub;
             _deckKindBox.SelectedIndex = t.Kind.Equals("MACRO", StringComparison.OrdinalIgnoreCase) ? 0
                                        : t.Kind.Equals("MEDIA", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
             _deckValBox.Text = t.Value;
+            _deckDialPanel.Visible = false;
+            _deckMacroPanel.Visible = true;
             RefreshDeckGridUI();
+        }
+
+        private void ApplyDeckDialToStick()
+        {
+            if (_deckSelIdx != 100 && _deckSelIdx != 101) return;
+            int sel = _deckDialModeBox.SelectedIndex;
+            if (sel < 0 || sel >= _deckDialCodes.Length) sel = 0;
+            string code = _deckDialCodes[sel];
+            if (_deckSelIdx == 100) _deckLStickDial = code;
+            else _deckRStickDial = code;
+            RefreshDeckGridUI();
+            _deckStatusLbl.Text = "Set " + (_deckSelIdx == 100 ? "L-STICK" : "R-STICK") + " to " + _deckDialNames[sel] + ". Click [SAVE & SYNC] to push.";
         }
 
         private void ApplyDeckEditorToTile()
         {
+            if (_deckSelIdx == 100 || _deckSelIdx == 101) { ApplyDeckDialToStick(); return; }
+            if (_deckSelIdx < 0 || _deckSelIdx >= _deckTiles.Count) return;
             DeckTile t = _deckTiles[_deckSelIdx];
             t.Label = _deckLabelBox.Text.Replace("|", "/").Trim();
             t.Sub = _deckSubBox.Text.Replace("|", "/").Trim();
@@ -3532,7 +3926,7 @@ namespace ProjectArcadiaManager
             t.Kind = _deckKindBox.SelectedIndex == 0 ? "MACRO" : (_deckKindBox.SelectedIndex == 2 ? "MEDIA" : "KEY");
             t.Value = _deckValBox.Text.Replace("\r", " ").Replace("\n", " ").Replace("|", "/").Trim();
             RefreshDeckGridUI();
-            _deckStatusLbl.Text = "Updated tile " + (_deckSelIdx + 1) + ". Click [SAVE & SYNC] to push to device.";
+            _deckStatusLbl.Text = "Updated " + DeckControlName(_deckSelIdx) + ". Click [SAVE & SYNC] to push to device.";
         }
 
         private string SerializeDeckIni()
@@ -3542,6 +3936,8 @@ namespace ProjectArcadiaManager
             sb.AppendLine("# Format: Label|Subtitle|MACRO|<step ; step ; ...>");
             sb.AppendLine("#     or: Label|Subtitle|KEY|<modHex>|<hidHex>");
             sb.AppendLine("#     or: Label|Subtitle|MEDIA|<usageHex>");
+            sb.AppendLine("# DIAL|LSTICK|" + _deckLStickDial);
+            sb.AppendLine("# DIAL|RSTICK|" + _deckRStickDial);
             foreach (DeckTile t in _deckTiles)
             {
                 if (t.Kind == "MACRO")
@@ -3576,17 +3972,31 @@ namespace ProjectArcadiaManager
             {
                 _deckTargetLbl.Text = !string.IsNullOrEmpty(_detectedSdRoot)
                     ? "Target: SD Card (" + _detectedSdRoot + "\\deck.ini)"
-                    : (_detectedMtp ? "Target: USB MTP (Arcadia OS\\Games\\deck.ini)" : "Target: Local deck.ini (plug SD card or USB MTP to sync)");
+                    : (_detectedMtp ? "Target: USB MTP (Arcadia OS\\Games\\deck.ini)" : "Click any button or analog stick on the R36S to map it.");
             }
             if (path == null) return;
             try
             {
                 InitDefaultDeckTiles();
+                _deckLStickDial = "VOL";
+                _deckRStickDial = "MOUSE";
                 int i = 0;
                 foreach (string raw in File.ReadAllLines(path))
                 {
-                    if (i >= 12) break;
                     string ln = raw.Trim();
+                    if (ln.StartsWith("# DIAL|", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string[] dp = ln.Substring(2).Trim().Split('|');
+                        if (dp.Length >= 3)
+                        {
+                            string which = dp[1].Trim().ToUpperInvariant();
+                            string mode = _deckDialCodes[DialCodeToIndex(dp[2].Trim())];
+                            if (which == "LSTICK") _deckLStickDial = mode;
+                            else if (which == "RSTICK") _deckRStickDial = mode;
+                        }
+                        continue;
+                    }
+                    if (i >= 12) continue;
                     if (ln.Length == 0 || ln.StartsWith("#")) continue;
                     string[] parts = ln.Split('|');
                     if (parts.Length < 4) continue;
@@ -3600,9 +4010,8 @@ namespace ProjectArcadiaManager
                     else continue;
                     i++;
                 }
-                RefreshDeckGridUI();
                 SelectDeckTile(_deckSelIdx);
-                _deckStatusLbl.Text = "Loaded " + i + " tile(s) from " + path;
+                _deckStatusLbl.Text = "Loaded " + i + " button(s) + stick dials from " + path;
             }
             catch (Exception ex) { _deckStatusLbl.Text = "Load failed: " + ex.Message; }
         }
@@ -3928,12 +4337,26 @@ namespace ProjectArcadiaManager
                 _deckResetBtn.FillColor = _th.Coral; _deckResetBtn.InkColor = Color.FromArgb(17, 17, 17);
                 foreach (NeoButton db in new[] { _deckApplyBtn, _deckSaveBtn, _deckResetBtn })
                 { db.BorderColor = _th.Border; db.ShadowColor = _th.Shadow; db.Invalidate(); }
+                if (_deckDialApplyBtn != null)
+                {
+                    _deckDialApplyBtn.FillColor = _th.Mint; _deckDialApplyBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    _deckDialApplyBtn.BorderColor = _th.Border; _deckDialApplyBtn.ShadowColor = _th.Shadow; _deckDialApplyBtn.Invalidate();
+                }
                 if (_deckInsertBtns != null)
                     foreach (NeoButton ib in _deckInsertBtns)
                     { ib.FillColor = _th.Yellow; ib.InkColor = Color.FromArgb(17, 17, 17); ib.BorderColor = _th.Border; ib.ShadowColor = _th.Shadow; ib.Invalidate(); }
                 foreach (TextBox tb in new[] { _deckLabelBox, _deckSubBox, _deckValBox }) { tb.BackColor = _th.LogBg; tb.ForeColor = _th.Text; }
                 _deckKindBox.BackColor = _th.LogBg; _deckKindBox.ForeColor = _th.Text;
+                if (_deckDialModeBox != null) { _deckDialModeBox.BackColor = _th.LogBg; _deckDialModeBox.ForeColor = _th.Text; }
                 foreach (Label dl in new[] { _deckTargetLbl, _deckHelpLbl, _deckStatusLbl }) { dl.ForeColor = _th.Text; dl.BackColor = _th.Card; }
+                if (_deckDialTitleLbl != null)
+                {
+                    _deckDialTitleLbl.ForeColor = _th.Text; _deckDialTitleLbl.BackColor = _th.Card;
+                    _deckDialDescLbl.ForeColor = _th.Text; _deckDialDescLbl.BackColor = _th.Card;
+                    _deckDialNoteLbl.ForeColor = _th.Text; _deckDialNoteLbl.BackColor = _th.LogBg;
+                }
+                if (_deckMacroPanel != null) _deckMacroPanel.BackColor = _th.Card;
+                if (_deckDialPanel != null) _deckDialPanel.BackColor = _th.Card;
                 RefreshDeckGridUI();
             }
             if (_cinFetchBtn != null)
