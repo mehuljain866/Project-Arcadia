@@ -615,6 +615,10 @@ static int g_pad_up = 0, g_pad_dn = 0, g_pad_lt = 0, g_pad_rt = 0;
 static float g_pad_lx = 0.0f, g_pad_ly = 0.0f, g_pad_rx = 0.0f, g_pad_ry = 0.0f;
 static uint64_t g_pad_exit_ms = 0;
 static uint64_t g_pad_poll_ms = 0;
+static int g_pad_screen_off = 0;         /* 1 = real backlight off while USB controller/deck stays live */
+static uint64_t g_pad_fn_last_tap_ms = 0;
+static uint64_t g_pad_fn_down_ms = 0;
+static int g_pad_fn_chord_used = 0;
 
 /* Album state: game folders + Favorites + Delete + Samsung Gallery filmstrip */
 #define MAX_ALBUM_FOLDERS 32
@@ -4851,6 +4855,10 @@ static void pad_enter(const Theme *th) {
     g_pad_lx = g_pad_ly = g_pad_rx = g_pad_ry = 0.0f;
     g_pad_exit_ms = 0;
     g_pad_deck_mode = 0;
+    g_pad_screen_off = 0;
+    g_pad_fn_last_tap_ms = 0;
+    g_pad_fn_down_ms = 0;
+    g_pad_fn_chord_used = 0;
     g_deck_sel = 0;
     g_deck_flash_t = 0.0f;
     deck_load_defaults_and_ini();
@@ -4877,6 +4885,10 @@ static void pad_enter(const Theme *th) {
 }
 
 static void pad_exit(const Theme *th) {
+    if (g_pad_screen_off) {
+        g_pad_screen_off = 0;
+        apply_brightness(g_brightness);
+    }
     fill_screen(th->bg);
     fill_rrect(80, 180, 480, 120, 14, th->modal_bg, 255);
     stroke_rrect(80, 180, 480, 120, 14, 2, th->accent, 255);
@@ -4957,7 +4969,7 @@ static void render_controller(const Theme *th) {
             draw_text_centered_sz(tx + cw / 2, ty + 36, g_deck_keys[i].label, 1, fg, 255, cw - 12);
             draw_text_centered_sz(tx + cw / 2, ty + 66, g_deck_keys[i].sub, 0, sub_fg, 255, cw - 14);
         }
-        draw_footer(th, "A Trigger   FN+START Gamepad   Hold SELECT+START Exit");
+        draw_footer(th, "A Trigger   FN+START Pad   2xFN Screen Off   Hold SEL+ST Exit");
         return;
     }
 
@@ -5030,7 +5042,7 @@ static void render_controller(const Theme *th) {
     fill_rrect(bx + 78, by + 236, 18, 8, 3, g_pad_btns[8] ? lit : dim, 255);
     fill_rrect(bx + 104, by + 236, 18, 8, 3, g_pad_btns[9] ? lit : dim, 255);
 
-    draw_footer(th, "FN+START Stream Deck   Hold SELECT+START Exit & Restore MTP");
+    draw_footer(th, "FN+START Deck   2xFN Screen Off   Hold SEL+ST Exit");
 }
 
 static void music_wheel_update(float lx, float ly) {
@@ -5561,6 +5573,7 @@ static void enter_real_sleep(void) {
     g_last_wake_ms = now_ms();
     g_last_input_ms = g_last_wake_ms;
     g_screen_dimmed = 0;
+    g_pad_screen_off = 0;
     usleep(120000);
     apply_brightness(g_brightness);
     hw_apply_speaker(g_speaker_on);
@@ -6111,9 +6124,45 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         return;
     }
     /* Track middle FN button (KEY_MENU on R36S HiChip, BTN_MODE on gamepads) */
-    if (code == KEY_MENU || code == BTN_MODE) { g_fn_held = down; if (g_screen == SCR_CONTROLLER) g_pad_btns[10] = down; return; }
+    if (code == KEY_MENU || code == BTN_MODE) {
+        g_fn_held = down;
+        if (g_screen == SCR_CONTROLLER) {
+            g_pad_btns[10] = down;
+            if (!is_repeat) {
+                uint64_t tnow = now_ms();
+                if (down) {
+                    g_pad_fn_down_ms = tnow;
+                    g_pad_fn_chord_used = 0;
+                } else {
+                    uint64_t held = (g_pad_fn_down_ms > 0 && tnow >= g_pad_fn_down_ms) ? (tnow - g_pad_fn_down_ms) : 9999;
+                    if (!g_pad_fn_chord_used && held < 350) {
+                        uint64_t gap = (g_pad_fn_last_tap_ms > 0 && tnow >= g_pad_fn_last_tap_ms) ? (tnow - g_pad_fn_last_tap_ms) : 9999;
+                        if (gap >= 50 && gap <= 450) {
+                            g_pad_fn_last_tap_ms = 0;
+                            g_pad_screen_off = !g_pad_screen_off;
+                            if (g_pad_screen_off) {
+                                /* Real IPS backlight power-off (never FBIOBLANK!) — USB controller keeps running */
+                                backlight_off_all();
+                            } else {
+                                apply_brightness(g_brightness);
+                                g_need_full_redraw = 1;
+                            }
+                        } else {
+                            g_pad_fn_last_tap_ms = tnow;
+                        }
+                    } else {
+                        g_pad_fn_last_tap_ms = 0;
+                    }
+                    g_pad_fn_down_ms = 0;
+                    g_pad_fn_chord_used = 0;
+                }
+            }
+        }
+        return;
+    }
     /* When inside Wired PC Controller / Stream Deck app */
     if (g_screen == SCR_CONTROLLER && code != KEY_POWER && code != KEY_VOLUMEUP && code != KEY_VOLUMEDOWN) {
+        if (down && !is_repeat && g_fn_held) g_pad_fn_chord_used = 1;
         switch (code) {
             case KEY_LEFTCTRL:  g_pad_btns[0] = down; break;
             case KEY_LEFTALT:   g_pad_btns[1] = down; break;
@@ -7211,6 +7260,12 @@ int main(int argc, char **argv) {
             }
         }
 
+        if (g_screen == SCR_CONTROLLER && g_pad_screen_off) {
+            /* Backlight is physically off; skip rendering & sleep longer to save extra battery while USB pad stays live */
+            g_need_full_redraw = 0;
+            usleep(35000);
+            continue;
+        }
         render_frame(active_theme());
         if (g_fade_in_t > 0.01f)
             fill_rect(0, 0, SCR_W, SCR_H, (Color){10, 10, 12}, (uint8_t)(g_fade_in_t * 255.0f));
