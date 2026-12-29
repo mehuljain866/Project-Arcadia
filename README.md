@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  One pure-C 640x480 handheld frontend, hardware-specific ports, a 168 KB Task Manager, and a Windows companion app.
+  Project Arcadia is an open-source 640x480 Linux OS for R36S V2.7 (HiChip E3100) clones, with Allwinner A33 and RK3326 overlays, a pure-C frontend, a 168 KB Task Manager, and a portable Windows Manager.
 </p>
 
 ## At a glance
@@ -223,4 +223,4 @@ Project-Arcadia/
 
 ## Credits & license
 
-GNU GPLv3 ([`LICENSE`](LICENSE)). Built on [`nzeuslab/nzeus-deck`](https://github.com/nzeuslab/nzeus-deck), [`SiarheiVolkau/linux-hichip`](https://github.com/SiarheiVolkau/linux-hichip), and [`lucinhu/nano_j2me`](https://github.com/lucinhu/nano_j2me) (MIT, with bundled OFL-1.1 font and Apache-2.0 AMR notices).
+Created and maintained by Mehul Jain ([@mehuljain866](https://github.com/mehuljain866)). GNU GPLv3 ([`LICENSE`](LICENSE)). Built on [`nzeuslab/nzeus-deck`](https://github.com/nzeuslab/nzeus-deck), [`SiarheiVolkau/linux-hichip`](https://github.com/SiarheiVolkau/linux-hichip), and [`lucinhu/nano_j2me`](https://github.com/lucinhu/nano_j2me) (MIT, with bundled OFL-1.1 font and Apache-2.0 AMR notices).

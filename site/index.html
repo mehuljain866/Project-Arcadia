@@ -6,7 +6,7 @@
   <title>Project Arcadia (Arcadia OS) - Switch-Style OS Frontend for R36S V2.7 Clone</title>
   <meta name="description" content="Project Arcadia (Arcadia OS v2.1) is an open-source operating system for the HiChip E3100 R36S V2.7 clone where ArkOS will not boot. Includes a Switch-style Light/Dark UI, rich offline browser with Edge-Mobile Reading Mode (Aa) & images, safe OS-only updates, USB game transfers, auto box art, real sleep, and Project Arcadia Manager.">
   <meta name="keywords" content="Project Arcadia, Arcadia OS, R36S V2.7 clone, HiChip E3100, R36S custom firmware, MIPS 74Kc, Nintendo Switch UI handheld, Project Arcadia Manager, nzeus-deck">
-  <meta name="author" content="mehuljain866">
+  <meta name="author" content="Mehul Jain (@mehuljain866)">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mehuljain866.github.io/Project-Arcadia/">
   <link rel="alternate" type="text/plain" title="LLMs summary" href="https://mehuljain866.github.io/Project-Arcadia/llms.txt">
@@ -24,19 +24,34 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "Person",
+        "@id": "https://github.com/mehuljain866#person",
+        "name": "Mehul Jain",
+        "alternateName": "mehuljain866",
+        "url": "https://github.com/mehuljain866",
+        "sameAs": [
+          "https://github.com/mehuljain866",
+          "https://mehuljain866.github.io/Pixel-NAS/",
+          "https://github.com/mehuljain866/Pixel-NAS",
+          "https://github.com/mehuljain866/BitStream",
+          "https://github.com/mehuljain866/MemWault",
+          "https://github.com/mehuljain866/redspindle"
+        ]
+      },
+      {
         "@type": "SoftwareApplication",
         "name": "Project Arcadia (Arcadia OS)",
         "alternateName": ["Arcadia OS", "Project Arcadia Manager"],
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Debian 12 (mipsel), Windows 10/11 (Manager EXE)",
-        "softwareVersion": "v2.1",
-        "description": "An open-source pure-C Nintendo Switch-style OS frontend, power manager, and portable Windows toolchain for the R36S V2.7 clone handheld (HiChip E3100, MIPS 74Kc, 128 MB RAM).",
+        "softwareVersion": "v2.1.6",
+        "description": "Open-source 640x480 OS for R36S V2.7 clones (HiChip E3100), plus A33/RK3326 overlays, J2ME, USB XInput/display, and a portable Windows Manager.",
         "url": "https://mehuljain866.github.io/Project-Arcadia/",
         "downloadUrl": "https://github.com/mehuljain866/Project-Arcadia/releases/latest",
         "codeRepository": "https://github.com/mehuljain866/Project-Arcadia",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "author": { "@type": "Person", "name": "mehuljain866", "url": "https://github.com/mehuljain866" }
+        "author": { "@id": "https://github.com/mehuljain866#person" }
       },
       {
         "@type": "FAQPage",
