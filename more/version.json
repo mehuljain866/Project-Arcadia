@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.6.2",
+    "app_version":  "2.1.7.0",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "c0b2466d019a82e2d61d31795fa2ddbc388c20c854959d7353e6fcb20ddd644b",
-    "app_size":  238592,
+    "app_sha256":  "bebc5e403d3f2fcb6301f1e1299d895941cb1689317f8f3ca127540d1e5b5fbd",
+    "app_size":  249344,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.6.2: Added lossless TFGPT001 Open/Close support for Allwinner A33 RD36_V1.2 cards inside Manager (preserving original CRC32 mode bit-for-bit) and bundled TfgptCard.psm1, tfgpt-card.bat, and inspect-a33-img.bat in the A33 overlay ZIP."
+    "notes":  "v2.1.7.0: Optional read-only SD card backup (Windows Save dialog + SHA-256 sidecar) before installing, plus one-click auto-download/extract/verify for HiChip E3100 (Arcadia-OS.zip + nzroot.img.gz + nzdata.img) and Allwinner A33 (auto TFGPT001 unlock/install/re-lock)."
 }
