@@ -408,16 +408,20 @@ namespace R36SEmulator
                 LogUsb("[VM] QEMU ARM or vmlinuz-lts not found on this PC.");
                 return;
             }
+            string arcInit = Path.Combine(vm, "initramfs-arcadia.gz");
+            bool useArc = File.Exists(arcInit);
+            string initrd = useArc ? arcInit : Path.Combine(vm, "initramfs-lts");
+            string rdinit = useArc ? "/init_arc quiet" : "/init";
             try
             {
                 var psi = new ProcessStartInfo(qemu,
-                    string.Format("-M virt -cpu cortex-a7 -m {0} -smp {1} -kernel \"{2}\" -initrd \"{3}\" -append \"console=ttyAMA0 rdinit=/init\" -nographic",
-                        _ramMb, _cores, Path.Combine(vm, "vmlinuz-lts"), Path.Combine(vm, "initramfs-lts")))
+                    string.Format("-M virt -cpu cortex-a7 -m {0} -smp {1} -kernel \"{2}\" -initrd \"{3}\" -append \"console=ttyAMA0 rdinit={4}\" -nographic",
+                        _ramMb, _cores, Path.Combine(vm, "vmlinuz-lts"), initrd, rdinit))
                 {
                     UseShellExecute = true
                 };
                 Process.Start(psi);
-                LogUsb("[VM] Booted real Cortex-A7 ARMv7 VM (-m " + _ramMb + " MB, -smp " + _cores + ")");
+                LogUsb("[VM] Booted real Cortex-A7 ARMv7 Arcadia VM (-m " + _ramMb + " MB, -smp " + _cores + ", rdinit=" + rdinit + ")");
             }
             catch (Exception ex) { LogUsb("[VM] Launch error: " + ex.Message); }
         }
