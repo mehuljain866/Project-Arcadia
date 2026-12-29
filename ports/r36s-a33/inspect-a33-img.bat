@@ -76,28 +76,62 @@ try {
     $label = 'none'
     if ($s0[510] -eq 0x55 -and $s0[511] -eq 0xAA) { $mbr = $s0; $label = 'plain' }
     elseif ($s0x[510] -eq 0x55 -and $s0x[511] -eq 0xAA) { $mbr = $s0x; $label = 'XOR-DEADBEEF' }
+    elseif ($s0[510] -eq 0x54 -and $s0[511] -eq 0x46) { $label = 'TF-protective-MBR (Allwinner RD36_V1.2)' }
     $out.Add("MBR detected: $label")
 
-    if ($mbr) {
+    function ProbeFs([long]$poff) {
+        $psig = ReadAt $poff 512
+        $e4 = ReadAt ($poff + 0x400) 256
+        $fsHint = 'unknown'
+        if ($psig -and (Asc $psig 0x52 5) -eq 'FAT32') { $fsHint = 'FAT32' }
+        elseif ($psig -and (Asc $psig 0x36 3) -eq 'FAT') { $fsHint = 'FAT16' }
+        elseif ($psig -and (Asc $psig 3 5) -eq 'EXFAT') { $fsHint = 'exFAT' }
+        elseif ($e4 -and $e4[0x38] -eq 0x53 -and $e4[0x39] -eq 0xEF) { $fsHint = 'ext2/3/4' }
+        elseif ($psig -and ((Asc $psig 0 4) -in @('hsqs', 'sqsh'))) { $fsHint = 'squashfs' }
+        $lbl = ''
+        if ($fsHint -eq 'FAT32') { $lbl = (Asc $psig 0x47 11).Trim() }
+        elseif ($fsHint -eq 'ext2/3/4') { $lbl = (Asc $e4 0x78 16).Trim('.', ' ') }
+        return @{ fs = $fsHint; lbl = $lbl }
+    }
+
+    $gptSig = Asc $s1 0 8
+    if ($gptSig -eq 'TFGPT001' -or $gptSig -eq 'EFI PART') {
+        $hdrSize = [BitConverter]::ToUInt32($s1, 12)
+        $partLba = [BitConverter]::ToUInt64($s1, 72)
+        $numParts = [BitConverter]::ToUInt32($s1, 80)
+        $entSize = [BitConverter]::ToUInt32($s1, 84)
+        $bakLba = [BitConverter]::ToUInt64($s1, 32)
+        $out.Add(("GPT detected: sig='{0}' hdrSize={1} backupLBA={2} entriesLBA={3} count={4} entrySize={5}" -f $gptSig, $hdrSize, $bakLba, $partLba, $numParts, $entSize))
+        if ($bakLba -gt 0 -and ([long]$bakLba * 512 + 512) -le $len) {
+            $sb = ReadAt ([long]$bakLba * 512) 512
+            if ($sb) { $out.Add(("Backup GPT sig: '{0}'" -f (Asc $sb 0 8))) }
+        }
+        $maxShow = [Math]::Min([int]$numParts, 32)
+        if ($entSize -ge 128 -and $entSize -le 512 -and $partLba -ge 1) {
+            for ($i = 0; $i -lt $maxShow; $i++) {
+                $ent = ReadAt (([long]$partLba * 512) + ([long]$i * $entSize)) $entSize
+                if (-not $ent) { break }
+                $nzType = $false
+                for ($k = 0; $k -lt 16; $k++) { if ($ent[$k] -ne 0) { $nzType = $true; break } }
+                if (-not $nzType) { continue }
+                $first = [BitConverter]::ToUInt64($ent, 32)
+                $last = [BitConverter]::ToUInt64($ent, 40)
+                $cnt = if ($last -ge $first) { ($last - $first + 1) } else { 0 }
+                $nameRaw = [Text.Encoding]::Unicode.GetString($ent, 56, 72)
+                $pname = ($nameRaw -replace '\0.*$', '').Trim()
+                $pf = ProbeFs ([long]$first * 512)
+                $out.Add(("GPT Part {0}: name='{1}' startLBA={2} ({3:N1} MB) size={4:N1} MB fs={5} label='{6}'" -f ($i + 1), $pname, $first, ([double]$first * 512 / 1MB), ([double]$cnt * 512 / 1MB), $pf.fs, $pf.lbl))
+            }
+        }
+    } elseif ($mbr) {
         for ($p = 0; $p -lt 4; $p++) {
             $o = 446 + $p * 16
             $tp = $mbr[$o + 4]
             $lba = [BitConverter]::ToUInt32($mbr, $o + 8)
             $cnt = [BitConverter]::ToUInt32($mbr, $o + 12)
             if ($tp -eq 0 -and $cnt -eq 0) { continue }
-            $poff = [long]$lba * 512
-            $psig = ReadAt $poff 512
-            $e4 = ReadAt ($poff + 0x400) 256
-            $fsHint = 'unknown'
-            if ($psig -and (Asc $psig 0x52 5) -eq 'FAT32') { $fsHint = 'FAT32' }
-            elseif ($psig -and (Asc $psig 0x36 3) -eq 'FAT') { $fsHint = 'FAT16' }
-            elseif ($psig -and (Asc $psig 3 5) -eq 'EXFAT') { $fsHint = 'exFAT' }
-            elseif ($e4 -and $e4[0x38] -eq 0x53 -and $e4[0x39] -eq 0xEF) { $fsHint = 'ext2/3/4' }
-            elseif ($psig -and ((Asc $psig 0 4) -in @('hsqs', 'sqsh'))) { $fsHint = 'squashfs' }
-            $lbl = ''
-            if ($fsHint -eq 'FAT32') { $lbl = (Asc $psig 0x47 11).Trim() }
-            elseif ($fsHint -eq 'ext2/3/4') { $lbl = (Asc $e4 0x78 16).Trim('.', ' ') }
-            $out.Add(("Part {0}: type=0x{1:X2} startLBA={2} ({3:N1} MB) size={4:N1} MB fs={5} label='{6}'" -f ($p + 1), $tp, $lba, ($poff / 1MB), ([double]$cnt * 512 / 1MB), $fsHint, $lbl))
+            $pf = ProbeFs ([long]$lba * 512)
+            $out.Add(("Part {0}: type=0x{1:X2} startLBA={2} ({3:N1} MB) size={4:N1} MB fs={5} label='{6}'" -f ($p + 1), $tp, $lba, ([double]$lba * 512 / 1MB), ([double]$cnt * 512 / 1MB), $pf.fs, $pf.lbl))
         }
     }
 
