@@ -84,7 +84,7 @@ if [ -f "$DIR/arcadia-bt-pad.sh" ]; then
     install -m 0755 "$DIR/arcadia-bt-pad.sh" /usr/local/bin/arcadia-bt-pad.sh || fail "Failed to install arcadia-bt-pad.sh"
     record /usr/local/bin/arcadia-bt-pad.sh
 fi
-for opt_bin in arcadia-screen arcadia-usbhid; do
+for opt_bin in arcadia-taskmgr arcadia-screen arcadia-usbhid; do
     if [ -f "$DIR/bin/$opt_bin" ]; then
         install -m 0755 "$DIR/bin/$opt_bin" "/usr/local/bin/$opt_bin" && record "/usr/local/bin/$opt_bin" || log "WARN: optional $opt_bin skipped"
     fi

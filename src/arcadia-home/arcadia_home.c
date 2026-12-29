@@ -596,6 +596,41 @@ static int g_show_clock_user_set = 0;
 static int g_has_bt = 0;
 static int g_bat_damp_init = 0;
 static uint64_t g_ui_fn_last_tap_ms = 0;
+static uint64_t g_ui_fn_down_ms = 0;
+static int g_ui_fn_chord_used = 0;
+static int g_ui_fn_taskmgr_fired = 0;
+
+static int launch_task_manager(pid_t game_pid) {
+    const char *bins[3] = {
+        "/usr/local/bin/arcadia-taskmgr",
+        "/storage/arcadia/bin/arcadia-taskmgr",
+        "./arcadia-taskmgr"
+    };
+    const char *bin = NULL;
+    for (int i = 0; i < 3; i++) {
+        if (access(bins[i], X_OK) == 0) { bin = bins[i]; break; }
+    }
+    if (!bin) return -1;
+    pid_t tp = fork();
+    if (tp == 0) {
+        if (game_pid > 0) {
+            char pbuf[24];
+            snprintf(pbuf, sizeof pbuf, "%d", (int)game_pid);
+            execl(bin, "arcadia-taskmgr", "--game-pid", pbuf, (char *)NULL);
+        } else {
+            execl(bin, "arcadia-taskmgr", (char *)NULL);
+        }
+        _exit(127);
+    }
+    if (tp < 0) return -1;
+    int st = 0;
+    waitpid(tp, &st, 0);
+    g_fn_held = 0;
+    g_ui_fn_down_ms = 0;
+    g_ui_fn_last_tap_ms = 0;
+    g_need_full_redraw = 1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 0;
+}
 static uint64_t g_last_input_ms = 0;
 static int g_screen_dimmed = 0;
 static char g_wallpaper_path[256] = "";
@@ -6917,12 +6952,14 @@ static void launch_game_path(const char *path, int cidx) {
         _exit(127);
     }
     if (pid > 0) {
-        /* Watch SELECT+START (exit), SELECT+L1 (screenshot), FN+Vol (brightness), Vol (repeat + double-tap mute) while game runs */
+        /* Watch SELECT+START (exit), SELECT+L1 (screenshot), FN+Vol (brightness), Vol (repeat + double-tap mute), 3s FN (Task Manager) while game runs */
         int sel_held = 0, st_held = 0, l1_held = 0, l1_fired = 0;
         int game_vol_rep = 0;
         uint64_t game_vol_next_ms = 0;
         uint64_t game_voldown_last_ms = 0;
         uint64_t chord_start = 0;
+        uint64_t fn_hold_start = 0;
+        int fn_hold_chord = 0, fn_hold_fired = 0;
         int requested_exit = 0;
         int emu_handles_vol = (!is_native && !is_java && !is_psx);
         int pre_fn_vol = g_volume;
@@ -6937,7 +6974,14 @@ static void launch_game_path(const char *path, int cidx) {
                         if (ev.code == KEY_TAB) { l1_held = (ev.value != 0); if (!l1_held) l1_fired = 0; }
                         if (ev.code == KEY_MENU || ev.code == BTN_MODE) {
                             g_fn_held = (ev.value != 0);
-                            if (g_fn_held) { int hv = hw_read_volume(); pre_fn_vol = (hv >= 0) ? hv : g_volume; }
+                            if (g_fn_held) {
+                                int hv = hw_read_volume(); pre_fn_vol = (hv >= 0) ? hv : g_volume;
+                                fn_hold_start = tnow; fn_hold_chord = 0; fn_hold_fired = 0;
+                            } else {
+                                fn_hold_start = 0; fn_hold_chord = 0; fn_hold_fired = 0;
+                            }
+                        } else if (ev.value == 1 && g_fn_held) {
+                            fn_hold_chord = 1;
                         }
                         if (ev.code == KEY_VOLUMEUP) {
                             if (ev.value == 1) {
@@ -6988,6 +7032,19 @@ static void launch_game_path(const char *path, int cidx) {
             if (sel_held && l1_held && !l1_fired) {
                 l1_fired = 1;
                 save_fb_screenshot();
+            }
+            /* 3-second FN long-press opens Task Manager over ANY running game/app */
+            if (g_fn_held && !fn_hold_chord && !fn_hold_fired && fn_hold_start > 0 && tnow - fn_hold_start >= 3000) {
+                fn_hold_fired = 1;
+                kill(pid, SIGSTOP);
+                int tm_rc = launch_task_manager(pid);
+                if (tm_rc == 42) {
+                    kill(pid, SIGKILL);
+                    waitpid(pid, NULL, 0);
+                    goto game_done;
+                }
+                kill(pid, SIGCONT);
+                fn_hold_start = 0;
             }
             if (sel_held && st_held) {
                 if (!chord_start) chord_start = now_ms();
@@ -7141,24 +7198,38 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                     g_pad_fn_chord_used = 0;
                 }
             }
-        } else if (!is_repeat && !down) {
-            /* 2xFN outside Controller mode opens Wireless & Bluetooth Controller settings! */
+        } else if (!is_repeat) {
+            /* Track 3-second FN hold (Task Manager) AND 2xFN tap (Wireless & BT settings) */
             uint64_t tnow = now_ms();
-            uint64_t gap = (g_ui_fn_last_tap_ms > 0 && tnow >= g_ui_fn_last_tap_ms) ? (tnow - g_ui_fn_last_tap_ms) : 9999;
-            if (gap >= 50 && gap <= 450) {
-                g_ui_fn_last_tap_ms = 0;
-                g_screen = SCR_SETTINGS;
-                g_set_cat = SET_USB;
-                g_set_in_pane = 1;
-                g_set_row = 3;
-                g_need_full_redraw = 1;
-                show_toast(g_has_bt ? "Wireless & Bluetooth Controller" : "Wireless / USB (No BT dongle)");
+            if (down) {
+                g_ui_fn_down_ms = tnow;
+                g_ui_fn_chord_used = 0;
+                g_ui_fn_taskmgr_fired = 0;
             } else {
-                g_ui_fn_last_tap_ms = tnow;
+                uint64_t held = (g_ui_fn_down_ms > 0 && tnow >= g_ui_fn_down_ms) ? (tnow - g_ui_fn_down_ms) : 9999;
+                if (!g_ui_fn_taskmgr_fired && !g_ui_fn_chord_used && held < 400) {
+                    uint64_t gap = (g_ui_fn_last_tap_ms > 0 && tnow >= g_ui_fn_last_tap_ms) ? (tnow - g_ui_fn_last_tap_ms) : 9999;
+                    if (gap >= 50 && gap <= 450) {
+                        g_ui_fn_last_tap_ms = 0;
+                        g_screen = SCR_SETTINGS;
+                        g_set_cat = SET_USB;
+                        g_set_in_pane = 1;
+                        g_set_row = 3;
+                        g_need_full_redraw = 1;
+                        show_toast(g_has_bt ? "Wireless & Bluetooth Controller" : "Wireless / USB (No BT dongle)");
+                    } else {
+                        g_ui_fn_last_tap_ms = tnow;
+                    }
+                } else {
+                    g_ui_fn_last_tap_ms = 0;
+                }
+                g_ui_fn_down_ms = 0;
+                g_ui_fn_chord_used = 0;
             }
         }
         return;
     }
+    if (down && g_fn_held && g_screen != SCR_CONTROLLER) g_ui_fn_chord_used = 1;
     /* When inside Wired PC Controller / Stream Deck app */
     if (g_screen == SCR_CONTROLLER && code != KEY_POWER && code != KEY_VOLUMEUP && code != KEY_VOLUMEDOWN) {
         if (g_pad_menu_open) {
@@ -8200,6 +8271,17 @@ int main(int argc, char **argv) {
                 if (!g_pad_exit_ms) g_pad_exit_ms = frame_start;
                 else if (frame_start - g_pad_exit_ms >= 600) pad_exit(active_theme());
             } else g_pad_exit_ms = 0;
+        }
+
+        /* 3-second FN long-press opens Task Manager from HOME & all built-in apps */
+        if (g_screen != SCR_CONTROLLER && g_screen != SCR_SLIDE_POWER &&
+            g_fn_held && g_ui_fn_down_ms > 0 && !g_ui_fn_chord_used && !g_ui_fn_taskmgr_fired &&
+            frame_start - g_ui_fn_down_ms >= 3000) {
+            g_ui_fn_taskmgr_fired = 1;
+            g_ui_fn_last_tap_ms = 0;
+            if (launch_task_manager(0) < 0) show_toast("arcadia-taskmgr not installed");
+            last = now_ms();
+            continue;
         }
 
         struct input_event ev;

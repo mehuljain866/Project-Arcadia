@@ -37,10 +37,15 @@ Project Arcadia separates its **shared platform (`src/`)** from **hardware-speci
   <img src="docs/screenshots/ipod-dark.png" width="32%" alt="Music player in Dark mode with synced lyrics">
   <img src="docs/screenshots/settings.png" width="32%" alt="Display and Sound settings panel">
 </p>
+<p align="center">
+  <img src="docs/screenshots/taskmgr-cpu.png" width="48%" alt="Arcadia Task Manager CPU performance graph (hold FN 3s)">
+  <img src="docs/screenshots/taskmgr-tasks.png" width="48%" alt="Arcadia Task Manager live running tasks list (168 KB RSS)">
+</p>
 
 ## 03 — Features
 
 - **Frontend (`src/arcadia-home/`):** Pure-C 640×480 `/dev/fb0` UI with Basic White, Basic Black, and Glow themes, Fit/Fill wallpapers, Favorites, playtime tracking, quick resume (`Y`), 3 save-state slots, PNG screenshots, sleep, and slide-to-power-off.
+- **Task Manager (`src/task-manager/`):** Hold **`FN` for 3 seconds** in **any game, app, or HOME screen** to open a dark Windows-11/K36-style live monitor (CPU, Memory, GPU, Battery, Heat 60s sparklines + live Tasks list to end frozen apps). Pauses running games via `SIGSTOP` and resumes seamlessly with `SIGCONT`. Includes `--daemon` mode for non-Arcadia RK3326/A33 hosts.
 - **Media & Apps:** Music player (`.lrc` lyrics, album art, seek controls), Photo Album, ArcadiaFlix offline shows/movies viewer, and offline `.arcweb` Browser (`Aa` Reading Mode).
 - **Games & Emulation:**
   - **Built-in on HiChip E3100:** GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store Libretro cores (`pce`, `atari2600`, `atari7800`, `wonderswan`, `pico8`) and native C ports.

@@ -18,7 +18,7 @@
 You do **not** need to hunt down a panel `.dtb` file to try Arcadia's overlay. Keep your existing working ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact — `install-overlay.sh` never touches your bootloader, kernel, or `.dtb` files. *(A panel `.dtb` is only required if you ever flash a full RK3326 OS image from scratch.)*
 
 ## Included Binaries (`bin/`)
-- `arcadia-home`, `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 58 KB), `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
 - `nano_j2me_libretro.so` (`aarch64` ARM64 JIT) + `.info` + MIT license
 - `native/*.arc` (10 `aarch64` C games)
 - `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)

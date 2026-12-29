@@ -21,7 +21,7 @@
 You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your stock working EmuELEC SD card as-is — Arcadia installs as a non-destructive userspace overlay and never touches your bootloader, kernel, `script.bin`, or `.dtb` files.
 
 ## Included Binaries (`bin/`, static musl zero-dependency standalone)
-- `arcadia-home`, `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 168 KB RSS, static), `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
 - `nano_j2me_libretro.so` (`armv7hf` + NEON for RetroArch) + `.info` + MIT license
 - `native/*.arc` (10 static ARMv7 C games)
 - `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)
