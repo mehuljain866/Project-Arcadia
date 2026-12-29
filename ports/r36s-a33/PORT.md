@@ -43,6 +43,9 @@ You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your 
    - Manual SSH alternative: `sh install-overlay.sh` (logs to `/tmp/arcadia-overlay-install.log`, creates `arcadia-uninstall-overlay.sh`).
    - Never touches your bootloader, kernel, `script.bin`, or `.dtb` files.
 
+## Diagnosing an Unreadable Stock Card (`inspect-a33-img.bat`)
+Stock `GA36-MB` SD cards often use Linux `ext4` partitions plus a raw Allwinner bootloader (`eGON.BT0` at 8 KB), so Windows may show them as unreadable/RAW (**never click Format**). Make a raw `.img` backup of the card first, then run **[`inspect-a33-img.bat`](inspect-a33-img.bat)** (100% read-only, zero admin rights, never modifies your `.img` or stock card). It writes `a33-report.txt` to your Desktop with the MBR signature (`plain` vs `XOR-DEADBEEF`), `eGON.BT0` boot magic, and every partition's offset, size, filesystem, and label.
+
 ## Global Runtime Tuner (Optional)
 ```sh
 sh arcadia-perf-tune.sh game     # saves originals, sets performance governor + 256 MB LZ4 zram

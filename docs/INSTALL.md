@@ -79,6 +79,10 @@ This is a **non-destructive overlay** that runs on top of your existing EmuELEC 
 
 Copy `r36s-a33/` onto the handheld and run `sh install-overlay.sh`.
 
+### Stock card unreadable on Windows? Check your `.img` backup first
+
+Stock Allwinner A33 SD cards often use Linux `ext4` partitions + a raw Allwinner bootloader, so Windows may show the card as unreadable/RAW (**never click Format**). Make a raw `.img` backup first, then double-click **[`inspect-a33-img.bat`](../ports/r36s-a33/inspect-a33-img.bat)** (100% read-only, no admin rights, copies no copyrighted data) — it saves a tiny `a33-report.txt` on your Desktop showing MBR type (`plain` vs `XOR-DEADBEEF`), `eGON.BT0` boot magic, and every partition's filesystem and label.
+
 See [ports/r36s-a33/PORT.md](../ports/r36s-a33/PORT.md) and [A33-COMPAT.md](../ports/r36s-a33/A33-COMPAT.md) for full details.
 
 ---

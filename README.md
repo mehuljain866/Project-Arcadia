@@ -60,6 +60,7 @@ Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Proj
 - Extract [`Project-Arcadia-A33-Overlay-v2.1.6.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project-Arcadia-A33-Overlay-v2.1.6.zip) or click **Install Arcadia Port** in the Manager.
 - Double-click **`install-a33.bat`**. It lists only removable SD card drives, copies static ARMv7 binaries + `nano_j2me_libretro.so` + 10 native `.arc` games, and drops **`Project Arcadia.sh`** into `ports\`. On read-only squashfs rootfs (stock EmuELEC 4.7), it falls back to `/storage/arcadia`.
 - Boot the handheld and open **Ports -> Project Arcadia**. Your `script.bin`, kernel, and bootloader stay untouched.
+- Stock card unreadable on Windows? Back it up to an `.img` and run the read-only [`inspect-a33-img.bat`](ports/r36s-a33/inspect-a33-img.bat) to generate `a33-report.txt` (never click Format).
 
 **3. Rockchip RK3326 (`R36S / R36H`) — overlay** ([full steps →](docs/INSTALL.md#rockchip-rk3326))
 - Keep your existing ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact.
