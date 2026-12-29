@@ -8161,6 +8161,36 @@ int main(int argc, char **argv) {
             g_game_count = 2; /* leave room for frosted translucent ghost boxes! */
             rebuild_filter();
         }
+        else if (!strcmp(mode, "web") && covers) {
+            g_screen = SCR_BROWSER;
+            g_web_reader_theme = 1; /* warm Sepia Reading Mode */
+            g_web_reader_images = 1;
+            web_open_page(covers, 0);
+            g_web_mode = 1;
+            g_web_scroll_y = 0;
+        }
+        else if (!strcmp(mode, "web-ball") && covers) {
+            g_screen = SCR_BROWSER;
+            g_web_reader_theme = 0; /* crisp Light Reading Mode */
+            g_web_reader_images = 1;
+            web_open_page(covers, 0);
+            g_web_mode = 1;
+            g_web_scroll_y = 0;
+            for (int wi = 0; wi < g_web_line_count; wi++) {
+                if (g_web_lines[wi].kind == 8 && strstr(g_web_lines[wi].target, "poke_ball")) {
+                    g_web_scroll_y = g_web_lines[wi].y > 38 ? g_web_lines[wi].y - 38 : 0;
+                    break;
+                }
+            }
+        }
+        else if (!strcmp(mode, "web-fmt") && covers) {
+            g_screen = SCR_BROWSER;
+            g_web_reader_theme = 0;
+            g_web_reader_images = 1;
+            web_open_page(covers, 0);
+            g_web_mode = 1;
+            g_web_scroll_y = 0;
+        }
         else if (!strcmp(mode, "album")) { g_screen = SCR_ALBUM; g_album_mode = 0; rebuild_album_folders(); }
         else if (!strcmp(mode, "albumfull")) {
             g_screen = SCR_ALBUM;
