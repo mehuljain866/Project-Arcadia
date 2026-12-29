@@ -91,7 +91,7 @@ if ($disk.IsR36s) {
 }
 $ok = Read-Host "Type ERASE and press Enter to continue"
 if ($ok -cne "ERASE") { Finish "Nothing was changed." }
-Write-Host "Setting up the card and copying Project Arcadia (about 4.5 GB). This takes a few minutes - don't take the card out..."
+Write-Host "Setting up the card and copying Project Arcadia OS. This takes a few minutes - don't take the card out..."
 Finish (Invoke-NzeusNewCard -Number $disk.Number -Release $release -BoardFile $board -Rescue:$rescue)
 } catch {
     Finish "Something went wrong: $($_.Exception.Message) Put the card back in the card reader (if it was taken out) and run install-new-card.bat again."

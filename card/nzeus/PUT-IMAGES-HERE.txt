@@ -1,8 +1,10 @@
-Place these two files from the latest GitHub Release into this folder (card\nzeus\):
-  - nzroot.img
-  - nzdata.img
+Place these two files from GitHub Releases into this folder (card\nzeus\):
+  - nzroot.img   (extract from nzroot.img.gz in release v2.1.5)
+  - nzdata.img   (from release v2.0, needed only for fresh installs)
 
-Download: https://github.com/mehuljain866/Project-Arcadia/releases/latest
+Links:
+  v2.1.5: https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5
+  v2.0:   https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0
 
 Then go back to the main folder and double-click:
   - install.bat           (existing R36S / Arcadia card)

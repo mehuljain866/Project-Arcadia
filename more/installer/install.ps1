@@ -45,7 +45,7 @@ if ($ok -ne "Y" -and $ok -ne "y") { Finish "Nothing was changed." }
 Write-Host "If this card already has an old Arcadia data image (nzdata.img), overwrite it so the pre-installed emulators are included?"
 $ow = Read-Host "Type Y to include pre-installed emulators (replaces old nzdata.img saves/settings), or press Enter to keep existing data"
 $overwriteData = ($ow -eq "Y" -or $ow -eq "y")
-Write-Host "Copying Project Arcadia (about 4.5 GB). This takes a few minutes - don't take the card out..."
+Write-Host "Copying Project Arcadia OS to the SD card. This takes a few minutes - don't take the card out..."
 $msg = Invoke-NzeusInstall -Number $card.Number -Release $release -OverwriteData:$overwriteData
 if ($msg -like "Not enough free space:*") {
     # stock cards come full of games, and Windows can't show a closed card: offer to make room here
