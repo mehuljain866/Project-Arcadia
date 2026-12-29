@@ -1,13 +1,23 @@
 #!/bin/sh
-# Portable ConfigFS USB networking mode switcher (for wired 640x480 arcadia-screen TCP :7474)
+# Portable ConfigFS USB networking mode switcher (wired 640x480 arcadia-screen TCP :7474)
+# Emits line-separated status matching arcadia_home.c refresh_usb_status().
+# Pure POSIX shell (no head/dirname required).
 # Usage: arcadia-usbmode.sh pc|host|status
 set -u
 
 CFG=/sys/kernel/config/usb_gadget
 NETG=$CFG/arcadia_usbnet
+PADG=$CFG/arcadia_pad
 HOST_IP="10.42.0.2"
 
-find_udc() { ls /sys/class/udc 2>/dev/null | head -n 1; }
+find_udc() {
+    for u in /sys/class/udc/*; do
+        [ -e "$u" ] || return 1
+        echo "${u##*/}"
+        return 0
+    done
+    return 1
+}
 
 ensure_configfs() {
     [ -d "$CFG" ] || mount -t configfs none /sys/kernel/config 2>/dev/null || true
@@ -23,9 +33,13 @@ net_off() {
 }
 
 net_on() {
-    udc="$(find_udc)"
+    udc="$(find_udc || true)"
     [ -n "$udc" ] || { echo "ERROR: no USB device controller found"; return 1; }
     ensure_configfs || return 1
+    # Unbind Controller/Deck gadget cleanly before taking the UDC
+    if [ -f "$PADG/UDC" ] && [ -n "$(cat "$PADG/UDC" 2>/dev/null)" ]; then
+        echo "" > "$PADG/UDC" 2>/dev/null || true
+    fi
     net_off
     mkdir -p "$NETG/strings/0x409" "$NETG/configs/c.1/strings/0x409" || return 1
     echo 0x1D6B > "$NETG/idVendor"
@@ -53,9 +67,20 @@ case "${1:-status}" in
     pc)   net_on ;;
     host) net_off; echo "USB_HOST_OK" ;;
     status)
-        if [ -f "$NETG/UDC" ] && [ -n "$(cat "$NETG/UDC" 2>/dev/null)" ]; then echo "mode=pc udc=$(cat "$NETG/UDC")"
-        elif [ -d /sys/class/net/usb0 ]; then echo "mode=pc iface=usb0"
-        else echo "mode=host udc=$(find_udc || echo none)"; fi
+        if [ -f "$NETG/UDC" ] && [ -n "$(cat "$NETG/UDC" 2>/dev/null)" ]; then
+            echo "mode=pc"
+            echo "pc=connected"
+        elif [ -d /sys/class/net/usb0 ]; then
+            echo "mode=pc"
+            echo "pc=connected"
+        else
+            echo "mode=host"
+        fi
+        if [ -f /run/arcadia-umtprd.pid ] && kill -0 "$(cat /run/arcadia-umtprd.pid 2>/dev/null)" 2>/dev/null; then
+            echo "mtp=on"
+        else
+            echo "mtp=off"
+        fi
         ;;
-    *) echo "Usage: $0 pc|host|status"; exit 1 ;;
+    *) echo "Usage: $0 pc|host|status"; exit 2 ;;
 esac

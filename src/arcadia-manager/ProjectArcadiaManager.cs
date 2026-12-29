@@ -5369,10 +5369,13 @@ namespace ProjectArcadiaManager
                     if (rjson.Contains("nzroot.img")) hasImg = true;
                 }
 
-                // 3. Fallback OS SHA from live release checksum file if missing
+                // 3. Fallback OS SHA from matching release tag checksum file if missing
                 if (string.IsNullOrEmpty(osSha) && hasImg)
                 {
-                    string shTxt = HttpGetTextWithCurlFallback(RepoUrl + "/releases/latest/download/nzroot.img.sha256", 8);
+                    string shaUrl = !string.IsNullOrEmpty(osTag)
+                        ? (RepoUrl + "/releases/download/" + osTag + "/nzroot.img.sha256")
+                        : (RepoUrl + "/releases/latest/download/nzroot.img.sha256");
+                    string shTxt = HttpGetTextWithCurlFallback(shaUrl, 8);
                     if (!string.IsNullOrEmpty(shTxt) && shTxt.Trim().Length >= 64)
                         osSha = shTxt.Trim().Substring(0, 64).ToLowerInvariant();
                 }
