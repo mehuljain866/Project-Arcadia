@@ -36,8 +36,8 @@ extract_zip() {
 
 fetch "$API_URL" "$TMP/rel.json"
 
-# Strip nested "uploader":{...} before splitting JSON objects so name/digest/url stay on one line
-ASSET_LINE="$(tr -d '\r\n' < "$TMP/rel.json" | sed 's/"uploader"[[:space:]]*:[[:space:]]*{[^}]*}//g' | tr '{' '\n' | grep "${ZIP_PREFIX}" | grep '\.zip"' | sed -n '1p' || true)"
+# Split strictly on each release-asset object start so nested uploader/{/gist_id} braces never break lines
+ASSET_LINE="$(tr -d '\r\n' < "$TMP/rel.json" | sed 's/{"url"[[:space:]]*:[[:space:]]*"https:\/\/api\.github\.com\/repos\/[^"]*\/releases\/assets\//\n&/g' | grep "\"name\"[[:space:]]*:[[:space:]]*\"${ZIP_PREFIX}" | grep '\.zip"' | sed -n '1p' || true)"
 ZIP_URL="$(echo "$ASSET_LINE" | sed -n "s/.*\"browser_download_url\"[[:space:]]*:[[:space:]]*\"\([^\"]*${ZIP_PREFIX}[^\"]*\.zip\)\".*/\1/p")"
 [ -n "$ZIP_URL" ] || { echo "ERROR: could not find ${ZIP_PREFIX}*.zip on latest GitHub release"; exit 1; }
 
