@@ -61,10 +61,20 @@ function Test-R36sTable([byte[]]$mbr, $stream, [long]$size) {
     $fatSize = U32 $boot 36; $rootCluster = U32 $boot 44
     if ($bps -ne 512 -or $spc -lt 1 -or $rootCluster -lt 2) { return "an unusual FAT32 layout" }
     $rootAt = ([long]$start + $reserved + [long]$fats * $fatSize + ([long]$rootCluster - 2) * $spc) * 512
-    $root = Read-At $stream $rootAt ($spc * 512)
-    for ($e = 0; $e -lt $root.Length; $e += 32) {
-        if ($root[$e] -eq 0) { break }
-        if ([Text.Encoding]::ASCII.GetString($root, $e, 11) -eq "CUBEGM     " -and ($root[$e + 11] -band 0x10)) { return "" }
+    $fatAt = ([long]$start + $reserved) * 512
+    $curClus = [uint32]$rootCluster
+    for ($hop = 0; $hop -lt 8 -and $curClus -ge 2 -and $curClus -lt 0x0FFFFFF8; $hop++) {
+        $clusOff = ([long]$start + $reserved + [long]$fats * $fatSize + ([long]$curClus - 2) * $spc) * 512
+        if ($clusOff + $spc * 512 -gt $size) { break }
+        $root = Read-At $stream $clusOff ($spc * 512)
+        for ($e = 0; $e -lt $root.Length; $e += 32) {
+            if ($root[$e] -eq 0) { return "no CUBEGM folder (not an R36S card)" }
+            if ($root[$e] -eq 0xE5) { continue }
+            if ([Text.Encoding]::ASCII.GetString($root, $e, 11) -eq "CUBEGM     " -and ($root[$e + 11] -band 0x10)) { return "" }
+        }
+        $fatEntOff = $fatAt + [long]$curClus * 4
+        if ($fatEntOff + 4 -gt $size) { break }
+        $curClus = (U32 (Read-At $stream $fatEntOff 4) 0) -band 0x0FFFFFFF
     }
     return "no CUBEGM folder (not an R36S card)"
 }
@@ -215,15 +225,19 @@ function Open-R36sCard([int]$Number = -1, [string]$DiskImage) {
     $size = if ($DiskImage) { (Get-Item $DiskImage).Length } else { [long](Get-Disk -Number $Number).Size }
     Set-R36sState $path $size "open"
     if ($DiskImage) { return "" }
-    Update-Disk -Number $Number
+    Update-Disk -Number $Number -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 30; $i++) {                  # Windows needs a moment to see the FAT32
+        if ($i -eq 8 -or $i -eq 18) {
+            Update-HostStorageCache -ErrorAction SilentlyContinue
+            Update-Disk -Number $Number -ErrorAction SilentlyContinue
+        }
         $part = Get-Partition -DiskNumber $Number -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($part) {
             if (-not $part.DriveLetter -or $part.DriveLetter -eq [char]0) {
                 $part | Add-PartitionAccessPath -AssignDriveLetter -ErrorAction SilentlyContinue
-                $part = Get-Partition -DiskNumber $Number | Select-Object -First 1
+                $part = Get-Partition -DiskNumber $Number -ErrorAction SilentlyContinue | Select-Object -First 1
             }
-            if ($part.DriveLetter -and $part.DriveLetter -ne [char]0 -and (Test-Path "$($part.DriveLetter):\")) { return "$($part.DriveLetter):\" }
+            if ($part -and $part.DriveLetter -and $part.DriveLetter -ne [char]0 -and (Test-Path "$($part.DriveLetter):\")) { return "$($part.DriveLetter):\" }
         }
         Start-Sleep -Milliseconds 500
     }
@@ -250,11 +264,18 @@ function Close-R36sCard([int]$Number = -1, [string]$DiskImage) {
                 if ($part.DriveLetter -and $part.DriveLetter -ne [char]0) {
                     Write-VolumeCache -DriveLetter $part.DriveLetter -ErrorAction SilentlyContinue
                     $part | Remove-PartitionAccessPath -AccessPath "$($part.DriveLetter):\" -ErrorAction SilentlyContinue
+                    Start-Sleep -Milliseconds 350
+                    $part = (Get-Partition -DiskNumber $Number -PartitionNumber $part.PartitionNumber -ErrorAction SilentlyContinue) | Select-Object -First 1
+                    if (-not $part) { continue }
                 }
                 foreach ($ap in @($part.AccessPaths)) {
                     if ($ap -like "\\?\Volume{*}\") {
                         $dev = $ap.TrimEnd('\')
-                        $h = [NzeusNative.DiskIo]::LockAndDismountVolume($dev)
+                        $h = $null
+                        for ($try = 1; $try -le 3 -and -not $h; $try++) {
+                            $h = [NzeusNative.DiskIo]::LockAndDismountVolume($dev)
+                            if (-not $h -and $try -lt 3) { Start-Sleep -Milliseconds 350 }
+                        }
                         if ($h) { $volHandles += $h }
                     }
                 }

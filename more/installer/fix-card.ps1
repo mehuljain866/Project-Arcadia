@@ -9,7 +9,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $scriptDir = $PSScriptRoot
 $release = Split-Path (Split-Path $scriptDir -Parent) -Parent
-$logPath = Join-Path $release "fix-card-log.txt"
+$logPath = if ($release -match '\\AppData\\Local$') { Join-Path $env:TEMP "arcadia-fix-card-log.txt" } else { Join-Path $release "fix-card-log.txt" }
 $boardFile = Join-Path $scriptDir "your-console\Bubbles.scr"
 $rescue = $false
 if (-not (Test-Path -LiteralPath $boardFile)) {
@@ -37,7 +37,7 @@ try {
         Write-Host "Found multiple removable/card disks:"
         for ($i = 0; $i -lt $disks.Count; $i++) {
             $d = $disks[$i]
-            Write-Host ("  [{0}] Disk {1}: {2} ({3:N1} GB)" -f ($i + 1), $d.Number, $d.FriendlyName, ($d.Size / 1GB))
+            Write-Host ("  [{0}] Disk {1}: {2} ({3:N1} GB)" -f ($i + 1), $d.Number, $d.FriendlyName, ($d.SizeBytes / 1GB))
         }
         $pick = Read-Host "Enter number (1-$($disks.Count))"
         $idx = ([int]$pick) - 1

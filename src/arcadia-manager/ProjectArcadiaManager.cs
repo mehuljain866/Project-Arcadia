@@ -5650,7 +5650,7 @@ namespace ProjectArcadiaManager
                 Log("Fetching fetch-covers.ps1...");
                 DownloadScriptWithFallback(RawInstallerBase + "fetch-covers.ps1", Path.Combine(tempDir, "fetch-covers.ps1"));
             }
-            if (scriptName == "new-card.ps1")
+            if (scriptName == "new-card.ps1" || scriptName == "fix-card.ps1")
             {
                 try { DownloadScriptWithFallback(RawInstallerBase + "rescue-board.scr", Path.Combine(tempDir, "rescue-board.scr")); } catch { }
             }
