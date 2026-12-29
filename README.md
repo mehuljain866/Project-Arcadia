@@ -105,6 +105,10 @@ Download **[`Project.Arcadia.Manager.exe` (`v2.1.6.0`)](https://github.com/mehul
   <img src="docs/screenshots/album.png" width="32%" alt="Photo album browser">
   <img src="docs/screenshots/usb.png" width="32%" alt="USB mode and controller selector">
 </p>
+<p align="center">
+  <img src="docs/screenshots/browser-list.png" width="49%" alt="Offline Browser saved pages list">
+  <img src="docs/screenshots/browser-reader.png" width="49%" alt="Offline Browser Wikipedia page in Sepia Reading Mode">
+</p>
 
 ## Windows Manager (`v2.1.6.0`)
 
