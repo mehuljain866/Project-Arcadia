@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.6.2")]
-[assembly: AssemblyFileVersion("2.1.6.2")]
-[assembly: AssemblyInformationalVersion("2.1.6.2")]
+[assembly: AssemblyVersion("2.1.7.0")]
+[assembly: AssemblyFileVersion("2.1.7.0")]
+[assembly: AssemblyInformationalVersion("2.1.7.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -1411,17 +1411,294 @@ namespace ProjectArcadiaManager
             Log("[Store] " + msg);
         }
 
+        private void PromptOptionalBackup(string targetLabel, Action onProceed)
+        {
+            var dr = MessageBox.Show(
+                "Do you want to back up your SD card in its current state before installing Project Arcadia (" + targetLabel + ")?\r\n\r\n" +
+                "Recommended — if anything ever goes wrong, you can restore your exact original card from the saved .img file.\r\n\r\n" +
+                "• Yes: Pick a folder in Windows Explorer and save a full read-only .img backup first\r\n" +
+                "• No: Skip backup and continue straight to download & install\r\n" +
+                "• Cancel: Stop (nothing touched)",
+                "Back Up SD Card First?",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question);
+
+            if (dr == DialogResult.Cancel)
+            {
+                Log("[Backup] Cancelled by user.");
+                return;
+            }
+            if (dr == DialogResult.No)
+            {
+                onProceed();
+                return;
+            }
+
+            string savePath;
+            using (var sfd = new SaveFileDialog())
+            {
+                sfd.Title = "Choose Where to Save Your SD Card Backup (.img)";
+                sfd.Filter = "Raw Disk Image (*.img)|*.img|All Files (*.*)|*.*";
+                sfd.FileName = "Arcadia-SD-Backup-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".img";
+                if (sfd.ShowDialog() != DialogResult.OK)
+                {
+                    Log("[Backup] Save location cancelled — install stopped safely.");
+                    return;
+                }
+                savePath = sfd.FileName;
+            }
+
+            Log("[Backup] Saving read-only backup -> " + savePath);
+            Task.Run(() =>
+            {
+                try
+                {
+                    string scriptDir = ResolveScriptDir("backup-card.ps1");
+                    string scriptPath = Path.Combine(scriptDir, "backup-card.ps1");
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "powershell.exe",
+                        Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\" -OutFile \"" + savePath + "\"",
+                        WorkingDirectory = scriptDir,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    using (var p = Process.Start(psi))
+                    {
+                        if (p == null) throw new Exception("Could not start backup window.");
+                        p.WaitForExit();
+                        if (p.ExitCode != 0 || !File.Exists(savePath))
+                        {
+                            Log("[Backup] Did not complete (exit " + p.ExitCode + ") — install stopped so your card stays untouched.");
+                            SafeUi(() => MessageBox.Show("Backup did not complete. Installation was stopped safely so your SD card was not changed.", "Backup Incomplete", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+                            return;
+                        }
+                    }
+                    Log("[Backup] Verified saved -> " + savePath + " (continuing to install...)");
+                    SafeUi(onProceed);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    Log("[Backup] Administrator permission declined — install stopped.");
+                }
+                catch (Exception ex)
+                {
+                    Log("[Backup] Error: " + ex.Message);
+                    SafeUi(() => MessageBox.Show("Backup error:\n\n" + ex.Message + "\r\n\r\nInstallation was stopped safely.", "Backup Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                }
+            });
+        }
+
+        private void DownloadLargeFile(string url, string destPath, string label)
+        {
+            string part = destPath + ".part";
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath));
+            Log("[Download] " + label + " ...");
+            try
+            {
+                var psi = new ProcessStartInfo("curl.exe", "-4 -fL --retry 5 --retry-delay 3 --connect-timeout 20 -C - -H \"User-Agent: Project-Arcadia-Manager\" -o \"" + part + "\" \"" + url + "\"")
+                {
+                    CreateNoWindow = true, UseShellExecute = false
+                };
+                using (var p = Process.Start(psi))
+                {
+                    if (p != null)
+                    {
+                        p.WaitForExit();
+                        if (p.ExitCode == 0 && File.Exists(part) && new FileInfo(part).Length > 0)
+                        {
+                            if (File.Exists(destPath)) File.Delete(destPath);
+                            File.Move(part, destPath);
+                            Log("[Download] Done: " + label + " (" + (new FileInfo(destPath).Length / 1048576) + " MB)");
+                            return;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            using (var wc = new WebClient())
+            {
+                wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                wc.DownloadFile(url, part);
+            }
+            if (!File.Exists(part) || new FileInfo(part).Length == 0)
+                throw new Exception("Download failed for " + label);
+            if (File.Exists(destPath)) File.Delete(destPath);
+            File.Move(part, destPath);
+            Log("[Download] Done: " + label + " (" + (new FileInfo(destPath).Length / 1048576) + " MB)");
+        }
+
+        private void AutoDownloadAndRunHiChip(string mode)
+        {
+            string localRoot = _exeDir;
+            string localNzRoot = Path.Combine(localRoot, "card", "nzeus", "nzroot.img");
+            string localNzData = Path.Combine(localRoot, "card", "nzeus", "nzdata.img");
+            if (File.Exists(localNzRoot) && File.Exists(localNzData) && File.Exists(Path.Combine(localRoot, "more", "installer", mode == "new" ? "new-card.ps1" : "install.ps1")))
+            {
+                RunScriptAsync(mode == "new" ? "new-card.ps1" : "install.ps1", true, true);
+                return;
+            }
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectArcadia", "cache", "hichip");
+                    string nzDir = Path.Combine(cacheDir, "card", "nzeus");
+                    Directory.CreateDirectory(nzDir);
+
+                    string aosZip = Path.Combine(cacheDir, "Arcadia-OS.zip");
+                    string osTag = !string.IsNullOrEmpty(_latestOsTag) ? _latestOsTag : "v2.1.5";
+                    string expectedSha = !string.IsNullOrEmpty(_latestOsSha) ? _latestOsSha.ToLowerInvariant() : "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3";
+
+                    // 1. Download & extract Arcadia-OS.zip (boot files + latest scripts)
+                    DownloadLargeFile(RepoUrl + "/releases/latest/download/Arcadia-OS.zip", aosZip, "Arcadia-OS.zip");
+                    Log("[Extract] Unpacking Arcadia-OS.zip...");
+                    using (var z = System.IO.Compression.ZipFile.OpenRead(aosZip))
+                    {
+                        foreach (var entry in z.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            string target = Path.Combine(cacheDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, target, true);
+                        }
+                    }
+
+                    // 2. Download & decompress nzroot.img.gz if missing or checksum differs
+                    string nzRoot = Path.Combine(nzDir, "nzroot.img");
+                    bool needRoot = !File.Exists(nzRoot);
+                    if (!needRoot && !string.IsNullOrEmpty(expectedSha))
+                    {
+                        Log("[Verify] Checking cached nzroot.img SHA-256...");
+                        needRoot = (ComputeSha256Hex(nzRoot) != expectedSha);
+                    }
+                    if (needRoot)
+                    {
+                        string gzPath = Path.Combine(cacheDir, "nzroot.img.gz");
+                        DownloadLargeFile(RepoUrl + "/releases/download/" + osTag + "/nzroot.img.gz", gzPath, "nzroot.img.gz (" + osTag + ")");
+                        Log("[Extract] Decompressing nzroot.img.gz...");
+                        using (var gin = File.OpenRead(gzPath))
+                        using (var gzs = new System.IO.Compression.GZipStream(gin, System.IO.Compression.CompressionMode.Decompress))
+                        using (var gout = File.Create(nzRoot))
+                        {
+                            gzs.CopyTo(gout, 4 * 1024 * 1024);
+                        }
+                        try { File.Delete(gzPath); } catch { }
+                        string got = ComputeSha256Hex(nzRoot);
+                        if (!string.IsNullOrEmpty(expectedSha) && got != expectedSha)
+                            throw new Exception("nzroot.img SHA-256 mismatch!\nExpected: " + expectedSha + "\nGot: " + got);
+                        Log("[Verify] nzroot.img SHA-256 OK.");
+                    }
+
+                    // 3. Download nzdata.img (v2.0, ~1 GB) if not already cached
+                    string nzData = Path.Combine(nzDir, "nzdata.img");
+                    if (!File.Exists(nzData) || new FileInfo(nzData).Length < 1000000000L)
+                    {
+                        DownloadLargeFile(RepoUrl + "/releases/download/v2.0/nzdata.img", nzData, "nzdata.img (v2.0, ~1 GB)");
+                    }
+                    else
+                    {
+                        Log("[Cache] Reusing cached nzdata.img.");
+                    }
+
+                    // 4. Launch installer elevated from the complete cache folder!
+                    string scriptName = (mode == "new") ? "new-card.ps1" : "install.ps1";
+                    string scriptPath = Path.Combine(cacheDir, "more", "installer", scriptName);
+                    Log("[Install] Launching " + scriptName + " (Admin prompt)...");
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "powershell.exe",
+                        Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+                        WorkingDirectory = cacheDir,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    Process.Start(psi);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    Log("[Install] Administrator permission declined.");
+                }
+                catch (Exception ex)
+                {
+                    Log("[Install] ERROR: " + ex.Message);
+                    SafeUi(() => MessageBox.Show("Could not download/prepare HiChip installer:\n\n" + ex.Message, "Install Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                }
+            });
+        }
+
+        private void AutoDownloadAndRunA33()
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectArcadia", "cache", "a33");
+                    string zipPath = Path.Combine(cacheDir, "Project-Arcadia-A33-Overlay-v2.1.6.zip");
+                    Directory.CreateDirectory(cacheDir);
+
+                    DownloadLargeFile(RepoUrl + "/releases/latest/download/Project-Arcadia-A33-Overlay-v2.1.6.zip", zipPath, "A33 Overlay v2.1.6");
+                    string portDir = Path.Combine(cacheDir, "r36s-a33");
+                    if (Directory.Exists(portDir)) { try { Directory.Delete(portDir, true); } catch { } }
+                    Log("[Extract] Unpacking A33 overlay...");
+                    using (var z = System.IO.Compression.ZipFile.OpenRead(zipPath))
+                    {
+                        foreach (var entry in z.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            string target = Path.Combine(cacheDir, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, target, true);
+                        }
+                    }
+
+                    string ps1 = Path.Combine(portDir, "install-a33.ps1");
+                    Log("[Install] Launching one-click A33 installer (supports GA36-MB & RD36_V1.2 TFGPT001, Admin prompt)...");
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "powershell.exe",
+                        Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\"",
+                        WorkingDirectory = portDir,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    Process.Start(psi);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    Log("[Install] Administrator permission declined.");
+                }
+                catch (Exception ex)
+                {
+                    Log("[Install] ERROR: " + ex.Message);
+                    SafeUi(() => MessageBox.Show("Could not download/run A33 installer:\n\n" + ex.Message, "A33 Install Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                }
+            });
+        }
+
         private void RunDeviceOsAction(string mode)
         {
             DeviceProfile d = ActiveDevice();
             if (d.IsImageOs)
             {
                 if (mode == "update") RunScriptAsync("update.ps1", true, true);
-                else if (mode == "install") RunScriptAsync("install.ps1", true, true);
-                else RunScriptAsync("new-card.ps1", true, true);
+                else if (mode == "install") PromptOptionalBackup("HiChip E3100", () => AutoDownloadAndRunHiChip("install"));
+                else PromptOptionalBackup("HiChip E3100 — Blank SD", () => AutoDownloadAndRunHiChip("new"));
                 return;
             }
-            // RK3326 / Allwinner A33: download non-destructive overlay bundle (never touches bootloader/DTB/script.bin!)
+            if (d.Id.Contains("a33"))
+            {
+                PromptOptionalBackup("Allwinner A33", () => AutoDownloadAndRunA33());
+                return;
+            }
+            // RK3326: optional backup prompt, then download non-destructive overlay bundle
+            PromptOptionalBackup(d.Name, () => DownloadOverlayBundle(d));
+        }
+
+        private void DownloadOverlayBundle(DeviceProfile d)
+        {
             using (var fbd = new FolderBrowserDialog())
             {
                 fbd.Description = "Choose a folder on your PC or SD card to save the " + d.Name + " Arcadia overlay bundle:";
