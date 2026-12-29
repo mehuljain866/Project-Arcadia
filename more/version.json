@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.6.1",
+    "app_version":  "2.1.6.2",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "ac685698668196abb5a30d0cc175c21f9d649b21ad728df4d65bd6dde7b428cf",
-    "app_size":  236032,
+    "app_sha256":  "c0b2466d019a82e2d61d31795fa2ddbc388c20c854959d7353e6fcb20ddd644b",
+    "app_size":  238592,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.6.1: Hardened Open/Close/Fix Card (multi-cluster CUBEGM scan, cache refresh, lock retry, safe pre-erase check, rescue-board fetch), portable Desktop log/games routing, refreshed POSIX A33 \u0026 RK3326 overlays with Task Manager, XInput, Stream Deck HID, 2xFN backlight-off, USB Screen/MTP \u0026 fixed updater."
+    "notes":  "v2.1.6.2: Added lossless TFGPT001 Open/Close support for Allwinner A33 RD36_V1.2 cards inside Manager (preserving original CRC32 mode bit-for-bit) and bundled TfgptCard.psm1, tfgpt-card.bat, and inspect-a33-img.bat in the A33 overlay ZIP."
 }

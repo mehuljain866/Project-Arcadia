@@ -79,9 +79,14 @@ This is a **non-destructive overlay** that runs on top of your existing EmuELEC 
 
 Copy `r36s-a33/` onto the handheld and run `sh install-overlay.sh`.
 
-### Stock card unreadable on Windows? Check your `.img` backup first
+### Stock card unreadable on Windows? (`TFGPT001` / `RD36_V1.2`)
 
-Stock Allwinner A33 SD cards often use Linux `ext4` partitions + a raw Allwinner bootloader, so Windows may show the card as unreadable/RAW (**never click Format**). Make a raw `.img` backup first, then double-click **[`inspect-a33-img.bat`](../ports/r36s-a33/inspect-a33-img.bat)** (100% read-only, no admin rights, copies no copyrighted data) — it saves a tiny `a33-report.txt` on your Desktop showing MBR type (`plain` vs `XOR-DEADBEEF`), `eGON.BT0` boot magic, and every partition's filesystem and label.
+Many Allwinner A33 (`RD36_V1.2`) stock cards hide their real GPT partition table behind **`TF`** (`54 46` at sector 0) and **`TFGPT001`** (instead of `EFI PART`), so Windows shows the card as unreadable/RAW (**never click Format**).
+
+1. Make a raw `.img` backup of the stock card and clone it onto a **spare 16 GB+ SD card** (keep your original stock card safe).
+2. *(Optional diagnostics)* Run **[`inspect-a33-img.bat`](../ports/r36s-a33/inspect-a33-img.bat)** (100% read-only) to generate `a33-report.txt` on your Desktop with every partition's size, filesystem, and label.
+3. Open **[`Project.Arcadia.Manager.exe`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project.Arcadia.Manager.exe)**, select **Allwinner A33**, and click **`Open Card (TFGPT001)`** (or run [`tfgpt-card.bat`](../ports/r36s-a33/tfgpt-card.bat) + [`TfgptCard.psm1`](../ports/r36s-a33/TfgptCard.psm1)). It unlocks the `FAT32` partitions losslessly (preserving original CRC32 mode) and writes `a33-folders.txt` to your Desktop.
+4. Click **`Close Card (TFGPT001)`** before unplugging so `TF` + `TFGPT001` are restored cleanly for booting.
 
 See [ports/r36s-a33/PORT.md](../ports/r36s-a33/PORT.md) and [A33-COMPAT.md](../ports/r36s-a33/A33-COMPAT.md) for full details.
 
