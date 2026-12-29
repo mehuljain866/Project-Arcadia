@@ -138,7 +138,13 @@ Single portable WinForms executable built with .NET Framework 4.x. It checks for
 - **Media & apps:** Music player (`.lrc` lyrics, cover art, seek), Photo Album, ArcadiaFlix offline shows/movies viewer, and offline `.arcweb` Browser (`Aa` Reading Mode).
 - **Emulators on HiChip E3100:** Built-in GBA, GBC, GB, NES, SNES, MD, SMS, GG, and PS1. Store adds PC Engine, Atari 2600/7800, WonderSwan, PICO-8, and 10 native C ports.
 - **Java ME (`.jar` / `.jad`):** Prebuilt **`nano_j2me_libretro.so`** cores (MIT, `lucinhu/nano_j2me`) for `mipsel` (MIPS32 JIT), `aarch64` (ARM64 JIT), and `armv7hf` (NEON).
-- **Controls (HiChip E3100):** Wired Xbox 360 XInput controller mode, `FN+START` Stream Deck mode, `2xFN` backlight-off inside Controller mode, and `2xFN` Wireless & Bluetooth settings outside Controller mode.
+- **Shared PC & USB extras (HiChip E3100, Allwinner A33, RK3326):**
+  - Wired **Xbox 360 (XInput `045E:028E`)** controller (`arcadia-xinput` + `arcadia-usbpad.sh`) with native `EV_ABS` analog stick support
+  - Built-in **Stream Deck mode (`FN+START`)** with custom keyboard/mouse/media macros (`arcadia-usbhid`)
+  - **Double-tap `FN`** inside Controller mode shuts off all `/sys/class/backlight/*` panels while inputs stay live; outside Controller mode opens Wireless & Bluetooth settings
+  - Wired **640x480 secondary PC monitor** over USB (`arcadia-usbmode.sh` + `arcadia-screen` TCP `:7474`) and MTP file transfer (`arcadia-usbmtp.sh`)
+  - **Safe SHA-256 updaters** preserving ROMs, saves, music, and photos (`Update OS` on HiChip, `arcadia-update-overlay.sh` on A33 and RK3326)
+  - *Kernel note:* USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + a UDC controller on A33/RK3326 base OS kernels; MTP uses `umtprd` if installed.
 - **Multi-SoC extras:** Monotonic battery damper (`±1%` per 3 s tick), RTC auto-clock when `/dev/rtc0` is valid, and video playback fallback (`nzeus-video` -> `mpv` -> `ffplay` -> `mplayer`).
 
 <details>

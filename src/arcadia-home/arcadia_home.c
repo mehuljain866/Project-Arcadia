@@ -1525,8 +1525,21 @@ static int card_is_readonly(void) {
     return ro;
 }
 
+static const char *find_arcadia_script(const char *portable_name, const char *legacy_path) {
+    static char p1[128], p2[128], p3[128];
+    snprintf(p1, sizeof p1, "/usr/local/bin/%s", portable_name);
+    if (access(p1, F_OK) == 0) return p1;
+    snprintf(p2, sizeof p2, "/storage/arcadia/bin/%s", portable_name);
+    if (access(p2, F_OK) == 0) return p2;
+    snprintf(p3, sizeof p3, "./%s", portable_name);
+    if (access(p3, F_OK) == 0) return p3;
+    return legacy_path;
+}
+
 static void refresh_usb_status(void) {
-    FILE *p = popen("sh /usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh status 2>/dev/null", "r");
+    char cmd[220];
+    snprintf(cmd, sizeof cmd, "sh %s status 2>/dev/null", find_arcadia_script("arcadia-usbmode.sh", "/usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh"));
+    FILE *p = popen(cmd, "r");
     if (!p) return;
     char line[128];
     g_usb_host_mode = 0;
@@ -5811,7 +5824,9 @@ static void pad_enter(const Theme *th) {
     draw_text_centered_sz(SCR_W / 2, 252, "Switching USB to Xbox 360 XInput...", 0, th->muted, 255, 440);
     present_fb();
 
-    int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
+    char pcmd[220];
+    snprintf(pcmd, sizeof pcmd, "sh %s pad >/tmp/pad_on.log 2>&1", find_arcadia_script("arcadia-usbpad.sh", "/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh"));
+    int rc = system(pcmd);
     if (rc == 0) {
         g_pad_state = 1;
         pad_push_active_profile();
@@ -5835,7 +5850,11 @@ static void pad_exit(const Theme *th) {
     draw_text_centered_sz(SCR_W / 2, 212, "Exiting Controller Mode", 2, th->text, 255, 440);
     draw_text_centered_sz(SCR_W / 2, 252, "Restoring USB file transfer (MTP)...", 0, th->muted, 255, 440);
     present_fb();
-    if (system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh off >/dev/null 2>&1") != 0) {}
+    {
+        char ocmd[220];
+        snprintf(ocmd, sizeof ocmd, "sh %s off >/dev/null 2>&1", find_arcadia_script("arcadia-usbpad.sh", "/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh"));
+        if (system(ocmd) != 0) {}
+    }
     g_pad_state = 0;
     g_pad_exit_ms = 0;
     g_pad_deck_mode = 0;
@@ -7122,8 +7141,9 @@ static void exec_confirm(void) {
     int act = g_confirm_action;
     g_screen = g_prev_screen;
     if (act == 1) {
-        run_usb_cmd_async("sh /usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh host >/tmp/usb.log 2>&1 &",
-                          "Switching to USB Host (OTG)...");
+        char ucmd[220];
+        snprintf(ucmd, sizeof ucmd, "sh %s host >/tmp/usb.log 2>&1 &", find_arcadia_script("arcadia-usbmode.sh", "/usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh"));
+        run_usb_cmd_async(ucmd, "Switching to USB Host (OTG)...");
         g_usb_host_mode = 1;
     } else if (act == 2) {
         sync();
@@ -7289,18 +7309,22 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             present_fb();
             if (g_pad_deck_mode) {
                 deck_load_defaults_and_ini();
-                int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh deck >/tmp/pad_on.log 2>&1");
+                char dcmd[220];
+                snprintf(dcmd, sizeof dcmd, "sh %s deck >/tmp/pad_on.log 2>&1", find_arcadia_script("arcadia-usbpad.sh", "/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh"));
+                int rc = system(dcmd);
                 g_pad_state = (rc == 0) ? 1 : -1;
                 snprintf(g_pad_msg, sizeof g_pad_msg, rc == 0
                     ? "Stream Deck active (edit macros in Manager > DECK)"
-                    : "Stream Deck USB failed (check /run/arcadia-pad/hid.log)");
+                    : "Stream Deck USB failed (check /tmp/pad_on.log)");
             } else {
-                int rc = system("/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh pad >/tmp/pad_on.log 2>&1");
+                char dcmd[220];
+                snprintf(dcmd, sizeof dcmd, "sh %s pad >/tmp/pad_on.log 2>&1", find_arcadia_script("arcadia-usbpad.sh", "/usr/local/lib/nzeus/usbpad/arcadia-usbpad.sh"));
+                int rc = system(dcmd);
                 g_pad_state = (rc == 0) ? 1 : -1;
                 if (rc == 0) pad_push_active_profile();
                 snprintf(g_pad_msg, sizeof g_pad_msg, rc == 0
                     ? "Plug USB-C OTG cable into PC (Xbox 360 XInput)"
-                    : "USB XInput failed (check /run/arcadia-pad/hid.log)");
+                    : "USB XInput failed (check /tmp/pad_on.log)");
             }
             g_pad_poll_ms = 0;
             g_need_full_redraw = 1;
@@ -7482,15 +7506,18 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                     else if (g_set_cat == SET_USB) {
                         if (g_set_row == 0) {
                             g_usb_mtp_on = !g_usb_mtp_on;
-                            run_usb_cmd_async(g_usb_mtp_on
-                                ? "sh /usr/local/lib/nzeus/usbmtp/usb-mtp.sh on >/dev/null 2>&1 &"
-                                : "sh /usr/local/lib/nzeus/usbmtp/usb-mtp.sh off >/dev/null 2>&1 &",
-                                g_usb_mtp_on ? "Enabling MTP (Arcadia OS)..." : "Disabling MTP...");
+                            char mcmd[220];
+                            snprintf(mcmd, sizeof mcmd, "sh %s %s >/dev/null 2>&1 &",
+                                     find_arcadia_script("arcadia-usbmtp.sh", "/usr/local/lib/nzeus/usbmtp/usb-mtp.sh"),
+                                     g_usb_mtp_on ? "on" : "off");
+                            run_usb_cmd_async(mcmd, g_usb_mtp_on ? "Enabling MTP (Arcadia OS)..." : "Disabling MTP...");
                         } else if (g_set_row == 1) {
                             if (!g_usb_host_mode) ask_confirm("Is the PC cable unplugged? Switch to USB Host?", 1);
                             else {
-                                run_usb_cmd_async("sh /usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh pc >/tmp/usb.log 2>&1 &",
-                                                  "Switching back to PC (MTP) mode...");
+                                char ucmd[220];
+                                snprintf(ucmd, sizeof ucmd, "sh %s pc >/tmp/usb.log 2>&1 &",
+                                         find_arcadia_script("arcadia-usbmode.sh", "/usr/local/lib/nzeus/deck-bin/nzeus-usbmode.sh"));
+                                run_usb_cmd_async(ucmd, "Switching back to PC (MTP) mode...");
                                 g_usb_host_mode = 0;
                             }
                         } else if (g_set_row == 3) {

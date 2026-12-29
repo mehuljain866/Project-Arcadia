@@ -1407,8 +1407,9 @@ namespace ProjectArcadiaManager
                     {
                         var files = new List<string> {
                             "PORT.md", "console.conf", "install-overlay.sh", "arcadia-perf-tune.sh", "arcadia-bt-pad.sh",
-                            "bin/arcadia-home", "bin/arcadia-taskmgr", "bin/arcadia-screen", "bin/arcadia-usbhid", "bin/nano_j2me_libretro.so",
-                            "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt"
+                            "arcadia-usbpad.sh", "arcadia-usbmode.sh", "arcadia-usbmtp.sh", "arcadia-update-overlay.sh",
+                            "bin/arcadia-home", "bin/arcadia-taskmgr", "bin/arcadia-xinput", "bin/arcadia-screen", "bin/arcadia-usbhid",
+                            "bin/nano_j2me_libretro.so", "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt"
                         };
                         if (d.Id.Contains("a33"))
                         {

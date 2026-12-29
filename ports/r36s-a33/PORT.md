@@ -21,10 +21,11 @@
 You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your stock working EmuELEC SD card as-is — Arcadia installs as a non-destructive userspace overlay and never touches your bootloader, kernel, `script.bin`, or `.dtb` files.
 
 ## Included Binaries (`bin/`, static musl zero-dependency standalone)
-- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 168 KB RSS, static), `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 168 KB RSS, static), `arcadia-xinput` (wired Xbox 360 XInput `045E:028E`), `arcadia-usbhid` (Stream Deck `FN+START` macros), `arcadia-screen` (TCP `:7474` PC 2nd monitor)
 - `nano_j2me_libretro.so` (`armv7hf` + NEON for RetroArch) + `.info` + MIT license
 - `native/*.arc` (10 static ARMv7 C games)
-- `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)
+- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh`, `arcadia-perf-tune.sh`
+- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel.*
 
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA mixer control, and display output of `arcadia-home` on Allwinner A33 have **not** been tested yet.

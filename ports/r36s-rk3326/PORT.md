@@ -18,10 +18,11 @@
 You do **not** need to hunt down a panel `.dtb` file to try Arcadia's overlay. Keep your existing working ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact — `install-overlay.sh` never touches your bootloader, kernel, or `.dtb` files. *(A panel `.dtb` is only required if you ever flash a full RK3326 OS image from scratch.)*
 
 ## Included Binaries (`bin/`)
-- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 58 KB), `arcadia-screen` (TCP `:7474` PC 2nd monitor), `arcadia-usbhid` (USB HID controller)
+- `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 58 KB), `arcadia-xinput` (wired Xbox 360 XInput `045E:028E`), `arcadia-usbhid` (Stream Deck `FN+START` macros), `arcadia-screen` (TCP `:7474` PC 2nd monitor)
 - `nano_j2me_libretro.so` (`aarch64` ARM64 JIT) + `.info` + MIT license
 - `native/*.arc` (10 `aarch64` C games)
-- `arcadia-bt-pad.sh` (Bluetooth pairing helper), `arcadia-perf-tune.sh` (reversible global tuner)
+- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh`, `arcadia-perf-tune.sh`
+- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel.*
 
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA volume, and display output of `arcadia-home` on RK3326 have **not** been tested yet.

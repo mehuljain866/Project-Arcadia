@@ -91,15 +91,12 @@ backup_if_exists "$BIN_DIR/arcadia-home"
 install -m 0755 "$DIR/bin/arcadia-home" "$BIN_DIR/arcadia-home" || fail "Failed to install arcadia-home"
 record "$BIN_DIR/arcadia-home"
 
-if [ -f "$DIR/arcadia-perf-tune.sh" ]; then
-    install -m 0755 "$DIR/arcadia-perf-tune.sh" "$BIN_DIR/arcadia-perf-tune.sh" || fail "Failed to install arcadia-perf-tune.sh"
-    record "$BIN_DIR/arcadia-perf-tune.sh"
-fi
-if [ -f "$DIR/arcadia-bt-pad.sh" ]; then
-    install -m 0755 "$DIR/arcadia-bt-pad.sh" "$BIN_DIR/arcadia-bt-pad.sh" || fail "Failed to install arcadia-bt-pad.sh"
-    record "$BIN_DIR/arcadia-bt-pad.sh"
-fi
-for opt_bin in arcadia-taskmgr arcadia-screen arcadia-usbhid; do
+for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh; do
+    if [ -f "$DIR/$opt_sh" ]; then
+        install -m 0755 "$DIR/$opt_sh" "$BIN_DIR/$opt_sh" && record "$BIN_DIR/$opt_sh" || log "WARN: optional $opt_sh skipped"
+    fi
+done
+for opt_bin in arcadia-taskmgr arcadia-xinput arcadia-screen arcadia-usbhid; do
     if [ -f "$DIR/bin/$opt_bin" ]; then
         install -m 0755 "$DIR/bin/$opt_bin" "$BIN_DIR/$opt_bin" && record "$BIN_DIR/$opt_bin" || log "WARN: optional $opt_bin skipped"
     fi
