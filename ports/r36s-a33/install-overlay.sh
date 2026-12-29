@@ -49,8 +49,27 @@ for cand in "/storage/roms/ports/arcadia-native" "/roms/ports/arcadia-native" "/
     fi
 done
 
-install -d /etc/arcadia /usr/local/bin || fail "Cannot create /etc/arcadia or /usr/local/bin."
-[ -w /etc/arcadia ] && [ -w /usr/local/bin ] || fail "/etc/arcadia or /usr/local/bin is read-only (cannot install overlay on immutable rootfs)."
+if install -d /etc/arcadia /usr/local/bin 2>/dev/null && [ -w /etc/arcadia ] && [ -w /usr/local/bin ]; then
+    CFG_DIR="/etc/arcadia"
+    BIN_DIR="/usr/local/bin"
+    log "Install mode: system ($BIN_DIR, $CFG_DIR)"
+else
+    # Stock EmuELEC 4.7 uses a read-only squashfs rootfs — fall back to writable /storage/arcadia
+    FALLBACK_ROOT=""
+    for cand in "/storage/arcadia" "$HOME/arcadia"; do
+        parent="$(dirname "$cand")"
+        if [ -d "$parent" ] && [ -w "$parent" ] && mkdir -p "$cand/bin" "$cand/etc" 2>/dev/null; then
+            FALLBACK_ROOT="$cand"
+            break
+        fi
+    done
+    [ -n "$FALLBACK_ROOT" ] || fail "Rootfs (/etc/arcadia, /usr/local/bin) is read-only and no writable /storage/arcadia fallback found."
+    CFG_DIR="$FALLBACK_ROOT/etc"
+    BIN_DIR="$FALLBACK_ROOT/bin"
+    BACKUP_DIR="$CFG_DIR/backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo orig)"
+    UNINSTALL="$BIN_DIR/arcadia-uninstall-overlay.sh"
+    log "Install mode: read-only rootfs fallback ($BIN_DIR, $CFG_DIR)"
+fi
 
 backup_if_exists() {
     target="$1"
@@ -64,25 +83,25 @@ backup_if_exists() {
 INSTALLED_LIST=""
 record() { INSTALLED_LIST="$INSTALLED_LIST $1"; }
 
-backup_if_exists /etc/arcadia/console.conf
-install -m 0644 "$DIR/console.conf" /etc/arcadia/console.conf || fail "Failed to install console.conf"
-record /etc/arcadia/console.conf
+backup_if_exists "$CFG_DIR/console.conf"
+install -m 0644 "$DIR/console.conf" "$CFG_DIR/console.conf" || fail "Failed to install console.conf"
+record "$CFG_DIR/console.conf"
 
-backup_if_exists /usr/local/bin/arcadia-home
-install -m 0755 "$DIR/bin/arcadia-home" /usr/local/bin/arcadia-home || fail "Failed to install arcadia-home"
-record /usr/local/bin/arcadia-home
+backup_if_exists "$BIN_DIR/arcadia-home"
+install -m 0755 "$DIR/bin/arcadia-home" "$BIN_DIR/arcadia-home" || fail "Failed to install arcadia-home"
+record "$BIN_DIR/arcadia-home"
 
 if [ -f "$DIR/arcadia-perf-tune.sh" ]; then
-    install -m 0755 "$DIR/arcadia-perf-tune.sh" /usr/local/bin/arcadia-perf-tune.sh || fail "Failed to install arcadia-perf-tune.sh"
-    record /usr/local/bin/arcadia-perf-tune.sh
+    install -m 0755 "$DIR/arcadia-perf-tune.sh" "$BIN_DIR/arcadia-perf-tune.sh" || fail "Failed to install arcadia-perf-tune.sh"
+    record "$BIN_DIR/arcadia-perf-tune.sh"
 fi
 if [ -f "$DIR/arcadia-bt-pad.sh" ]; then
-    install -m 0755 "$DIR/arcadia-bt-pad.sh" /usr/local/bin/arcadia-bt-pad.sh || fail "Failed to install arcadia-bt-pad.sh"
-    record /usr/local/bin/arcadia-bt-pad.sh
+    install -m 0755 "$DIR/arcadia-bt-pad.sh" "$BIN_DIR/arcadia-bt-pad.sh" || fail "Failed to install arcadia-bt-pad.sh"
+    record "$BIN_DIR/arcadia-bt-pad.sh"
 fi
 for opt_bin in arcadia-screen arcadia-usbhid; do
     if [ -f "$DIR/bin/$opt_bin" ]; then
-        install -m 0755 "$DIR/bin/$opt_bin" "/usr/local/bin/$opt_bin" && record "/usr/local/bin/$opt_bin" || log "WARN: optional $opt_bin skipped"
+        install -m 0755 "$DIR/bin/$opt_bin" "$BIN_DIR/$opt_bin" && record "$BIN_DIR/$opt_bin" || log "WARN: optional $opt_bin skipped"
     fi
 done
 

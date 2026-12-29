@@ -1410,6 +1410,12 @@ namespace ProjectArcadiaManager
                             "bin/arcadia-home", "bin/arcadia-screen", "bin/arcadia-usbhid", "bin/nano_j2me_libretro.so",
                             "bin/nano_j2me_libretro.info", "bin/nano_j2me_LICENSE.txt"
                         };
+                        if (d.Id.Contains("a33"))
+                        {
+                            files.Add("install-a33.bat");
+                            files.Add("install-a33.ps1");
+                            files.Add("Project Arcadia.sh");
+                        }
                         if (d.NativeGames != null && d.NativeGames.Length > 0)
                         {
                             foreach (string g in d.NativeGames) files.Add("bin/native/" + g);
@@ -1423,10 +1429,13 @@ namespace ProjectArcadiaManager
                             File.WriteAllBytes(dst, data);
                             Log("  + " + rel + " (" + (data.Length / 1024) + " KB)");
                         }
-                        Log("[Overlay] DONE! Copy " + outDir + " to your console and run: sh install-overlay.sh");
+                        string nextHint = d.Id.Contains("a33")
+                            ? "Double-click install-a33.bat inside that folder to copy everything straight onto your A33 SD card (then launch Ports -> Project Arcadia on the console!)."
+                            : "Copy that folder to your " + d.Arch + " handheld and run:\r\n  sh install-overlay.sh";
+                        Log("[Overlay] DONE! " + nextHint.Replace("\r\n", " "));
                         Invoke((Action)(() => MessageBox.Show(
                             "Overlay ready at:\r\n" + outDir + "\r\n\r\n" +
-                            "Copy that folder to your " + d.Arch + " handheld and run:\r\n  sh install-overlay.sh\r\n\r\n" +
+                            nextHint + "\r\n\r\n" +
                             "Never overwrites your bootloader, kernel, .dtb, or script.bin!",
                             "Arcadia Overlay Ready", MessageBoxButtons.OK, MessageBoxIcon.Information)));
                     }

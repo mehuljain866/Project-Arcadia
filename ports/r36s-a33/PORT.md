@@ -32,14 +32,15 @@ You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your 
 - `arcadia-j2me` standalone is HiChip MIPS-only; use `nano_j2me_libretro.so` on A33.
 - Immutable/read-only root filesystems cannot accept `/usr/local/bin/` installs — `install-overlay.sh` now detects this and exits with an error instead of reporting false success.
 
-## Installing the Experimental Overlay
-1. Back up your stock SD card first.
-2. In Project Arcadia Manager, select **`R36S Clone GA36-MB (Allwinner A33)`** and click **`Install Arcadia Port`**.
-3. Copy `r36s-a33/` to your console and run:
-   ```sh
-   sh install-overlay.sh
-   ```
-4. Logs to `/tmp/arcadia-overlay-install.log`, backs up overwritten files, and generates `/usr/local/bin/arcadia-uninstall-overlay.sh`. Never touches bootloader, kernel, `script.bin`, or `.dtb` files.
+## Installing (One-Click Windows `.bat` — No SSH Needed)
+1. Plug your working Allwinner A33 SD card (stock EmuELEC) into your Windows PC.
+   *(Blank SD card? Clone/back up the original stock card `.img` onto it first — Arcadia does not redistribute vendor `sunxi` kernels or `script.bin` files.)*
+2. Either extract `Project-Arcadia-A33-Overlay-v2.1.6.zip`, **or** in Project Arcadia Manager select **`R36S Clone GA36-MB (Allwinner A33)`** and click **`Install Arcadia Port`**.
+3. Double-click **`install-a33.bat`** inside `r36s-a33\`. It lists **only removable SD card drives**, copies the overlay + 10 native `.arc` games + `nano_j2me_libretro.so`, and installs **`Project Arcadia.sh`** into `ports\` (or `roms\ports\`).
+4. Safely eject the card, boot the console, and open **Ports → Project Arcadia**.
+   - On read-only squashfs rootfs (stock EmuELEC 4.7), `install-overlay.sh` automatically falls back to `/storage/arcadia`.
+   - Manual SSH alternative: `sh install-overlay.sh` (logs to `/tmp/arcadia-overlay-install.log`, creates `arcadia-uninstall-overlay.sh`).
+   - Never touches your bootloader, kernel, `script.bin`, or `.dtb` files.
 
 ## Global Runtime Tuner (Optional)
 ```sh
