@@ -101,30 +101,39 @@ try {
     } else {
         Write-Host ""
         Write-Host ("Disk {0} ({1}, {2:N1} GB) is WRITABLE." -f $num, $rawDisk.FriendlyName, ($rawDisk.Size / 1GB)) -ForegroundColor Green
-        $confirm = Read-Host "This will ERASE everything on Disk $num and flash Project Arcadia OS + ROMs. Type ERASE to continue (or Enter to cancel)"
-        if ($confirm -ne "ERASE") {
-            Write-Host "Cancelled. Nothing was erased."
+        $missingImgs = @("nzroot.img", "nzdata.img") | Where-Object { -not (Test-Path -LiteralPath (Join-Path $release "card\nzeus\$_")) }
+        if ($missingImgs.Count -gt 0) {
+            Write-Host ""
+            Write-Host ("Read-only check complete. Skipping ERASE/flash because OS image file(s) are missing in {0}:" -f (Join-Path $release "card\nzeus")) -ForegroundColor Yellow
+            Write-Host ("  Missing: " + ($missingImgs -join ", "))
+            Write-Host "  Download nzroot.img.gz (v2.1.5) and nzdata.img (v2.0) from GitHub Releases,"
+            Write-Host "  extract nzroot.img into card\nzeus\, then run FIX-CARD.bat again. Nothing was erased."
         } else {
-            Write-Host "Running diskpart clean on Disk $num..."
-            $dpClean = Join-Path $env:TEMP "nzeus_dp_clean.txt"
-            @(
-                "select disk $num"
-                "clean"
-            ) | Set-Content -LiteralPath $dpClean -Encoding ASCII
-            $cleanOut = & diskpart /s $dpClean 2>&1
-            Remove-Item -LiteralPath $dpClean -Force -ErrorAction SilentlyContinue
-            $cleanOut | ForEach-Object { Write-Host $_ }
+            $confirm = Read-Host "This will ERASE everything on Disk $num and flash Project Arcadia OS + ROMs. Type ERASE to continue (or Enter to cancel)"
+            if ($confirm -ne "ERASE") {
+                Write-Host "Cancelled. Nothing was erased."
+            } else {
+                Write-Host "Running diskpart clean on Disk $num..."
+                $dpClean = Join-Path $env:TEMP "nzeus_dp_clean.txt"
+                @(
+                    "select disk $num"
+                    "clean"
+                ) | Set-Content -LiteralPath $dpClean -Encoding ASCII
+                $cleanOut = & diskpart /s $dpClean 2>&1
+                Remove-Item -LiteralPath $dpClean -Force -ErrorAction SilentlyContinue
+                $cleanOut | ForEach-Object { Write-Host $_ }
 
-            if ($LASTEXITCODE -ne 0) {
-                throw "diskpart clean failed (exit $LASTEXITCODE): the card/reader may be write-protected or failing."
+                if ($LASTEXITCODE -ne 0) {
+                    throw "diskpart clean failed (exit $LASTEXITCODE): the card/reader may be write-protected or failing."
+                }
+
+                Start-Sleep -Seconds 2
+                Write-Host ""
+                Write-Host "Flashing Project Arcadia OS (with offline MPlayer, emulators, embedded DS, and bundled ROMs)..."
+                $res = Invoke-NzeusNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
+                Write-Host ""
+                Write-Host $res
             }
-
-            Start-Sleep -Seconds 2
-            Write-Host ""
-            Write-Host "Flashing Project Arcadia v2.1 (with offline MPlayer, 8 emulators, embedded DS, and 9 ROMs)..."
-            $res = Invoke-NzeusNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
-            Write-Host ""
-            Write-Host $res
         }
     }
 } catch {

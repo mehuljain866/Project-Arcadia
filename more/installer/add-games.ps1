@@ -17,7 +17,13 @@ if (-not (Test-Path (Join-Path $release "card"))) { $release = Split-Path -Paren
 function Finish([string]$text) { Write-Host ""; Write-Host $text; Write-Host ""; Read-Host "Press Enter to close" | Out-Null; exit }
 try {
 
-$games = Join-Path $release "games"
+$gamesBase = if (Test-Path -LiteralPath (Join-Path $release "card")) {
+    $release
+} else {
+    $desk = [Environment]::GetFolderPath("Desktop")
+    if ($desk -and (Test-Path -LiteralPath $desk)) { $desk } else { $env:TEMP }
+}
+$games = Join-Path $gamesBase $(if (Test-Path -LiteralPath (Join-Path $release "card")) { "games" } else { "Arcadia-Games" })
 if ((Initialize-NzeusGamesFolder $games) -eq 0) {
     Start-Process explorer.exe $games
     Finish "The games folder is ready (it just opened). Put your own games in the folder for their system (gba = Game Boy Advance, psx = PlayStation, snes, nes, gb, gbc, megadrive, mastersystem, gamegear, sg1000), then run add-games.bat again."

@@ -30,7 +30,13 @@ if ($cards.Count -eq 1) {
     if (-not ($pick -match '^[0-9]+$') -or [int]$pick -lt 1 -or [int]$pick -gt $cards.Count) { Finish "No card chosen. Nothing was changed." }
     $card = $cards[[int]$pick - 1]
 }
-$dest = Join-Path $release ("arcadia-logs-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+$destBase = if (Test-Path -LiteralPath (Join-Path $release "card")) {
+    $release
+} else {
+    $desk = [Environment]::GetFolderPath("Desktop")
+    if ($desk -and (Test-Path -LiteralPath $desk)) { $desk } else { $env:TEMP }
+}
+$dest = Join-Path $destBase ("arcadia-logs-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 Write-Host ""
 Write-Host ("Copying Project Arcadia logs from: {0}, {1:N1} GB" -f $card.FriendlyName, ($card.SizeBytes / 1GB))
 Finish (Invoke-NzeusCollectLogs -Number $card.Number -Dest $dest)
