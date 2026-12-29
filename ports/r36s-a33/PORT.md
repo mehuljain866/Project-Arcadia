@@ -46,6 +46,11 @@ You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your 
 ## Diagnosing an Unreadable Stock Card (`inspect-a33-img.bat`)
 Stock `GA36-MB` SD cards often use Linux `ext4` partitions plus a raw Allwinner bootloader (`eGON.BT0` at 8 KB), so Windows may show them as unreadable/RAW (**never click Format**). Make a raw `.img` backup of the card first, then run **[`inspect-a33-img.bat`](inspect-a33-img.bat)** (100% read-only, zero admin rights, never modifies your `.img` or stock card). It writes `a33-report.txt` to your Desktop with the MBR signature (`plain` vs `XOR-DEADBEEF`), `eGON.BT0` boot magic, and every partition's offset, size, filesystem, and label.
 
+## Upstream Open-Source A33 References (Standalone OS Roadmap)
+- **`CodeZombie/goodluckOS` (`0.2.0`):** Mainline Linux `7.2` + Lima Mali-400 + ZRAM + USB MTP/Network + GPL-compliant MBR for `GA36-MB` A33/A23 boards (`Rhododendron`, `Gecko`, `Esisla`). Not yet compatible with `RD36_V1.2`.
+- **`ricardomm7/ga36-bsp`:** Clean-room Linux `6.12.41` BSP for `GA36-MB V1.2` (JD9366 640×480 MIPI-DSI, AXP223 PMIC, PA enable `@ PH09`, `gpio-keys` on PE/PB, analog MCU on `UART1 @ 9600`).
+- **`RD36_V1.2` (`TFGPT001`):** Batocera-style read-only `squashfs` (`emusystem` 1 GB zstd) + `128 MB` `BATOCERA` FAT32 + `14.4 GB` FAT32 data partition, hidden behind `TF` (`54 46`) and `TFGPT001` primary/backup GPT headers. `install-a33.bat` now auto-detects, unlocks, installs, and re-locks `TFGPT001` losslessly via `TfgptCard.psm1`.
+
 ## Global Runtime Tuner (Optional)
 ```sh
 sh arcadia-perf-tune.sh game     # saves originals, sets performance governor + 256 MB LZ4 zram
