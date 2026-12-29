@@ -4,10 +4,10 @@
 </picture>
 
 <p align="center">
-  <a href="https://github.com/mehuljain866/Project-Arcadia/releases/latest">
+  <a href="docs/INSTALL.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-guide-dark.svg">
-      <img src="assets/readme/btn-guide-light.svg" alt="Download Manager v2.1.6" width="32%">
+      <img src="assets/readme/btn-guide-light.svg" alt="Install Guide - Pick your chip and download" width="32%">
     </picture>
   </a>
   <a href="ports/README.md">
@@ -16,10 +16,10 @@
       <img src="assets/readme/btn-tools-light.svg" alt="Hardware Ports" width="32%">
     </picture>
   </a>
-  <a href="Arcadia-OS-Guide.pdf">
+  <a href="https://mehuljain866.github.io/Project-Arcadia/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/readme/btn-source-dark.svg">
-      <img src="assets/readme/btn-source-light.svg" alt="Manual and Source" width="32%">
+      <img src="assets/readme/btn-source-light.svg" alt="Website - Features, simulator and docs" width="32%">
     </picture>
   </a>
 </p>
@@ -30,12 +30,12 @@
 
 ## At a glance
 
-| Target | Chip / Arch / RAM | How it installs | Status |
-| :--- | :--- | :--- | :--- |
-| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100, `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Hardware-tested (`v2.1.5`)** |
-| **R36S `GA36-MB` clone** | Allwinner A33, `armv7hf`, 512 MB | Overlay (`install-a33.bat` or `.sh`) | **VM-verified (512 MB Cortex-A7)**, physical test pending |
-| **R36S / R36H** (`R36S-V12`, Panels 0–5) | Rockchip RK3326, `aarch64`, 1 GB | Overlay (`install-overlay.sh`) | Experimental, physical test pending |
-| **RK3566 handhelds** | Rockchip RK3566, `aarch64`, 1–2 GB | Not started | Planned |
+| Target | Chip / Arch / RAM | How it installs | Status | Install |
+| :--- | :--- | :--- | :--- | :--- |
+| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100, `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Hardware-tested (`v2.1.5`)** | [Install →](docs/INSTALL.md#hichip-e3100) |
+| **R36S `GA36-MB` clone** | Allwinner A33, `armv7hf`, 512 MB | Overlay (`install-a33.bat` or `.sh`) | **VM-verified (512 MB Cortex-A7)**, physical test pending | [Install →](docs/INSTALL.md#allwinner-a33) |
+| **R36S / R36H** (`R36S-V12`, Panels 0–5) | Rockchip RK3326, `aarch64`, 1 GB | Overlay (`install-overlay.sh`) | Experimental, physical test pending | [Install →](docs/INSTALL.md#rockchip-rk3326) |
+| **RK3566 handhelds** | Rockchip RK3566, `aarch64`, 1–2 GB | Not started | Planned | — |
 
 > [!WARNING]
 > **HiChip E3100, Allwinner A33, and Rockchip RK3326 are not interchangeable.** Never flash an image meant for a different chip, and never run HiChip boot-sector tools (`Fix Card`, `Open/Close Card`, `Restore Stock OS`) on non-HiChip SD cards. Project Arcadia Manager disables those buttons automatically when you pick A33, RK3326, or RK3566.
@@ -47,21 +47,21 @@
   <img src="assets/readme/pipeline-light.gif" alt="Setup flow across HiChip E3100, Allwinner A33, and Rockchip RK3326" width="100%">
 </picture>
 
-Download **[`Project.Arcadia.Manager.exe` (`v2.1.6.0`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json) and locks incompatible tools.
+Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Project.Arcadia.Manager.exe` (`v2.1.6.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json) and locks incompatible tools.
 
 ### Quick install by device
 
-**1. HiChip E3100 (`R36S V2.7 clone`) — full OS**
+**1. HiChip E3100 (`R36S V2.7 clone`) — full OS** ([full steps →](docs/INSTALL.md#hichip-e3100))
 - Updating an existing Arcadia card: plug it in and click **Update OS (Keep Data)**. It downloads `nzroot.img.gz` from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5), checks SHA-256, and keeps ROMs, saves, music, and photos.
-- Blank SD card: put `nzroot.img` (extracted from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5)) and `nzdata.img` (from [`v2.0`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0)) inside `card\nzeus\`, then click **New Blank SD Card**. It reads your original card's `cubegm\Bubbles.scr` (or uses the built-in `rescue-board.scr` if you lost the original card).
+- First-time install / blank SD card: extract [`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Arcadia-OS.zip), place `nzroot.img` (extracted from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5)) and `nzdata.img` (from [`v2.0`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0)) inside `card\nzeus\`, then run `install-new-card.bat` or `install.bat`. It reads your original card's `cubegm\Bubbles.scr` (or uses the built-in `rescue-board.scr` if you lost the original card).
 
-**2. Allwinner A33 (`GA36-MB`) — one-click overlay (zero SSH)**
+**2. Allwinner A33 (`GA36-MB`) — one-click overlay (zero SSH)** ([full steps →](docs/INSTALL.md#allwinner-a33))
 - Keep your working stock EmuELEC SD card (for a blank card, clone your stock backup `.img` first).
 - Extract [`Project-Arcadia-A33-Overlay-v2.1.6.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project-Arcadia-A33-Overlay-v2.1.6.zip) or click **Install Arcadia Port** in the Manager.
 - Double-click **`install-a33.bat`**. It lists only removable SD card drives, copies static ARMv7 binaries + `nano_j2me_libretro.so` + 10 native `.arc` games, and drops **`Project Arcadia.sh`** into `ports\`. On read-only squashfs rootfs (stock EmuELEC 4.7), it falls back to `/storage/arcadia`.
 - Boot the handheld and open **Ports -> Project Arcadia**. Your `script.bin`, kernel, and bootloader stay untouched.
 
-**3. Rockchip RK3326 (`R36S / R36H`) — overlay**
+**3. Rockchip RK3326 (`R36S / R36H`) — overlay** ([full steps →](docs/INSTALL.md#rockchip-rk3326))
 - Keep your existing ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact.
 - Extract [`Project-Arcadia-RK3326-Overlay-v2.1.6.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project-Arcadia-RK3326-Overlay-v2.1.6.zip) (or click **Install Arcadia Port**), copy `r36s-rk3326/` to the console, and run `sudo sh install-overlay.sh`. Your panel `.dtb` stays untouched.
 
@@ -111,7 +111,7 @@ Download **[`Project.Arcadia.Manager.exe` (`v2.1.6.0`)](https://github.com/mehul
   <img src="docs/screenshots/browser-format.png" width="32%" alt="Offline Browser bold, italic, underline, strikethrough, links, and headings">
 </p>
 
-## Windows Manager (`v2.1.6.0`)
+## Windows Manager (`v2.1.6.1`)
 
 Single portable WinForms executable built with .NET Framework 4.x. It checks for both App and OS updates without requiring an SD card plugged in.
 
@@ -206,6 +206,7 @@ Project-Arcadia/
 
 | File | What's inside |
 | :--- | :--- |
+| [`docs/INSTALL.md`](docs/INSTALL.md) | Processor chooser and step-by-step install guides for HiChip E3100, A33, and RK3326 |
 | [`ports/README.md`](ports/README.md) | Support matrix and shipped binary list per SoC |
 | [`ports/r36s-hichip/PORT.md`](ports/r36s-hichip/PORT.md) | HiChip E3100 hardware spec (`v2.1.5` reference target) |
 | [`ports/r36s-a33/PORT.md`](ports/r36s-a33/PORT.md) | Allwinner A33 `install-a33.bat` guide and [`A33-COMPAT.md`](ports/r36s-a33/A33-COMPAT.md) |
