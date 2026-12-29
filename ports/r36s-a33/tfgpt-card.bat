@@ -4,7 +4,8 @@ title Project Arcadia - Allwinner A33 TFGPT001 Open / Close Tool
 setlocal
 set "ARCADIA_DIR=%~dp0"
 set "ARCADIA_SELF=%~f0"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command',\"`$env:ARCADIA_DIR='%ARCADIA_DIR%'; Invoke-Expression ([IO.File]::ReadAllText('%ARCADIA_SELF%'))\""
+set "ARCADIA_MODE=%~1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command',\"`$env:ARCADIA_DIR='%ARCADIA_DIR%'; `$env:ARCADIA_MODE='%ARCADIA_MODE%'; Invoke-Expression ([IO.File]::ReadAllText('%ARCADIA_SELF%'))\""
 exit /b
 #>
 
@@ -47,10 +48,15 @@ if ($cards.Count -gt 1) {
 Write-Host ("Found: Disk {0} - {1} ({2:N1} GB)" -f $card.Number, $card.FriendlyName, ($card.SizeBytes / 1GB))
 Write-Host ("State: {0} | CRC mode: {1} | Backup GPT ok: {2}" -f $card.State, $card.CrcMode, $card.BackupOk)
 Write-Host ''
-Write-Host 'Options:'
-Write-Host '  1. OPEN card  (unlock TFGPT001 -> EFI PART so Windows mounts BATOCERA + GAMES)'
-Write-Host '  2. CLOSE card (flush & restore TF + TFGPT001 so the console can boot)'
-$ch = Read-Host 'Type 1 or 2'
+$ch = ''
+if ($env:ARCADIA_MODE -eq 'open') { $ch = '1' }
+elseif ($env:ARCADIA_MODE -eq 'close') { $ch = '2' }
+else {
+    Write-Host 'Options:'
+    Write-Host '  1. OPEN card  (unlock TFGPT001 -> EFI PART so Windows mounts BATOCERA + GAMES)'
+    Write-Host '  2. CLOSE card (flush & restore TF + TFGPT001 so the console can boot)'
+    $ch = Read-Host 'Type 1 or 2'
+}
 
 try {
     if ($ch -eq '1') {

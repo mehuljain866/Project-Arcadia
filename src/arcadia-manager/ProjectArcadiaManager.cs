@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.6.1")]
-[assembly: AssemblyFileVersion("2.1.6.1")]
-[assembly: AssemblyInformationalVersion("2.1.6.1")]
+[assembly: AssemblyVersion("2.1.6.2")]
+[assembly: AssemblyFileVersion("2.1.6.2")]
+[assembly: AssemblyInformationalVersion("2.1.6.2")]
 
 namespace ProjectArcadiaManager
 {
@@ -727,6 +727,7 @@ namespace ProjectArcadiaManager
             if (_actionBtns == null || _actionBtns.Length < 12) return;
             DeviceProfile d = ActiveDevice();
             bool img = d.IsImageOs;
+            bool isA33 = d.Id.Contains("a33");
             bool planned = (d.InstallationType == "planned");
             // _actionBtns: 0=Update, 1=Install, 2=NewCard, 3=Restore, 4=Open, 5=Close, 6=Sync, 7=Add, 8=Fix, 9=Logs, 10=Pdf, 11=Rel
             int[] hiChipOnly = { 0, 2, 3, 4, 5, 6, 7, 8, 9 };
@@ -742,6 +743,25 @@ namespace ProjectArcadiaManager
                 _actionBtns[idx].Enabled = img;
                 _actionBtns[idx].Subtitle = img ? hiChipSubs[idx] : "HiChip E3100 only (locked)";
                 _actionBtns[idx].Invalidate();
+            }
+            // Enable safe lossless TFGPT001 Open/Close on Allwinner A33 (RD36_V1.2)
+            if (isA33)
+            {
+                _actionBtns[4].Text = "Open Card (TFGPT001)";
+                _actionBtns[4].Subtitle = "Unlock RD36_V1.2 FAT32 partitions";
+                _actionBtns[4].Enabled = true;
+                _actionBtns[4].Invalidate();
+                _actionBtns[5].Text = "Close Card (TFGPT001)";
+                _actionBtns[5].Subtitle = "Restore TFGPT001 lock safely";
+                _actionBtns[5].Enabled = true;
+                _actionBtns[5].Invalidate();
+            }
+            else
+            {
+                _actionBtns[4].Text = "Open Card (Mount)";
+                _actionBtns[5].Text = "Close Card + Covers";
+                _actionBtns[4].Invalidate();
+                _actionBtns[5].Invalidate();
             }
             _actionBtns[1].Text = img ? "Install / Reinstall OS" : (planned ? "Planned (Not Ready)" : "Install Arcadia Port");
             _actionBtns[1].Subtitle = img ? "Full install on existing R36S card" : (planned ? "Future target — no binaries yet" : "Download non-destructive " + d.Arch + " overlay");
@@ -789,8 +809,9 @@ namespace ProjectArcadiaManager
                         "   arcadia-usbhid, arcadia-bt-pad.sh, nano_j2me & 10 .arc games).\r\n" +
                         "2. Copy the folder to your console and run: sh install-overlay.sh\r\n\r\n" +
                         "SAFETY WARNING:\r\n" +
-                        "- HiChip disk/card tools (Fix Card, Restore Stock OS, Open/Close Card)\r\n" +
-                        "  are disabled for safety while this profile is selected.\r\n" +
+                        (d.Id.Contains("a33")
+                            ? "- Open/Close Card (TFGPT001) are enabled for RD36_V1.2 A33 cards.\r\n- Fix Card, Restore Stock OS & New Blank SD stay locked for safety.\r\n"
+                            : "- HiChip disk/card tools (Fix Card, Restore Stock OS, Open/Close Card)\r\n  are disabled for safety while this profile is selected.\r\n") +
                         "- Rockchip RK3326 and Allwinner A33 are NOT interchangeable!";
                 }
             }
@@ -1091,8 +1112,14 @@ namespace ProjectArcadiaManager
             var bRestore = MakeBtn("Restore Stock OS", "Revert card back to original system", () => RunScriptAsync("uninstall.ps1", true, true));
             AddButtons(_cardOs, bUpdate, bInstall, bNewCard, bRestore);
 
-            var bOpen = MakeBtn("Open Card (Mount)", "Unlock & open SD in File Explorer", () => RunScriptAsync("open-card.ps1", true, true));
-            var bClose = MakeBtn("Close Card + Covers", "Fetch box art & lock safely", () => RunScriptAsync("close-card.ps1", true, true));
+            var bOpen = MakeBtn("Open Card (Mount)", "Unlock & open SD in File Explorer", () => {
+                if (ActiveDevice().Id.Contains("a33")) RunTfgptCardAsync("open");
+                else RunScriptAsync("open-card.ps1", true, true);
+            });
+            var bClose = MakeBtn("Close Card + Covers", "Fetch box art & lock safely", () => {
+                if (ActiveDevice().Id.Contains("a33")) RunTfgptCardAsync("close");
+                else RunScriptAsync("close-card.ps1", true, true);
+            });
             var bSync = MakeBtn("Sync Covers (USB/SD)", "Download 200x200 box art via MTP/SD", () => RunScriptAsync("sync-covers-usb.ps1", false, true));
             var bAdd = MakeBtn("Add Games", "Copy ROMs from local games\\ folder", () => RunScriptAsync("add-games.ps1", true, true));
             AddButtons(_cardGame, bOpen, bClose, bSync, bAdd);
@@ -1416,6 +1443,9 @@ namespace ProjectArcadiaManager
                             files.Add("install-a33.bat");
                             files.Add("install-a33.ps1");
                             files.Add("Project Arcadia.sh");
+                            files.Add("TfgptCard.psm1");
+                            files.Add("tfgpt-card.bat");
+                            files.Add("inspect-a33-img.bat");
                         }
                         if (d.NativeGames != null && d.NativeGames.Length > 0)
                         {
@@ -5655,6 +5685,42 @@ namespace ProjectArcadiaManager
                 try { DownloadScriptWithFallback(RawInstallerBase + "rescue-board.scr", Path.Combine(tempDir, "rescue-board.scr")); } catch { }
             }
             return tempDir;
+        }
+
+        private void RunTfgptCardAsync(string mode)
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    string dir = Path.Combine(_exeDir, "ports", "r36s-a33");
+                    if (!File.Exists(Path.Combine(dir, "tfgpt-card.bat")) || !File.Exists(Path.Combine(dir, "TfgptCard.psm1")))
+                    {
+                        dir = Path.Combine(Path.GetTempPath(), "arcadia-a33-tfgpt");
+                        Directory.CreateDirectory(dir);
+                        Log("Fetching TfgptCard.psm1...");
+                        DownloadScriptWithFallback(RawRepoBase + "ports/r36s-a33/TfgptCard.psm1", Path.Combine(dir, "TfgptCard.psm1"));
+                        Log("Fetching tfgpt-card.bat...");
+                        DownloadScriptWithFallback(RawRepoBase + "ports/r36s-a33/tfgpt-card.bat", Path.Combine(dir, "tfgpt-card.bat"));
+                    }
+                    string bat = Path.Combine(dir, "tfgpt-card.bat");
+                    Log("Launching TFGPT001 " + mode.ToUpperInvariant() + " (Admin prompt)...");
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = "/c \"\"" + bat + "\" " + mode + "\"",
+                        WorkingDirectory = dir,
+                        UseShellExecute = true
+                    };
+                    Process.Start(psi);
+                    Log("Opened TFGPT001 card tool (" + mode + ").");
+                }
+                catch (Exception ex)
+                {
+                    Log("TFGPT001 error: " + ex.Message);
+                    SafeUi(() => MessageBox.Show("Could not launch TFGPT001 card tool:\n\n" + ex.Message, "TFGPT001 Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                }
+            });
         }
 
         private void RunScriptAsync(string scriptName, bool elevate, bool interactiveWindow)
