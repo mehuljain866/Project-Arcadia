@@ -21,8 +21,14 @@ You do **not** need to hunt down a panel `.dtb` file to try Arcadia's overlay. K
 - `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 58 KB), `arcadia-xinput` (wired Xbox 360 XInput `045E:028E`), `arcadia-usbhid` (Stream Deck `FN+START` macros), `arcadia-screen` (TCP `:7474` PC 2nd monitor)
 - `nano_j2me_libretro.so` (`aarch64` ARM64 JIT) + `.info` + MIT license
 - `native/*.arc` (10 `aarch64` C games)
-- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh`, `arcadia-perf-tune.sh`
-- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel.*
+- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh` (Bluetooth pairing helper — requires `bluez`/HID daemon), `arcadia-moonlight.sh` (640×480 @ 60 fps H.264 Moonlight streaming launcher, prefers `-platform rk` VPU decode with software fallback), `arcadia-perf-tune.sh`
+- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel. **Vulkan is conditional** on Mali-G31 MP2 (depends on kernel 5.10+ and Panfrost/`libmali` in your base OS, such as `arkos4clone` 5.10 or `dArkOS`).*
+
+## Emulator, PC Ports & Streaming Scope (Honest Limits)
+- **Bundled here:** `nano_j2me_libretro.so` (ARM64 JIT) + 10 native `aarch64` `.arc` games. Other cores come from your host OS (ArkOS / dArkOS / `arkos4clone` / ROCKNIX).
+- **Comfortable:** NES–PS1, Nintendo DS (DraStic), N64, Dreamcast (most titles), PSP (1× resolution, light–medium titles), J2ME (`.jar`).
+- **PC indie ports / Minecraft:** Use **PortMaster** on your base OS for native ARM64 indie ports (e.g. Stardew Valley, Celeste, Balatro, Hollow Knight — user-supplied game data required). Minecraft Bedrock users can look at community **`mcpelauncher-r36s`** (requires your own legally purchased Android APK; never bundled here).
+- **Not viable natively:** **PS2** is beyond RK3326 (`4× Cortex-A35`, 1 GB RAM), and heavy modern games (e.g. Silksong) exceed 1 GB RAM. Stream those from a PC using **`arcadia-moonlight.sh`** (640×480 @ 60 fps H.264 via Rockchip VPU decode).
 
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA volume, and display output of `arcadia-home` on RK3326 have **not** been tested yet.

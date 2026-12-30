@@ -91,7 +91,7 @@ backup_if_exists "$BIN_DIR/arcadia-home"
 install -m 0755 "$DIR/bin/arcadia-home" "$BIN_DIR/arcadia-home" || fail "Failed to install arcadia-home"
 record "$BIN_DIR/arcadia-home"
 
-for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh; do
+for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh arcadia-moonlight.sh; do
     if [ -f "$DIR/$opt_sh" ]; then
         install -m 0755 "$DIR/$opt_sh" "$BIN_DIR/$opt_sh" && record "$BIN_DIR/$opt_sh" || log "WARN: optional $opt_sh skipped"
     fi
@@ -139,7 +139,7 @@ EOF
 chmod 0755 "$UNINSTALL"
 
 log "=== INSTALLED OK ==="
-log "  Frontend:   /usr/local/bin/arcadia-home"
+log "  Frontend:   $BIN_DIR/arcadia-home"
 log "  J2ME core:  $CORES_DIR/nano_j2me_libretro.so"
 log "  Native:     $OPT_OK installed, $OPT_FAIL skipped"
 log "  Log:        $LOG"

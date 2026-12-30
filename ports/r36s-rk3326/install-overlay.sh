@@ -76,7 +76,7 @@ backup_if_exists /usr/local/bin/arcadia-home
 install -m 0755 "$DIR/bin/arcadia-home" /usr/local/bin/arcadia-home || fail "Failed to install arcadia-home"
 record /usr/local/bin/arcadia-home
 
-for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh; do
+for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh arcadia-moonlight.sh; do
     if [ -f "$DIR/$opt_sh" ]; then
         install -m 0755 "$DIR/$opt_sh" "/usr/local/bin/$opt_sh" && record "/usr/local/bin/$opt_sh" || log "WARN: optional $opt_sh skipped"
     fi

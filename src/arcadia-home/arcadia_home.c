@@ -7521,9 +7521,11 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                                 g_usb_host_mode = 0;
                             }
                         } else if (g_set_row == 3) {
-                            if (g_has_bt && access("/usr/local/bin/arcadia-bt-pad.sh", X_OK) == 0) {
-                                run_usb_cmd_async("sh /usr/local/bin/arcadia-bt-pad.sh pair >/tmp/bt.log 2>&1 &",
-                                                  "Bluetooth Controller pairing ON!");
+                            const char *btsh = find_arcadia_script("arcadia-bt-pad.sh", "/usr/local/bin/arcadia-bt-pad.sh");
+                            if (g_has_bt && access(btsh, F_OK) == 0) {
+                                char bcmd[260];
+                                snprintf(bcmd, sizeof bcmd, "sh %s pair >/tmp/bt.log 2>&1 &", btsh);
+                                run_usb_cmd_async(bcmd, "Bluetooth pairing ON (requires BlueZ HID)");
                             } else if (g_has_bt) {
                                 show_toast("BT found — install bluez/bt-pad script");
                             } else {

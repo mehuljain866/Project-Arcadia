@@ -1,11 +1,11 @@
 {
     "app_version":  "2.1.7.0",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "bebc5e403d3f2fcb6301f1e1299d895941cb1689317f8f3ca127540d1e5b5fbd",
+    "app_sha256":  "aa36607ac6e2f7337f3fef24d4db0f665f80cf2cadf9319c3e3b11f10cd3779d",
     "app_size":  249344,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.7.0: Optional read-only SD card backup (Windows Save dialog + SHA-256 sidecar) before installing, plus one-click auto-download/extract/verify for HiChip E3100 (Arcadia-OS.zip + nzroot.img.gz + nzdata.img) and Allwinner A33 (auto TFGPT001 unlock/install/re-lock)."
+    "notes":  "v2.1.7.0: Optional read-only SD backup + auto-download, RD36_V1.2 TFGPT001 Open/Close, Moonlight 640x480 streaming helpers for A33 \u0026 RK3326, and portable BT pairing path fix."
 }

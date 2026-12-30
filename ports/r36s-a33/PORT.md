@@ -24,8 +24,14 @@ You do **not** need to find or replace a `script.bin` or `.dtb` file. Keep your 
 - `arcadia-home`, `arcadia-taskmgr` (hold `FN` 3s live monitor, 168 KB RSS, static), `arcadia-xinput` (wired Xbox 360 XInput `045E:028E`), `arcadia-usbhid` (Stream Deck `FN+START` macros), `arcadia-screen` (TCP `:7474` PC 2nd monitor)
 - `nano_j2me_libretro.so` (`armv7hf` + NEON for RetroArch) + `.info` + MIT license
 - `native/*.arc` (10 static ARMv7 C games)
-- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh`, `arcadia-perf-tune.sh`
-- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel.*
+- Portable scripts: `arcadia-usbpad.sh` (XInput/Deck ConfigFS), `arcadia-usbmode.sh` (USB RNDIS/ECM networking), `arcadia-usbmtp.sh` (MTP via `umtprd`), `arcadia-update-overlay.sh` (safe SHA-256 overlay updater keeping ROMs/saves/media), `arcadia-bt-pad.sh` (Bluetooth pairing helper — requires `bluez`/HID daemon), `arcadia-moonlight.sh` (640×480 H.264 Moonlight streaming launcher, CPU decode fallback), `arcadia-perf-tune.sh`
+- *Backlight off (`2×FN` in Controller mode) globs all `/sys/class/backlight/*` nodes automatically. USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + UDC on the base OS kernel. **Vulkan is not supported on Mali-400 MP2 hardware** (GLES 2.0 / Lima only). For heavier games (PSP 3D, PC indies, Silksong), stream from a host PC via `arcadia-moonlight.sh`.*
+
+## Emulator & Streaming Scope (Honest Limits)
+- **Bundled here:** `nano_j2me_libretro.so` (ARMv7+NEON interpreter) + 10 native `.arc` games. Other emulator cores come from your host OS (`goodluckOS` / EmuELEC / Batocera).
+- **Comfortable:** NES, SNES, GB/GBC/GBA, Genesis/MD, SMS/GG, Arcade, PS1, 2D J2ME.
+- **Playable with tweaks:** Nintendo DS (DraStic), light N64, very light Dreamcast / 2D PSP, lightweight LÖVE2D ports (e.g. Balatro) and ClassiCube / older MCPE.
+- **Not viable natively:** Heavy 3D PSP/Dreamcast, PS2, Godot 4 games requiring Vulkan/GLES3. Use **Moonlight (`arcadia-moonlight.sh`)** over Wi-Fi/USB networking instead.
 
 ## Known Limitations (Experimental)
 - Physical hardware boot, input mapping, ALSA mixer control, and display output of `arcadia-home` on Allwinner A33 have **not** been tested yet.
