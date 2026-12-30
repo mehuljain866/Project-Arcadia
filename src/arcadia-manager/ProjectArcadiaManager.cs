@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.3")]
-[assembly: AssemblyFileVersion("2.1.7.3")]
-[assembly: AssemblyInformationalVersion("2.1.7.3")]
+[assembly: AssemblyVersion("2.1.7.4")]
+[assembly: AssemblyFileVersion("2.1.7.4")]
+[assembly: AssemblyInformationalVersion("2.1.7.4")]
 
 namespace ProjectArcadiaManager
 {
@@ -271,8 +271,13 @@ namespace ProjectArcadiaManager
         public string CoverRel;  // optional repo-relative cover PNG under store/
         public string CoverDest; // optional cover dest under <SD>\nzeus\games\
         public bool InfoOnly;
+        public bool BuiltIn;     // pre-installed/built into OS (shown as INSTALLED below uninstalled items)
         public int MinRamMb;     // optional headroom hint
         public bool MipsOnly;    // true for HiChip MIPS-only prebuilt libretro cores
+        public string TargetArch;     // "", "mipsel", "armv7hf", or "aarch64"
+        public string DownloadUrl;    // optional pinned GitHub Release download URL
+        public string ExpectedSha256; // optional strict SHA-256 verification for DownloadUrl
+        public bool IsZipCore;        // true when DownloadUrl is a .zip containing one libretro .so
     }
 
     public class MainForm : Form
@@ -859,106 +864,166 @@ namespace ProjectArcadiaManager
         {
             DeviceProfile dev = ActiveDevice();
             string nb = dev.NativeBaseRel;
-            _storeItems = new List<StoreItem>
+            bool isMips = (dev.Arch == "mipsel");
+            var list = new List<StoreItem>
             {
-                // Native pure-C games (auto-picks MIPS / ARMv7 / ARM64 build for active device!)
+                // ==================== PORTS (Native C Games) ====================
                 new StoreItem {
-                    Id = "2048", Title = "2048", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "15–35 KB",
+                    Id = "2048", Title = "2048", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "15 KB" : "35–70 KB",
                     Desc = "Runs natively on " + dev.Arch + " (/dev/fb0). Light & Dark aware, saves best score.",
                     FileRel = nb + "2048.arc", DestSub = "roms\\native\\2048.arc",
                     CoverRel = "covers/native/2048.png", CoverDest = "covers\\native\\2048.png"
                 },
                 new StoreItem {
-                    Id = "blocks", Title = "Arcadia Blocks", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "17–38 KB",
+                    Id = "blocks", Title = "Arcadia Blocks", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "17 KB" : "30–69 KB",
                     Desc = "Native falling-blocks puzzle with ghost piece, next preview, levels & high score.",
                     FileRel = nb + "blocks.arc", DestSub = "roms\\native\\blocks.arc",
                     CoverRel = "covers/native/blocks.png", CoverDest = "covers\\native\\blocks.png"
                 },
                 new StoreItem {
-                    Id = "snake", Title = "Snake", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "15–35 KB",
+                    Id = "snake", Title = "Snake", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "15 KB" : "27–66 KB",
                     Desc = "Classic arcade Snake compiled in pure C. Press X to toggle wrap or wall mode.",
                     FileRel = nb + "snake.arc", DestSub = "roms\\native\\snake.arc",
                     CoverRel = "covers/native/snake.png", CoverDest = "covers\\native\\snake.png"
                 },
                 new StoreItem {
-                    Id = "breaker", Title = "Brick Breaker", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
+                    Id = "breaker", Title = "Brick Breaker", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "12 KB" : "26–63 KB",
                     Desc = "Multi-stage brick-breaker with paddle angle physics and saved high score.",
                     FileRel = nb + "breaker.arc", DestSub = "roms\\native\\breaker.arc",
                     CoverRel = "covers/native/breaker.png", CoverDest = "covers\\native\\breaker.png"
                 },
                 new StoreItem {
-                    Id = "skyhop", Title = "Sky Hop", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
+                    Id = "skyhop", Title = "Sky Hop", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "12 KB" : "44–66 KB",
                     Desc = "One-button Flappy-style native arcade jumper tuned for " + dev.RamMb + " MB RAM.",
                     FileRel = nb + "skyhop.arc", DestSub = "roms\\native\\skyhop.arc",
                     CoverRel = "covers/native/skyhop.png", CoverDest = "covers\\native\\skyhop.png"
                 },
                 new StoreItem {
-                    Id = "mines", Title = "Minesweeper", Category = "native", Badge = "NATIVE C (" + dev.Arch.ToUpper() + ")", Size = "12–34 KB",
+                    Id = "mines", Title = "Minesweeper", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = isMips ? "12 KB" : "33–64 KB",
                     Desc = "Clean 10x8 Minesweeper sized for 640x480. A reveals, X flags mines.",
                     FileRel = nb + "mines.arc", DestSub = "roms\\native\\mines.arc",
                     CoverRel = "covers/native/mines.png", CoverDest = "covers\\native\\mines.png"
                 },
+                // Additional 4 native ports available on A33 & RK3326 builds
+                new StoreItem {
+                    Id = "hilldrive", Title = "Hill Drive", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = "51–100 KB",
+                    Desc = "Physics-based hill-climbing racer compiled in pure C for 640x480.",
+                    FileRel = nb + "hilldrive.arc", DestSub = "roms\\native\\hilldrive.arc", TargetArch = (isMips ? "arm-only" : dev.Arch)
+                },
+                new StoreItem {
+                    Id = "jetpack", Title = "Jetpack", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = "94–110 KB",
+                    Desc = "Side-scrolling jetpack arcade runner compiled in pure C.",
+                    FileRel = nb + "jetpack.arc", DestSub = "roms\\native\\jetpack.arc", TargetArch = (isMips ? "arm-only" : dev.Arch)
+                },
+                new StoreItem {
+                    Id = "skybounce", Title = "Sky Bounce", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = "43–69 KB",
+                    Desc = "Vertical platform jumper tuned for 640x480 D-pad play.",
+                    FileRel = nb + "skybounce.arc", DestSub = "roms\\native\\skybounce.arc", TargetArch = (isMips ? "arm-only" : dev.Arch)
+                },
+                new StoreItem {
+                    Id = "slither", Title = "Slither", Category = "ports", Badge = "PORT · " + dev.Arch.ToUpper(), Size = "45–77 KB",
+                    Desc = "Arena serpent game compiled in pure C with smooth framebuffer rendering.",
+                    FileRel = nb + "slither.arc", DestSub = "roms\\native\\slither.arc", TargetArch = (isMips ? "arm-only" : dev.Arch)
+                },
 
-                // Fantasy Consoles & Extra Retro Cores (installed to /sdcard/nzeus/games/cores/ — no reflash!)
+                // ==================== EMULATORS (HiChip E3100 Built-in) ====================
+                new StoreItem { Id = "bi-nes",  Title = "NES / Famicom (FCEUmm)",       Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5. Drop .nes/.zip ROMs into roms\\nes\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-snes", Title = "SNES / Super Famicom",         Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5. Drop .sfc/.smc/.zip ROMs into roms\\snes\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-gb",   Title = "Game Boy / Color (Gambatte)",  Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5. Drop .gb/.gbc ROMs into roms\\gb\\ or gbc\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-gba",  Title = "Game Boy Advance (mGBA)",      Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5. Drop .gba/.zip ROMs into roms\\gba\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-md",   Title = "Mega Drive / Genesis",         Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5 (Genesis Plus GX). Drop ROMs into roms\\megadrive\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-sms",  Title = "Master System & Game Gear",    Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5 (Genesis Plus GX). Use roms\\mastersystem\\ or gamegear\\.", BuiltIn = true, TargetArch = "mipsel" },
+                new StoreItem { Id = "bi-psx",  Title = "PlayStation 1 (nzeus-pcsx)",   Category = "emulators", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Built into Arcadia OS v2.1.5 (selected games). Use .cue+.bin/.chd/.pbp in roms\\psx\\.", BuiltIn = true, TargetArch = "mipsel" },
+
+                // ==================== EMULATORS (HiChip E3100 Downloadable) ====================
                 new StoreItem {
-                    Id = "sms-gg", Title = "Sega Master System & Game Gear", Category = "core", Badge = "BUILT-IN", Size = "0 KB",
-                    Desc = "Works with Genesis Plus GX! Drop .sms/.sg in roms\\mastersystem\\ or .gg in roms\\gamegear\\.",
-                    InfoOnly = true
-                },
-                new StoreItem {
-                    Id = "core-pce", Title = "PC Engine / TurboGrafx-16 Core", Category = "core", Badge = "MIPS CORE", Size = "2.5 MB",
-                    Desc = "Prebuilt HiChip MIPS core (mednafen_pce_fast). On RK3326/A33 use RetroArch Online Updater.",
+                    Id = "core-pce", Title = "PC Engine / TurboGrafx-16", Category = "emulators", Badge = "MIPS CORE", Size = "2.5 MB",
+                    Desc = "Prebuilt HiChip MIPS core (mednafen_pce_fast). Drop .pce/.chd into roms\\pcengine\\.",
                     FileRel = "cores/mednafen_pce_fast_libretro.so", DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
                 new StoreItem {
-                    Id = "core-a2600", Title = "Atari 2600 Core (Stella 2014)", Category = "core", Badge = "MIPS CORE", Size = "1.7 MB",
-                    Desc = "Prebuilt HiChip MIPS core (stella2014). On RK3326/A33 use RetroArch Online Updater.",
+                    Id = "core-a2600", Title = "Atari 2600 (Stella 2014)", Category = "emulators", Badge = "MIPS CORE", Size = "1.7 MB",
+                    Desc = "Prebuilt HiChip MIPS core (stella2014). Drop .a26/.bin into roms\\atari2600\\.",
                     FileRel = "cores/stella2014_libretro.so", DestSub = "cores\\retro-stella2014\\stella2014_libretro.so",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
                 new StoreItem {
-                    Id = "core-a7800", Title = "Atari 7800 Core (ProSystem)", Category = "core", Badge = "MIPS CORE", Size = "186 KB",
-                    Desc = "Prebuilt HiChip MIPS core (prosystem). On RK3326/A33 use RetroArch Online Updater.",
+                    Id = "core-a7800", Title = "Atari 7800 (ProSystem)", Category = "emulators", Badge = "MIPS CORE", Size = "186 KB",
+                    Desc = "Prebuilt HiChip MIPS core (prosystem). Drop .a78/.bin into roms\\atari7800\\.",
                     FileRel = "cores/prosystem_libretro.so", DestSub = "cores\\retro-prosystem\\prosystem_libretro.so",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
                 new StoreItem {
-                    Id = "core-ws", Title = "WonderSwan / Color Core", Category = "core", Badge = "MIPS CORE", Size = "655 KB",
-                    Desc = "Prebuilt HiChip MIPS core (mednafen_wswan). On RK3326/A33 use RetroArch Online Updater.",
+                    Id = "core-ws", Title = "WonderSwan / Color", Category = "emulators", Badge = "MIPS CORE", Size = "655 KB",
+                    Desc = "Prebuilt HiChip MIPS core (mednafen_wswan). Drop .ws/.wsc into roms\\wonderswan\\.",
                     FileRel = "cores/mednafen_wswan_libretro.so", DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
                 new StoreItem {
-                    Id = "core-fake08", Title = "PICO-8 Fantasy Console (FAKE-08)", Category = "fantasy", Badge = "FANTASY", Size = "966 KB",
+                    Id = "core-fake08", Title = "PICO-8 Fantasy Console (FAKE-08)", Category = "emulators", Badge = "FANTASY", Size = "966 KB",
                     Desc = "Prebuilt HiChip MIPS core (fake08) for .p8/.p8.png carts in roms\\pico8\\.",
                     FileRel = "cores/fake08_libretro.so", DestSub = "cores\\retro-fake08\\fake08_libretro.so",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
 
-                // Universal Java ME (J2ME) runtime — auto-selects ARM64 JIT / ARMv7+NEON / MIPS32 JIT!
+                // ==================== EMULATORS (Pinned cores-v1: RK3326 aarch64 & A33 armhf) ====================
+                new StoreItem { Id = "aarch64-stella2014", Title = "Atari 2600 (Stella 2014)", Category = "emulators", Badge = "ATARI", Size = "523 KB", Desc = "Classic Atari 2600 (.a26/.bin) in roms\\atari2600\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-stella2014_libretro.so.zip", ExpectedSha256 = "74e9dcc338117dde9cd5d29915584e69334d3cee73d283d4133037d2f709e5d2", IsZipCore = true, DestSub = "cores\\retro-stella2014\\stella2014_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-prosystem", Title = "Atari 7800 (ProSystem)", Category = "emulators", Badge = "ATARI", Size = "57 KB", Desc = "Atari 7800 (.a78/.bin) in roms\\atari7800\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-prosystem_libretro.so.zip", ExpectedSha256 = "5904f5ef8957a18cc117545842a70e7f65bed95a9ba120bfcc3f02e3c22052ce", IsZipCore = true, DestSub = "cores\\retro-prosystem\\prosystem_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-mednafen_pce_fast", Title = "PC Engine / TurboGrafx-16", Category = "emulators", Badge = "PCE", Size = "599 KB", Desc = "NEC PC Engine / TG-16 (.pce/.chd/.cue) in roms\\pcengine\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-mednafen_pce_fast_libretro.so.zip", ExpectedSha256 = "5646e843f8bf3f60e76396a014e7a9d39bc3c9b3c6deb2ea53fdd21ff025aa3a", IsZipCore = true, DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-mednafen_wswan", Title = "WonderSwan / Color", Category = "emulators", Badge = "WSWAN", Size = "128 KB", Desc = "Bandai WonderSwan & Color (.ws/.wsc) in roms\\wonderswan\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-mednafen_wswan_libretro.so.zip", ExpectedSha256 = "6fcf505256c897fed5832243646f2629dad3b8edc014519bb1131f8ef975ed9b", IsZipCore = true, DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-mgba", Title = "Game Boy Advance (mGBA)", Category = "emulators", Badge = "GBA", Size = "512 KB", Desc = "Fast, accurate GBA (.gba/.zip) in roms\\gba\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-mgba_libretro.so.zip", ExpectedSha256 = "974df10d8a939658e9c649b1e75d1c0c28e9f53bdf1d5a2a6e4e63a9925ca84f", IsZipCore = true, DestSub = "cores\\retro-mgba\\mgba_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-gambatte", Title = "Game Boy / Color (Gambatte)", Category = "emulators", Badge = "GB/GBC", Size = "520 KB", Desc = "Accurate GB & GBC (.gb/.gbc/.zip) in roms\\gb\\ or gbc\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-gambatte_libretro.so.zip", ExpectedSha256 = "2d2679fa6a587f5acf8105de0e2aa0ae264e0df096635e59839133010dab8dac", IsZipCore = true, DestSub = "cores\\retro-gambatte\\gambatte_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-fceumm", Title = "NES / Famicom (FCEUmm)", Category = "emulators", Badge = "NES", Size = "850 KB", Desc = "Nintendo NES/Famicom (.nes/.fds/.zip) in roms\\nes\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-fceumm_libretro.so.zip", ExpectedSha256 = "d4c1195fd39d7e218c592e0af003265cbf1e7c65bd7977f1ff89dbd53de74f10", IsZipCore = true, DestSub = "cores\\retro-fceumm\\fceumm_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-snes9x", Title = "SNES / Super Famicom (Snes9x)", Category = "emulators", Badge = "SNES", Size = "971 KB", Desc = "Accurate SNES core (.smc/.sfc/.zip) in roms\\snes\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-snes9x_libretro.so.zip", ExpectedSha256 = "ac91b66ed03f334305e9a79c8e64a7a7a83322b3a8033be51be1222319356a3e", IsZipCore = true, DestSub = "cores\\retro-snes9x\\snes9x_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-snes9x2010", Title = "SNES Fast (Snes9x 2010)", Category = "emulators", Badge = "SNES", Size = "728 KB", Desc = "Lighter SNES core for lower frame-time overhead. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-snes9x2010_libretro.so.zip", ExpectedSha256 = "c34ad9c9791f3b4cc8207ea7ec622f221b10c1d46e9ef76a426114ba981493a7", IsZipCore = true, DestSub = "cores\\retro-snes9x2010\\snes9x2010_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-genesis_plus_gx", Title = "Genesis / SMS / Game Gear", Category = "emulators", Badge = "SEGA", Size = "1.2 MB", Desc = "MD/Genesis, Master System, Game Gear & Sega CD. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-genesis_plus_gx_libretro.so.zip", ExpectedSha256 = "ebd738df468a6fc63738941a2f10b182e3c08e3bf8a3a4ce242d6dffbd730d86", IsZipCore = true, DestSub = "cores\\retro-genesis-plus-gx\\genesis_plus_gx_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-picodrive", Title = "Mega Drive / 32X (PicoDrive)", Category = "emulators", Badge = "SEGA", Size = "794 KB", Desc = "Fast Sega MD/CD & 32X (.32x/.md/.bin) in roms\\sega32x\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-picodrive_libretro.so.zip", ExpectedSha256 = "1b7132bf766ef0e3807642dc1286c414d8eacffb7def40d184b4180cdc5fa753", IsZipCore = true, DestSub = "cores\\retro-picodrive\\picodrive_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-fbneo", Title = "Arcade (FinalBurn Neo)", Category = "emulators", Badge = "ARCADE", Size = "22.0 MB", Desc = "Arcade & Neo Geo (.zip) in roms\\arcade\\ or neogeo\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-fbneo_libretro.so.zip", ExpectedSha256 = "782c75e9760b8e730ab4a4707dc93bb7b85be6ad13d73835f4d5c3c09a3440a9", IsZipCore = true, DestSub = "cores\\retro-fbneo\\fbneo_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-pcsx_rearmed", Title = "PlayStation 1 (PCSX ReARMed)", Category = "emulators", Badge = "PS1", Size = "595 KB", Desc = "PS1 (.cue+.bin/.chd/.pbp) in roms\\psx\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-pcsx_rearmed_libretro.so.zip", ExpectedSha256 = "eda9a536e30f1503b28cd524593d3e7076cf224a25813c46f50670ed6d58d419", IsZipCore = true, DestSub = "cores\\retro-pcsx-rearmed\\pcsx_rearmed_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-mupen64plus_next", Title = "Nintendo 64 (Mupen64Plus-Next)", Category = "emulators", Badge = "N64", Size = "2.5 MB", Desc = "N64 (.n64/.z64/.v64) in roms\\n64\\. Best on RK3326. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-mupen64plus_next_libretro.so.zip", ExpectedSha256 = "25150e3b9eef7712a21cac0d2c433d3dd68b78138302c6e2693bb9282c23a9a6", IsZipCore = true, DestSub = "cores\\retro-mupen64plus-next\\mupen64plus_next_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-parallel_n64", Title = "Nintendo 64 (ParaLLEl N64)", Category = "emulators", Badge = "N64", Size = "3.7 MB", Desc = "Alternative N64 core for RK3326 compatibility. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-parallel_n64_libretro.so.zip", ExpectedSha256 = "dcb32a2c1e6fa346a955e4cb913d89ed6308fc57887866e1cdb246de98ab09d3", IsZipCore = true, DestSub = "cores\\retro-parallel-n64\\parallel_n64_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-flycast", Title = "Dreamcast / Naomi (Flycast)", Category = "emulators", Badge = "DC", Size = "6.8 MB", Desc = "Sega Dreamcast (.chd/.cdi/.gdi) in roms\\dreamcast\\. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-flycast_libretro.so.zip", ExpectedSha256 = "8b7532a741b7511b429a7630591652cad385399dbfbe74a703774b5677afdd47", IsZipCore = true, DestSub = "cores\\retro-flycast\\flycast_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-desmume", Title = "Nintendo DS (DeSmuME)", Category = "emulators", Badge = "NDS", Size = "985 KB", Desc = "Nintendo DS (.nds) in roms\\nds\\. Slower than melonDS. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-desmume_libretro.so.zip", ExpectedSha256 = "bd65c0edb1a5faf1938ee67fbeee0fe54807787edce2f878899a7b737b31de3c", IsZipCore = true, DestSub = "cores\\retro-desmume\\desmume_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-melonds", Title = "Nintendo DS (melonDS)", Category = "emulators", Badge = "NDS", Size = "790 KB", Desc = "Fast Nintendo DS (.nds) in roms\\nds\\. Best on RK3326. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-melonds_libretro.so.zip", ExpectedSha256 = "dd0fd50b08f0e5dc3d8023c9f9efa5fb84c99ada60a89bc51235bf8138742560", IsZipCore = true, DestSub = "cores\\retro-melonds\\melonds_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "aarch64-ppsspp", Title = "PlayStation Portable (PPSSPP)", Category = "emulators", Badge = "PSP", Size = "8.5 MB", Desc = "PSP (.iso/.cso/.chd) in roms\\psp\\. 1x res recommended. Pinned cores-v1 (SHA-256 verified).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/aarch64-ppsspp_libretro.so.zip", ExpectedSha256 = "8e6309c25d98378d9297db20baaf82dd88f39e15ed6cb276431369432698a867", IsZipCore = true, DestSub = "cores\\retro-ppsspp\\ppsspp_libretro.so", TargetArch = "aarch64" },
+                new StoreItem { Id = "armhf-stella2014", Title = "Atari 2600 (Stella 2014)", Category = "emulators", Badge = "ATARI", Size = "397 KB", Desc = "Classic Atari 2600 (.a26/.bin) in roms\\atari2600\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-stella2014_libretro.so.zip", ExpectedSha256 = "3e7f1fcce44ee7c8fab9488b8564ed18cfa62a3870f488001762cdcfabce451c", IsZipCore = true, DestSub = "cores\\retro-stella2014\\stella2014_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-prosystem", Title = "Atari 7800 (ProSystem)", Category = "emulators", Badge = "ATARI", Size = "26 KB", Desc = "Atari 7800 (.a78/.bin) in roms\\atari7800\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-prosystem_libretro.so.zip", ExpectedSha256 = "7a6d1a61bd23702bc0a670192df140504b0ebe528ffe35c9d6279e7af88b978e", IsZipCore = true, DestSub = "cores\\retro-prosystem\\prosystem_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-mednafen_pce_fast", Title = "PC Engine / TurboGrafx-16", Category = "emulators", Badge = "PCE", Size = "370 KB", Desc = "NEC PC Engine / TG-16 (.pce/.chd/.cue) in roms\\pcengine\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-mednafen_pce_fast_libretro.so.zip", ExpectedSha256 = "22aa3b4997e073bfc9ebe591999327f49f23a328c2201fab806ff0a8cfbb4495", IsZipCore = true, DestSub = "cores\\retro-mednafen-pce-fast\\mednafen_pce_fast_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-mednafen_wswan", Title = "WonderSwan / Color", Category = "emulators", Badge = "WSWAN", Size = "73 KB", Desc = "Bandai WonderSwan & Color (.ws/.wsc) in roms\\wonderswan\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-mednafen_wswan_libretro.so.zip", ExpectedSha256 = "6bfc7ebd8cc4f66a74e1cabd6c95cc3c958e078be739935d833a19ae3a8ed2a2", IsZipCore = true, DestSub = "cores\\retro-mednafen-wswan\\mednafen_wswan_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-mgba", Title = "Game Boy Advance (mGBA)", Category = "emulators", Badge = "GBA", Size = "272 KB", Desc = "Fast, accurate GBA (.gba/.zip) in roms\\gba\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-mgba_libretro.so.zip", ExpectedSha256 = "a19b0c005133e606dcc8505f390cdc0503a4154ea97faffc4bad2736af761018", IsZipCore = true, DestSub = "cores\\retro-mgba\\mgba_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-gambatte", Title = "Game Boy / Color (Gambatte)", Category = "emulators", Badge = "GB/GBC", Size = "101 KB", Desc = "Accurate GB & GBC (.gb/.gbc/.zip) in roms\\gb\\ or gbc\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-gambatte_libretro.so.zip", ExpectedSha256 = "aad24eb223a3a54d32d85dade6cfb524ba4cbec0524582518feb472f7688bcc9", IsZipCore = true, DestSub = "cores\\retro-gambatte\\gambatte_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-fceumm", Title = "NES / Famicom (FCEUmm)", Category = "emulators", Badge = "NES", Size = "235 KB", Desc = "Nintendo NES/Famicom (.nes/.fds/.zip) in roms\\nes\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-fceumm_libretro.so.zip", ExpectedSha256 = "281ae31526d34cbacd3bcb4de93386dc4119f33abca03a2a8bf1f78fb317899f", IsZipCore = true, DestSub = "cores\\retro-fceumm\\fceumm_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-snes9x", Title = "SNES / Super Famicom (Snes9x)", Category = "emulators", Badge = "SNES", Size = "513 KB", Desc = "Accurate SNES core (.smc/.sfc/.zip) in roms\\snes\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-snes9x_libretro.so.zip", ExpectedSha256 = "13d287fdfd8ebf947dc86f5305e17decb30ae207e889029fa614a8f944b69aa6", IsZipCore = true, DestSub = "cores\\retro-snes9x\\snes9x_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-snes9x2010", Title = "SNES Fast (Snes9x 2010)", Category = "emulators", Badge = "SNES", Size = "630 KB", Desc = "Lighter SNES core for lower frame-time overhead. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-snes9x2010_libretro.so.zip", ExpectedSha256 = "60c0f13ecf01516c43c41aad57744a0272a797e7e5f41cd4bdc5294ac17627b3", IsZipCore = true, DestSub = "cores\\retro-snes9x2010\\snes9x2010_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-genesis_plus_gx", Title = "Genesis / SMS / Game Gear", Category = "emulators", Badge = "SEGA", Size = "680 KB", Desc = "MD/Genesis, Master System, Game Gear & Sega CD. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-genesis_plus_gx_libretro.so.zip", ExpectedSha256 = "618027cdda7430613f3ed95ceb280909cade4c213369444ff38a36511bf957a8", IsZipCore = true, DestSub = "cores\\retro-genesis-plus-gx\\genesis_plus_gx_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-picodrive", Title = "Mega Drive / 32X (PicoDrive)", Category = "emulators", Badge = "SEGA", Size = "397 KB", Desc = "Fast Sega MD/CD & 32X (.32x/.md/.bin) in roms\\sega32x\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-picodrive_libretro.so.zip", ExpectedSha256 = "466f61e7e00ad2bbf3e1de043d1456384d3b9090f638e4a5d3c3afe39440c0ea", IsZipCore = true, DestSub = "cores\\retro-picodrive\\picodrive_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-fbneo", Title = "Arcade (FinalBurn Neo)", Category = "emulators", Badge = "ARCADE", Size = "8.3 MB", Desc = "Arcade & Neo Geo (.zip) in roms\\arcade\\ or neogeo\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-fbneo_libretro.so.zip", ExpectedSha256 = "9853030c88d611bbec9c7104a69cc5412e4e804f32331a31145034b7affb0ee0", IsZipCore = true, DestSub = "cores\\retro-fbneo\\fbneo_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-pcsx_rearmed", Title = "PlayStation 1 (PCSX ReARMed)", Category = "emulators", Badge = "PS1", Size = "524 KB", Desc = "PS1 (.cue+.bin/.chd/.pbp) in roms\\psx\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-pcsx_rearmed_libretro.so.zip", ExpectedSha256 = "34e9da7b8b0dc6714ffbfb3e105095092d6804a2d20b55c6b1101dde9f9320b3", IsZipCore = true, DestSub = "cores\\retro-pcsx-rearmed\\pcsx_rearmed_libretro.so", TargetArch = "armv7hf" },
+
+                // ==================== APPS (Downloadable) ====================
                 new StoreItem {
-                    Id = "core-nano-j2me", Title = "Java ME (nano_j2me · " + dev.J2meEngine + ")", Category = "java", Badge = "ALL DEVICES", Size = "2.9–3.7 MB",
-                    Desc = "Runs classic .jar/.jad games (CLDC 1.1 / MIDP 2.0 / M3G 3D / Nokia). Verified 11/11 games! Installs " + dev.Arch + " core.",
+                    Id = "core-nano-j2me", Title = "Java ME (nano_j2me · " + dev.J2meEngine + ")", Category = "apps", Badge = "RUNTIME", Size = "2.9–3.7 MB",
+                    Desc = "Runs classic .jar/.jad games (CLDC 1.1 / MIDP 2.0 / M3G 3D / Nokia). Installs " + dev.Arch + " core.",
                     FileRel = dev.J2meFileRel, DestSub = "cores\\retro-j2me\\nano_j2me_libretro.so"
                 },
                 new StoreItem {
-                    Id = "java-demo", Title = "Arcadia J2ME Demo MIDlet", Category = "java", Badge = "JAVA DEMO", Size = "2 KB",
+                    Id = "java-demo", Title = "Arcadia J2ME Demo MIDlet", Category = "apps", Badge = "JAVA DEMO", Size = "2 KB",
                     Desc = "Tiny homebrew .jar test MIDlet for verifying the J2ME core and controls on any console.",
                     FileRel = "j2me/ArcadiaDemo.jar", DestSub = "roms\\java\\ArcadiaDemo.jar"
                 },
                 new StoreItem {
-                    Id = "java-standalone", Title = "arcadia-j2me Standalone (MIPS)", Category = "java", Badge = "MIPS ONLY", Size = "78 KB",
+                    Id = "java-standalone", Title = "arcadia-j2me Standalone (MIPS)", Category = "apps", Badge = "MIPS ONLY", Size = "78 KB",
                     Desc = "Lightweight HiChip standalone J2ME runner with SELECT touch cursor mode.",
                     FileRel = "j2me/arcadia-j2me", DestSub = "cores\\retro-j2me\\arcadia-j2me",
-                    MipsOnly = true
+                    MipsOnly = true, TargetArch = "mipsel"
                 },
                 new StoreItem {
                     Id = "tool-moonlight",
                     Title = dev.Arch == "mipsel"
                         ? "Moonlight Helper (360p@30 · Untested)"
                         : (dev.Arch == "aarch64" ? "Moonlight Helper (480p@60 VPU)" : "Moonlight Helper (480p@30)"),
-                    Category = "core",
+                    Category = "apps",
                     Badge = dev.Arch == "aarch64" ? "STREAMING" : "EXPERIMENTAL",
                     Size = "3 KB",
                     Desc = dev.Arch == "mipsel"
@@ -970,14 +1035,22 @@ namespace ProjectArcadiaManager
                     DestSub = "bin\\arcadia-moonlight.sh",
                     InfoOnly = string.IsNullOrEmpty(dev.OverlayPortDir)
                 },
+
+                // ==================== APPS (Built-in) ====================
+                new StoreItem { Id = "app-media",   Title = "Media Player (Video & Music)", Category = "apps", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Pre-installed video & iPod-style music player (.lrc lyrics, album art, speaker toggle).", BuiltIn = true },
+                new StoreItem { Id = "app-album",   Title = "Album & Screenshots",          Category = "apps", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Pre-installed photo gallery and PNG screenshot viewer on HOME dock.", BuiltIn = true },
+                new StoreItem { Id = "app-browser", Title = "Offline Browser",              Category = "apps", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Pre-installed offline HTML/Wikipedia reader with Sepia mode and inline images.", BuiltIn = true },
+                new StoreItem { Id = "app-taskmgr", Title = "Task Manager (Hold FN 3s)",    Category = "apps", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Pre-installed live CPU/RAM sparklines and process killer accessible from anywhere.", BuiltIn = true },
+                new StoreItem { Id = "app-usb",     Title = "USB Pad / Deck / 2nd Screen",  Category = "apps", Badge = "BUILT-IN", Size = "PREINSTALLED", Desc = "Wired Xbox 360 XInput, Stream Deck macros, MTP file transfer, and 640x480 PC 2nd Screen.", BuiltIn = true },
                 new StoreItem {
-                    Id = "headroom-info", Title = "Hardware Headroom & Vulkan Guide", Category = "core", Badge = dev.RamMb + " MB", Size = "INFO",
+                    Id = "headroom-info", Title = "Hardware Headroom & Vulkan Guide", Category = "apps", Badge = dev.RamMb + " MB", Size = "INFO",
                     Desc = "Active: " + dev.Name + "\r\nMax recommended: " + dev.MaxSystem + "\r\nGPU: " + dev.Gpu + "\r\n\r\n" +
                            (dev.Vulkan ? "Tip: On RK3326, experimental Vulkan works on kernel 5.10 + libmali g29p1. Use arcadia-perf-tune.sh game for N64/PSP/DC frame pacing."
                                        : "Note: This GPU/SoC has no hardware Vulkan. Use native C / JIT J2ME / LZ4 zram for best frame times."),
                     InfoOnly = true
                 },
             };
+            _storeItems = list;
         }
 
         private Icon CreateAppIcon()
@@ -1215,14 +1288,14 @@ namespace ProjectArcadiaManager
             Panel p = new Panel { Dock = DockStyle.Fill };
 
             Panel topBar = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(2, 6, 2, 6) };
-            string[] fLabels = { "ALL", "NATIVE C", "EXTRA CORES", "FANTASY", "JAVA" };
-            string[] fKeys   = { "all", "native", "core", "fantasy", "java" };
+            string[] fLabels = { "ALL", "PORTS", "EMULATORS", "APPS" };
+            string[] fKeys   = { "all", "ports", "emulators", "apps" };
             _filterBtns = new NeoButton[fLabels.Length];
             int fx = 2;
             for (int i = 0; i < fLabels.Length; i++)
             {
                 string key = fKeys[i];
-                int bw = (i == 2) ? 116 : (i == 1 ? 94 : 78);
+                int bw = (i == 2) ? 112 : (i == 1 ? 84 : 74);
                 NeoButton fb = new NeoButton { Text = fLabels[i], Size = new Size(bw, 34), Location = new Point(fx, 8), ShadowOffset = 3 };
                 fb.Font = new Font("Segoe UI", 8.4f, FontStyle.Bold);
                 fb.Click += (s, e) => { _storeFilter = key; RenderStoreList(); StyleStoreFilters(); };
@@ -1239,7 +1312,7 @@ namespace ProjectArcadiaManager
             topBar.Controls.Add(refWrap);
 
             _storeTargetLbl = new Label { Location = new Point(fx + 6, 8), AutoSize = true, Font = new Font("Segoe UI", 8.3f, FontStyle.Bold), Text = "Target: scanning..." };
-            _storeStatusLbl = new Label { Location = new Point(fx + 6, 26), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular), Text = "Installs straight to SD card or USB-C OTG." };
+            _storeStatusLbl = new Label { Location = new Point(fx + 6, 26), AutoSize = true, Font = new Font("Segoe UI", 8.0f, FontStyle.Regular), Text = "Uninstalled items appear first. Cores pinned at cores-v1." };
             topBar.Controls.Add(_storeTargetLbl);
             topBar.Controls.Add(_storeStatusLbl);
 
@@ -1258,6 +1331,19 @@ namespace ProjectArcadiaManager
             return p;
         }
 
+        private bool StoreItemVisibleForDevice(StoreItem item)
+        {
+            string arch = ActiveDevice().Arch;
+            if (ActiveDevice().InstallationType == "planned" && !item.InfoOnly && !item.BuiltIn) return false;
+            if (item.MipsOnly && arch != "mipsel") return false;
+            if (!string.IsNullOrEmpty(item.TargetArch))
+            {
+                if (item.TargetArch == "arm-only") return (arch != "mipsel");
+                if (item.TargetArch != arch) return false;
+            }
+            return true;
+        }
+
         private void RenderStoreList()
         {
             _storeList.SuspendLayout();
@@ -1266,64 +1352,108 @@ namespace ProjectArcadiaManager
             _storeInstallBtns.Clear();
             _storeDescLbls.Clear();
 
+            string[] secKeys   = { "ports", "emulators", "apps" };
+            string[] secTitles = { "PORTS  —  Native C Games", "EMULATORS  —  Available & Built-In Cores", "APPS  —  Runtimes, Helpers & Pre-Installed Apps" };
             int cardW = 420;
-            foreach (StoreItem item in _storeItems)
+            int headerW = Math.Max(420, _storeList.ClientSize.Width - 28);
+            if (headerW < 840) headerW = 850;
+
+            for (int sIdx = 0; sIdx < secKeys.Length; sIdx++)
             {
-                if (_storeFilter != "all" && item.Category != _storeFilter) continue;
-                // Strict zero-cross-contamination: hide MIPS-only cores when a non-MIPS processor is active!
-                if (item.MipsOnly && ActiveDevice().Arch != "mipsel") continue;
-                if (ActiveDevice().InstallationType == "planned" && !item.InfoOnly) continue;
+                string secKey = secKeys[sIdx];
+                if (_storeFilter != "all" && _storeFilter != secKey) continue;
 
-                Color tabCol = item.Category == "native" ? _th.Lime :
-                               item.Category == "core" ? _th.Sky :
-                               item.Category == "fantasy" ? _th.Coral : _th.Yellow;
-
-                NeoCard card = new NeoCard
+                var secItems = new List<StoreItem>();
+                foreach (StoreItem item in _storeItems)
                 {
-                    Size = new Size(cardW, 114),
-                    HeaderText = item.Badge + "   " + item.Title + "  (" + item.Size + ")",
-                    CardFill = _th.Card,
-                    BorderColor = _th.Border,
-                    ShadowColor = _th.Shadow,
-                    TabColor = tabCol,
-                    HeaderInk = Color.FromArgb(17, 17, 17),
-                    Margin = new Padding(4, 4, 10, 10)
-                };
+                    if (item.Category != secKey) continue;
+                    if (!StoreItemVisibleForDevice(item)) continue;
+                    secItems.Add(item);
+                }
+                if (secItems.Count == 0) continue;
 
-                Label desc = new Label
+                // Sort: NOT installed FIRST (above), installed/built-in BELOW, info cards last
+                var notInstalled = new List<StoreItem>();
+                var alreadyInst  = new List<StoreItem>();
+                var infoCards    = new List<StoreItem>();
+                foreach (StoreItem it in secItems)
                 {
-                    Text = item.Desc,
-                    Location = new Point(12, 38),
-                    Size = new Size(274, 58),
-                    ForeColor = _th.Muted,
-                    Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
+                    if (it.InfoOnly) infoCards.Add(it);
+                    else if (it.BuiltIn || IsItemInstalledLocal(it)) alreadyInst.Add(it);
+                    else notInstalled.Add(it);
+                }
+                var ordered = new List<StoreItem>();
+                ordered.AddRange(notInstalled);
+                ordered.AddRange(alreadyInst);
+                ordered.AddRange(infoCards);
+
+                string countNote = notInstalled.Count + " available  ·  " + alreadyInst.Count + " installed";
+                Label hdr = new Label
+                {
+                    Text = secTitles[sIdx] + "   (" + countNote + ")",
+                    Size = new Size(headerW, 28),
+                    Margin = new Padding(4, (sIdx == 0 ? 4 : 14), 4, 4),
+                    Padding = new Padding(8, 5, 8, 4),
+                    BackColor = _th.Dark ? Color.FromArgb(46, 52, 68) : Color.FromArgb(245, 238, 214),
+                    ForeColor = _th.Text,
+                    Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
                     UseMnemonic = false
                 };
+                _storeList.Controls.Add(hdr);
+                _storeList.SetFlowBreak(hdr, true);
 
-                bool archMismatch = (item.MipsOnly && ActiveDevice().Arch != "mipsel");
-                bool installed = IsItemInstalledLocal(item);
-                NeoButton btn = new NeoButton
+                foreach (StoreItem item in ordered)
                 {
-                    Text = item.InfoOnly ? "INFO" : (archMismatch ? "MIPS ONLY" : (installed ? "REINSTALL" : "INSTALL")),
-                    Size = new Size(106, 40),
-                    Location = new Point(296, 48),
-                    ShadowOffset = 3,
-                    FillColor = item.InfoOnly ? _th.Yellow : (archMismatch ? _th.NeutralBtn : (installed ? _th.Lime : _th.Mint)),
-                    InkColor = archMismatch ? _th.Muted : Color.FromArgb(17, 17, 17),
-                    BorderColor = _th.Border,
-                    ShadowColor = _th.Shadow
-                };
-                btn.Font = new Font("Segoe UI", 8.6f, FontStyle.Bold);
-                StoreItem captured = item;
-                NeoButton capturedBtn = btn;
-                btn.Click += (s, e) => InstallStoreItemAsync(captured, capturedBtn);
+                    bool installed = item.BuiltIn || IsItemInstalledLocal(item);
+                    Color tabCol = item.Category == "ports" ? _th.Lime :
+                                   item.Category == "emulators" ? (installed ? _th.Mint : _th.Sky) :
+                                   (item.InfoOnly ? _th.Yellow : _th.Violet);
 
-                card.Controls.Add(desc);
-                card.Controls.Add(btn);
-                _storeList.Controls.Add(card);
-                _storeCards.Add(card);
-                _storeInstallBtns.Add(btn);
-                _storeDescLbls.Add(desc);
+                    NeoCard card = new NeoCard
+                    {
+                        Size = new Size(cardW, 114),
+                        HeaderText = (installed && !item.InfoOnly ? "INSTALLED · " : "") + item.Badge + "   " + item.Title + "  (" + item.Size + ")",
+                        CardFill = _th.Card,
+                        BorderColor = _th.Border,
+                        ShadowColor = _th.Shadow,
+                        TabColor = tabCol,
+                        HeaderInk = Color.FromArgb(17, 17, 17),
+                        Margin = new Padding(4, 4, 10, 10)
+                    };
+
+                    Label desc = new Label
+                    {
+                        Text = item.Desc,
+                        Location = new Point(12, 38),
+                        Size = new Size(274, 58),
+                        ForeColor = _th.Muted,
+                        Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
+                        UseMnemonic = false
+                    };
+
+                    NeoButton btn = new NeoButton
+                    {
+                        Text = item.InfoOnly ? "INFO" : (installed ? "INSTALLED" : "INSTALL"),
+                        Size = new Size(106, 40),
+                        Location = new Point(296, 48),
+                        ShadowOffset = 3,
+                        FillColor = item.InfoOnly ? _th.Yellow : (installed ? _th.Lime : _th.Mint),
+                        InkColor = Color.FromArgb(17, 17, 17),
+                        BorderColor = _th.Border,
+                        ShadowColor = _th.Shadow
+                    };
+                    btn.Font = new Font("Segoe UI", 8.6f, FontStyle.Bold);
+                    StoreItem captured = item;
+                    NeoButton capturedBtn = btn;
+                    btn.Click += (s, e) => InstallStoreItemAsync(captured, capturedBtn);
+
+                    card.Controls.Add(desc);
+                    card.Controls.Add(btn);
+                    _storeList.Controls.Add(card);
+                    _storeCards.Add(card);
+                    _storeInstallBtns.Add(btn);
+                    _storeDescLbls.Add(desc);
+                }
             }
             _storeList.ResumeLayout();
         }
@@ -1331,8 +1461,8 @@ namespace ProjectArcadiaManager
         private void StyleStoreFilters()
         {
             if (_filterBtns == null) return;
-            string[] fKeys = { "all", "native", "core", "fantasy", "java" };
-            Color[] cols   = { _th.Yellow, _th.Lime, _th.Sky, _th.Coral, _th.Violet };
+            string[] fKeys = { "all", "ports", "emulators", "apps" };
+            Color[] cols   = { _th.Yellow, _th.Lime, _th.Sky, _th.Violet };
             for (int i = 0; i < _filterBtns.Length; i++)
             {
                 bool active = (_storeFilter == fKeys[i]);
@@ -1346,6 +1476,7 @@ namespace ProjectArcadiaManager
 
         private bool IsItemInstalledLocal(StoreItem item)
         {
+            if (item.BuiltIn) return true;
             if (item.InfoOnly || string.IsNullOrEmpty(_detectedSdRoot) || string.IsNullOrEmpty(item.DestSub)) return false;
             return File.Exists(Path.Combine(_detectedSdRoot, item.DestSub));
         }
@@ -1800,14 +1931,14 @@ namespace ProjectArcadiaManager
 
         private void InstallStoreItemAsync(StoreItem item, NeoButton btn)
         {
-            if (item.InfoOnly)
+            if (item.InfoOnly || item.BuiltIn)
             {
-                MessageBox.Show(item.Desc, item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(item.Desc, item.Title + (item.BuiltIn ? " — Installed" : ""), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (item.MipsOnly && ActiveDevice().Arch != "mipsel")
             {
-                MessageBox.Show("This prebuilt core is HiChip MIPS-only.\r\nSwitch Target Device to HiChip E3100, or use RetroArch Online Updater on " + ActiveDevice().Arch + ".", item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("This prebuilt core is HiChip MIPS-only.\r\nSwitch Target Device to HiChip E3100.", item.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (string.IsNullOrEmpty(_detectedSdRoot) && !_detectedMtp)
@@ -1821,6 +1952,11 @@ namespace ProjectArcadiaManager
                     "Device Not Found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            if (IsItemInstalledLocal(item))
+            {
+                DialogResult dr = MessageBox.Show(item.Title + " is already installed on this card.\r\nReinstall / overwrite it?", "Already Installed", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
 
             btn.Enabled = false;
             btn.Text = "WORKING...";
@@ -1831,7 +1967,48 @@ namespace ProjectArcadiaManager
                 try
                 {
                     SetStoreStatus("Downloading " + item.Title + "...");
-                    byte[] data = FetchStoreBytes(item.FileRel);
+                    byte[] data;
+                    if (!string.IsNullOrEmpty(item.DownloadUrl))
+                    {
+                        using (WebClient wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                            data = wc.DownloadData(item.DownloadUrl);
+                        }
+                        if (!string.IsNullOrEmpty(item.ExpectedSha256))
+                        {
+                            using (var sha = System.Security.Cryptography.SHA256.Create())
+                            {
+                                string got = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                                if (got != item.ExpectedSha256.ToLowerInvariant())
+                                    throw new Exception("SHA-256 mismatch! Expected " + item.ExpectedSha256.Substring(0, 12) + "... got " + got.Substring(0, 12) + "...");
+                            }
+                        }
+                        if (item.IsZipCore)
+                        {
+                            using (var ms = new MemoryStream(data))
+                            using (var z = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Read))
+                            {
+                                System.IO.Compression.ZipArchiveEntry soEntry = null;
+                                foreach (var e in z.Entries)
+                                {
+                                    if (e.Name.EndsWith(".so", StringComparison.OrdinalIgnoreCase)) { soEntry = e; break; }
+                                }
+                                if (soEntry == null) throw new Exception("No .so core found inside downloaded zip.");
+                                using (var es = soEntry.Open())
+                                using (var outMs = new MemoryStream())
+                                {
+                                    es.CopyTo(outMs);
+                                    data = outMs.ToArray();
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        data = FetchStoreBytes(item.FileRel);
+                    }
+
                     byte[] coverData = null;
                     if (!string.IsNullOrEmpty(item.CoverRel))
                     {
@@ -1852,7 +2029,6 @@ namespace ProjectArcadiaManager
                     }
                     else
                     {
-                        // Install directly over USB-C OTG MTP via PowerShell helper
                         string tmp = Path.Combine(Path.GetTempPath(), "arcadia-store-" + item.Id);
                         Directory.CreateDirectory(tmp);
                         string localFile = Path.Combine(tmp, Path.GetFileName(item.DestSub));
@@ -1868,11 +2044,8 @@ namespace ProjectArcadiaManager
 
                     Invoke((Action)(() =>
                     {
-                        btn.Enabled = true;
-                        btn.Text = "INSTALLED";
-                        btn.FillColor = _th.Lime;
-                        btn.Invalidate();
                         SetStoreStatus("Installed " + item.Title + ". Restart UI on console to see it.");
+                        RenderStoreList();
                     }));
                 }
                 catch (Exception ex)

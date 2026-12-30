@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.7.3",
+    "app_version":  "2.1.7.4",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "b81c68b5858c5b38c06a20fe0f5be6e4c480c4b3c4df1c5775898624444190f6",
-    "app_size":  250880,
+    "app_sha256":  "26c33924d6d2d08a5f2f7a762ef9f0683185411d147af67c4c30026dbf431886",
+    "app_size":  284160,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.7.3: Renamed installer module/functions to ArcadiaCard.psm1 (*-Arcadia*), kept NzeusCard.psm1 forwarding shim for older EXEs, and cleaned NZEUS UI labels while keeping boot-critical v2.1.5 paths intact."
+    "notes":  "v2.1.7.4: Redesigned Store into Ports, Emulators (uninstalled first, built-in/installed marked INSTALLED), and Apps; linked 32 pinned Libretro cores (19 aarch64 + 13 armhf) from non-Latest cores-v1 release with SHA-256 verification."
 }
