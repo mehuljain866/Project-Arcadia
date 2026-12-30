@@ -85,11 +85,13 @@ record /usr/local/bin/arcadia-home
 
 for opt_sh in arcadia-perf-tune.sh arcadia-bt-pad.sh arcadia-usbpad.sh arcadia-usbmode.sh arcadia-usbmtp.sh arcadia-update-overlay.sh arcadia-moonlight.sh; do
     if [ -f "$DIR/$opt_sh" ]; then
+        backup_if_exists "/usr/local/bin/$opt_sh"
         install -m 0755 "$DIR/$opt_sh" "/usr/local/bin/$opt_sh" && record "/usr/local/bin/$opt_sh" || log "WARN: optional $opt_sh skipped"
     fi
 done
 for opt_bin in arcadia-taskmgr arcadia-xinput arcadia-screen arcadia-usbhid; do
     if [ -f "$DIR/bin/$opt_bin" ]; then
+        backup_if_exists "/usr/local/bin/$opt_bin"
         install -m 0755 "$DIR/bin/$opt_bin" "/usr/local/bin/$opt_bin" && record "/usr/local/bin/$opt_bin" || log "WARN: optional $opt_bin skipped"
     fi
 done
@@ -98,8 +100,14 @@ backup_if_exists "$CORES_DIR/nano_j2me_libretro.so"
 install -m 0755 "$DIR/bin/nano_j2me_libretro.so" "$CORES_DIR/nano_j2me_libretro.so" || fail "Failed to install nano_j2me_libretro.so"
 record "$CORES_DIR/nano_j2me_libretro.so"
 
-[ -f "$DIR/bin/nano_j2me_libretro.info" ] && install -m 0644 "$DIR/bin/nano_j2me_libretro.info" "$CORES_DIR/nano_j2me_libretro.info" && record "$CORES_DIR/nano_j2me_libretro.info"
-[ -f "$DIR/bin/nano_j2me_LICENSE.txt" ] && install -m 0644 "$DIR/bin/nano_j2me_LICENSE.txt" "$CORES_DIR/nano_j2me_LICENSE.txt" && record "$CORES_DIR/nano_j2me_LICENSE.txt"
+if [ -f "$DIR/bin/nano_j2me_libretro.info" ]; then
+    backup_if_exists "$CORES_DIR/nano_j2me_libretro.info"
+    install -m 0644 "$DIR/bin/nano_j2me_libretro.info" "$CORES_DIR/nano_j2me_libretro.info" && record "$CORES_DIR/nano_j2me_libretro.info"
+fi
+if [ -f "$DIR/bin/nano_j2me_LICENSE.txt" ]; then
+    backup_if_exists "$CORES_DIR/nano_j2me_LICENSE.txt"
+    install -m 0644 "$DIR/bin/nano_j2me_LICENSE.txt" "$CORES_DIR/nano_j2me_LICENSE.txt" && record "$CORES_DIR/nano_j2me_LICENSE.txt"
+fi
 
 # Optional native C games
 OPT_OK=0
@@ -108,6 +116,7 @@ if [ -n "$NATIVE_DIR" ] && [ -d "$DIR/bin/native" ]; then
     for g in "$DIR/bin/native"/*.arc; do
         [ -f "$g" ] || continue
         dst="$NATIVE_DIR/$(basename "$g")"
+        backup_if_exists "$dst"
         if install -m 0755 "$g" "$dst" 2>>"$LOG"; then
             record "$dst"
             OPT_OK=$((OPT_OK + 1))

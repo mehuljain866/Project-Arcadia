@@ -1,4 +1,4 @@
-# update.ps1 - Safe in-place OS updater for existing Arcadia OS SD cards.
+﻿# update.ps1 - Safe in-place OS updater for existing Arcadia OS SD cards.
 # Updates ONLY nzeus\nzroot.img (and nzeus\VERSION).
 # Preserves EVERYTHING else:
 #   - nzeus\nzdata.img  (emulators, cores, saves, save states, settings)
@@ -152,6 +152,10 @@ try {
         }
         if (-not $rel) { throw "No GitHub release metadata returned." }
         $targetVersion = "$($rel.tag_name)".Trim()
+        # Only trust version.json's os_sha256 hint when it matches this exact release tag
+        if ($osTagHint -and $targetVersion -ne $osTagHint) {
+            $expectedSha = ""
+        }
         if ($asset) {
             $assetIsGz = ($asset.name -like "*.gz")
             $downloadUrl = $asset.browser_download_url
@@ -165,7 +169,7 @@ try {
                         $expectedSha = $Matches[1].ToLower()
                     }
                 } catch {
-                    Write-Host "Note: Could not fetch checksum file right now; will still download from GitHub Release."
+                    Write-Host "Note: Could not fetch release checksum file ($($_.Exception.Message))."
                 }
             }
         } else {
@@ -195,6 +199,10 @@ try {
             "Check your internet connection and try again, or download nzroot.img.gz manually from:`n  https://github.com/$RepoOwner/$RepoName/releases/latest"
         }
         Finish ("Could not download nzroot.img from GitHub Releases.`n$hint")
+    }
+
+    if ($downloadUrl -and ($expectedSha -notmatch '^[0-9a-f]{64}$')) {
+        Finish "Refusing to download OS update without a verified SHA-256 checksum. Try again later or check your internet connection."
     }
 
     # 3. Open the card to check installed version and confirm it is an existing Arcadia OS card
@@ -291,9 +299,12 @@ try {
         $sourceImg = $localImg
     }
 
-    # 5. Verify source SHA-256 (if release provided a checksum)
+    # 5. Verify source SHA-256 (required for every online download — fail closed!)
     Write-Host "Computing SHA-256 of update image..."
     $srcSha = Get-FileSha256 $sourceImg
+    if ($downloadUrl -and ($expectedSha -notmatch '^[0-9a-f]{64}$')) {
+        throw "No verified SHA-256 checksum available for downloaded update image. Aborting without touching the SD card."
+    }
     if ($expectedSha -and $srcSha -ne $expectedSha) {
         throw "Downloaded image SHA-256 mismatch! Expected $expectedSha, got $srcSha."
     }
