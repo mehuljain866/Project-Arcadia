@@ -692,6 +692,19 @@ function Remove-ArcadiaGames([string]$Root) {
 
 # Install or update. Release = the unzipped release folder (it has card\...).
 # -RemoveGames: when the card is too full, save the stock boot files, then empty the game folders.
+function Test-PlainUImageMagic([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try {
+        $fs = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            if ($fs.Length -lt 64) { return $false }
+            $b = New-Object byte[] 4
+            if ($fs.Read($b, 0, 4) -ne 4) { return $false }
+            return ($b[0] -eq 0x27 -and $b[1] -eq 0x05 -and $b[2] -eq 0x19 -and $b[3] -eq 0x56)
+        } finally { $fs.Close() }
+    } catch { return $false }
+}
+
 # -NewCard: a card install-new-card.bat just set up (board file only, no stock system to save).
 function Install-ArcadiaFiles([string]$Root, [string]$Release, [long]$FreeBytes = -1, [int]$FailAfterFiles = -1, [switch]$RemoveGames, [switch]$NewCard, [switch]$OverwriteData) {
     $measured = $FreeBytes -lt 0                   # tests pass -FreeBytes; a real run measures the card
@@ -701,7 +714,12 @@ function Install-ArcadiaFiles([string]$Root, [string]$Release, [long]$FreeBytes 
             throw "This is not a card set up by install-new-card.bat. Nothing was changed."
         }
     } elseif (-not (Test-Path (Join-Path $Root "cubegm\advapi32.dll")) -or -not (Test-Path (Join-Path $Root "cubegm\Bubbles.scr"))) {
+        if (Test-PlainUImageMagic (Join-Path $Root "cubegm\vmlinux.uImage")) {
+            throw "This looks like an R36SX V2.6 card (plain unencrypted vmlinux.uImage). Project Arcadia's current HiChip v2.1.5 kernel is ChaCha20-wrapped for the V2.7 protected bootloader and is not yet built for V2.6. Nothing was changed."
+        }
         throw "This drive is not an R36S card (no cubegm\advapi32.dll and cubegm\Bubbles.scr). Nothing was changed."
+    } elseif ((Test-PlainUImageMagic (Join-Path $Root "cubegm\advapi32.dll")) -or (Test-PlainUImageMagic (Join-Path $Root "cubegm\vmlinux.uImage"))) {
+        throw "This looks like an R36SX V2.6 card (plain unencrypted uImage kernel). Project Arcadia's current HiChip v2.1.5 kernel is ChaCha20-wrapped for the V2.7 protected bootloader and is not yet built for V2.6. Nothing was changed."
     }
     if ($FreeBytes -lt 0) { $FreeBytes = Get-FreeBytes $Root }
     # half copies from an earlier run that was cut off: their space comes back

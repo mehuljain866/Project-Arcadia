@@ -11,7 +11,18 @@
 | Battery | `/sys/class/power_supply/battery` + `stock_levels` ADC fallback |
 | OS Base | `nzeus-deck` (`linux-hichip` `hc16xx-7.2` + Debian 12 Bookworm `mipsel`) |
 | J2ME Core | `nano_j2me_libretro.so` (MIPS32r2 / 74Kc with native `nj_jit_mips32.c` JIT) |
-| Status | **Primary hardware-tested release (v2.1.5)** |
+| Status | **Primary hardware-tested release (v2.1.5 — V2.7 protected bootloader only)** |
+
+## V2.7 Protected vs R36SX V2.6 Unlocked Bootloader
+- **Same SoC:** Both V2.7 and R36SX V2.6 use the HiChip E3100 (`HC16E3100`, single-core MIPS 74Kc @ 900 MHz, 128 MB usable DDR3).
+- **V2.7 ("protected", currently supported):**
+  - `cubegm/advapi32.dll` (`7,010,647 B`) and `cubegm/ApplicationFrame.dll` (`112 B`) use a 16-byte ChaCha20 wrapper: `nonce(12) | length(4, LE) | ChaCha20(uImage)`.
+  - Stock SD sector 0 is XOR-scrambled with repeating `EF BE AD DE`, with flag bytes `444-445` = `69 96` scrambled (`86 28` plain).
+- **R36SX V2.6 ("unlocked", not supported yet):**
+  - Expects **plain, unencrypted `uImage` files** (`cubegm/vmlinux.uImage` and `cubegm/avp.uImage`, magic `27 05 19 56`) — no ChaCha20 wrapper.
+  - Uses an **open (unscrambled) FAT32 MBR**.
+  - Because `v2.1.5` currently ships only the V2.7 ChaCha20-wrapped kernel and `ArcadiaCard.psm1` re-scrambles sector 0, **do not install V2.7 onto V2.6** yet. `ArcadiaCard.psm1` detects plain `uImage` magic and aborts without changing the card.
+  - Adding V2.6 support requires building an unwrapped plain `vmlinux.uImage` + `avp.uImage` from `SiarheiVolkau/linux-hichip` (`hc16xx-7.2`) matching `nzeus/nzroot.img`, plus an `--open-mbr` mode in `ArcadiaCard.psm1`. Do **not** mix `X7Game`'s `kernel.uImage` with Arcadia's `nzroot.img` (different root partition layout).
 
 ## Vulkan & Streaming Notes (Honest Limits)
 - **Vulkan:** Not supported (no GPU hardware on HiChip E3100; pure software `/dev/fb0` rendering).
