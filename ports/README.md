@@ -1,7 +1,7 @@
 # Project Arcadia — Hardware Ports
 
 Project Arcadia is a **shared handheld operating environment** (`src/`) with **per-device hardware ports** (`ports/`).
-Authoritative device definitions live in [`more/devices.json`](../more/devices.json) — loaded directly by Project Arcadia Manager (`v2.1.7.0`).
+Authoritative device definitions live in [`more/devices.json`](../more/devices.json) — loaded directly by Project Arcadia Manager (`v2.1.7.1`).
 
 > **Important:** A compiled CPU binary is **not** a completed port. Each hardware family has its own display panel drivers, input mappings, PMIC/battery drivers, audio codec, storage layout, and install method.
 
