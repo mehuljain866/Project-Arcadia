@@ -1,4 +1,4 @@
-# ArcadiaCard.psm1 - installs Project Arcadia onto an R36S (HiChip E3100) SD card from Windows.
+﻿# ArcadiaCard.psm1 - installs Project Arcadia onto an R36S (HiChip E3100) SD card from Windows.
 #
 # A stock R36S card keeps its partition table (sector 0) scrambled: every 4 bytes
 # XOR EF BE AD DE, so Windows sees an empty disk. Installing therefore means:
@@ -248,10 +248,16 @@ function Open-R36sCard([int]$Number = -1, [string]$DiskImage) {
 function Close-R36sCard([int]$Number = -1, [string]$DiskImage) {
     $path = Get-CardPath $Number $DiskImage
     $volHandles = @()
+    $isV26OpenCard = $false
     try {
         if (-not $DiskImage) {
             $parts = @(Get-Partition -DiskNumber $Number -ErrorAction SilentlyContinue)
             foreach ($part in $parts) {
+                if ($part.DriveLetter -and $part.DriveLetter -ne [char]0) {
+                    if (Test-Path -LiteralPath "$($part.DriveLetter):\nzeus\v26-card") {
+                        $isV26OpenCard = $true
+                    }
+                }
                 $vol = $part | Get-Volume -ErrorAction SilentlyContinue
                 foreach ($ap in @($part.AccessPaths)) {
                     if ($ap -like "\\?\Volume{*}\") {
@@ -263,23 +269,31 @@ function Close-R36sCard([int]$Number = -1, [string]$DiskImage) {
                 }
                 if ($part.DriveLetter -and $part.DriveLetter -ne [char]0) {
                     Write-VolumeCache -DriveLetter $part.DriveLetter -ErrorAction SilentlyContinue
-                    $part | Remove-PartitionAccessPath -AccessPath "$($part.DriveLetter):\" -ErrorAction SilentlyContinue
-                    Start-Sleep -Milliseconds 350
-                    $part = (Get-Partition -DiskNumber $Number -PartitionNumber $part.PartitionNumber -ErrorAction SilentlyContinue) | Select-Object -First 1
-                    if (-not $part) { continue }
+                    if (-not $isV26OpenCard) {
+                        $part | Remove-PartitionAccessPath -AccessPath "$($part.DriveLetter):\" -ErrorAction SilentlyContinue
+                        Start-Sleep -Milliseconds 350
+                        $part = (Get-Partition -DiskNumber $Number -PartitionNumber $part.PartitionNumber -ErrorAction SilentlyContinue) | Select-Object -First 1
+                        if (-not $part) { continue }
+                    }
                 }
-                foreach ($ap in @($part.AccessPaths)) {
-                    if ($ap -like "\\?\Volume{*}\") {
-                        $dev = $ap.TrimEnd('\')
-                        $h = $null
-                        for ($try = 1; $try -le 3 -and -not $h; $try++) {
-                            $h = [NzeusNative.DiskIo]::LockAndDismountVolume($dev)
-                            if (-not $h -and $try -lt 3) { Start-Sleep -Milliseconds 350 }
+                if (-not $isV26OpenCard) {
+                    foreach ($ap in @($part.AccessPaths)) {
+                        if ($ap -like "\\?\Volume{*}\") {
+                            $dev = $ap.TrimEnd('\')
+                            $h = $null
+                            for ($try = 1; $try -le 3 -and -not $h; $try++) {
+                                $h = [NzeusNative.DiskIo]::LockAndDismountVolume($dev)
+                                if (-not $h -and $try -lt 3) { Start-Sleep -Milliseconds 350 }
+                            }
+                            if ($h) { $volHandles += $h }
                         }
-                        if ($h) { $volHandles += $h }
                     }
                 }
             }
+        }
+        if ($isV26OpenCard) {
+            Write-Host "[V2.6] Open-MBR card detected (nzeus\v26-card) — flushed cache, leaving MBR unscrambled."
+            return
         }
         $size = if ($DiskImage) { (Get-Item $DiskImage).Length } else { [long](Get-Disk -Number $Number).Size }
         Set-R36sState $path $size "closed"
