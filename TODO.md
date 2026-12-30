@@ -1,32 +1,34 @@
 # Project Arcadia — To-Do & Roadmap
 
-Clear separation between **what is done & hardware-tested**, **what is currently being worked on**, and **what is planned**.
+Clear separation between **what is done & verified**, **what is currently being worked on (awaiting physical hardware test)**, and **what is planned**.
 
-## Done (HiChip E3100 — Reference Target, v2.1.5)
+## Done (HiChip E3100 V2.7 — Hardware-Tested OS `v2.1.5`)
 - [x] Pure-C 640×480 `/dev/fb0` Switch-style frontend (`arcadia-home`)
 - [x] Basic White, Basic Black, and Glow themes + Fit/Fill blurred wallpapers
 - [x] Music player (`.lrc` lyrics, cover art, seek, speaker/headphone toggle)
 - [x] Photo Album, ArcadiaFlix offline shows/movies viewer, offline `.arcweb` Browser (`Aa` Reading Mode)
 - [x] USB-C gadget/MTP switching, wired Xbox 360 XInput controller mode (`FN+START` Deck mode), `2xFN` backlight off
 - [x] USB 640×480 PC 2nd Screen mirror client
-- [x] Safe SHA-256 updater (`nzroot.img.gz`) keeping ROMs, saves, videos, and photos
-- [x] Prebuilt `nano_j2me_libretro.so` (MIPS32 JIT, verified 11/11 sample `.jar` games on desktop `nano_j2me`)
-- [x] Boot-time optimizations in local `arcadia_home.c` (font glyph cache, wallpaper render cache, deferred USB status poll, lazy `r36s.png` load, tighter `nzeus-usbnet-boot` poll)
-- [x] Windows Manager `v2.1.6.0` first-run Console Configurator (pick SoC + enter RAM in MB), single-source-of-truth embedded `more/devices.json`, strict cross-contamination locks, grayed disabled controls, and Dark Mode contrast fixes
+- [x] Safe fail-closed SHA-256 updater (`more/installer/update.ps1`, keeps ROMs, saves, videos, and photos)
+- [x] Cross-platform Task Manager (`arcadia-taskmgr`, hold `FN` 3s)
+- [x] Prebuilt `nano_j2me_libretro.so` (MIPS32 JIT) + Store cores (`stella2014`, `prosystem`, `mednafen_pce_fast`, `mednafen_wswan`, `fake08`)
+- [x] Boot-time optimizations in `arcadia_home.c` (font glyph cache, wallpaper render cache, deferred USB status poll, lazy `r36s.png` load, tighter `nzeus-usbnet-boot` poll)
+- [x] Windows Manager `v2.1.7.4`: Console Configurator (SoC + RAM), embedded `more/devices.json`, cross-device safety locks, optional read-only SD backup (`backup-card.ps1`), one-click auto-download, Ports/Emulators/Apps Store with 32 pinned `cores-v1` cores, `TFGPT001` Open/Close for A33 `RD36_V1.2`
+- [x] Installer module renamed to `ArcadiaCard.psm1` (`*-Arcadia*`) with self-fetching `NzeusCard.psm1` compatibility shim
+- [x] Live GitHub Releases published: `v2.1.6` (Latest: Manager `v2.1.7.4`, `Arcadia-OS.zip`, A33 & RK3326 overlays), `boot-v2.1.5` (pinned V2.7 boot files), `boot-v2.6-v2.1.5` (experimental plain V2.6 uImage), `cores-v1` (pinned 19 ARM64 + 13 ARMv7 Libretro cores)
+- [x] Security hardening in source + A33/RK3326 overlays: `fork()`/`execv()` video launch (fixes command injection), `arcadia-screen` bound to USB gadget interface / `127.0.0.1` + 3s `SO_RCVTIMEO`, full-path backup restoration in `install-overlay.sh` (incl. optional scripts/binaries/native `.arc` games), fail-closed SHA-256 in `update.ps1`
+- [x] Automated CI workflow (`.github/workflows/ci.yml`: shell checks, ARMv7/ARM64 cross-compile + ELF checks, Windows PowerShell AST / `.bat` CRLF / Manager compile / `ArcadiaCard.psm1` regression tests) + hardware test checklist (`docs/TESTING.md`)
+- [x] Allwinner A33 (`ports/r36s-a33`) static musl ARMv7 overlay verified in 512 MB Cortex-A7 Linux VM
 
-- [x] Allwinner A33 (`ports/r36s-a33`) static musl ARMv7 overlay verified in 512 MB Cortex-A7 Linux VM (`install-overlay.sh`, 7 `arcadia-home` preview modes, `arcadia-perf-tune.sh`, `arcadia-bt-pad.sh`)
-- [x] `update.ps1` patched to resolve `os_tag: v2.1.5` from `more/version.json` across Manager-only releases
-- [x] `README.md`, `ports/README.md`, and `PORT.md` docs updated with boot-file (`.dtb` / `script.bin` / `Bubbles.scr`) guidance
+## Currently Working On (NOT Yet Physically Hardware-Tested)
+- [ ] **HiChip E3100 (`v2.2` OS image):** Bake security fixes (`fork`/`execv` video player, USB-only `arcadia-screen` + 3s timeout), fast-boot `arcadia-home`, and `nano_j2me_libretro.so` into the next `nzroot.img.gz` release
+- [ ] **R36SX V2.6 (HiChip E3100 unlocked bootloader, `boot-v2.6-v2.1.5`):** CI-built & CRC-verified plain `vmlinux.uImage` + `avp.uImage` + `install-v26.bat` — awaiting first physical V2.6 boot test (Issue #1)
+- [ ] **Allwinner A33 (`ports/r36s-a33`, VM-verified overlay):** Test on physical `GA36-MB` / `RD36_V1.2` hardware (display, input mapping, ALSA mixer, Wi-Fi/BT dongle, `TFGPT001` round-trip, `cores-v1` glibc compatibility)
+- [ ] **Rockchip RK3326 (`ports/r36s-rk3326`, cross-compiled overlay):** Test `arcadia-home`, `nano_j2me_libretro.so`, native `.arc` games, `cores-v1` cores, input mapping, ALSA volume, and `install-overlay.sh` install/uninstall restore on real R36S / R36H hardware
+- [ ] **Platform HAL (`src/platform/`):** Extract remaining HiChip-specific USB/storage/speaker calls from `arcadia_home.c` into `hichip.c` / `rk3326.c` / `a33.c`
+- [ ] **Global tuner → per-system tuning:** Upgrade `arcadia-perf-tune.sh` from a global toggle to per-core hooks after physical testing
 
-## Currently Working On (NOT Yet Hardware-Tested)
-- [ ] **HiChip E3100 (`v2.1.6` OS image):** Bake fast-boot `arcadia-home` + `nano_j2me_libretro.so` (MIPS32 JIT) into `nzroot.img.gz`, verify real boot time and game launch on physical R36S V2.7 clone
-- [ ] **GitHub Release `v2.1.6`:** Publish `Project.Arcadia.Manager.exe` (`v2.1.6.0`) + A33 & RK3326 overlay zips as `Latest` (awaiting GitHub sign-in in browser)
-- [ ] **Rockchip RK3326 (`ports/r36s-rk3326`, experimental overlay):** Test `arcadia-home` (`aarch64`), `nano_j2me_libretro.so` (ARM64 JIT), native `.arc` games, input mapping, ALSA volume, and hardened `install-overlay.sh` on real R36S / R36H hardware
-- [ ] **Allwinner A33 (`ports/r36s-a33`, VM-verified overlay):** Test on physical `GA36-MB` hardware (input mapping, ALSA mixer, display output, Wi-Fi/BT dongle)
-- [ ] **Platform HAL (`src/platform/`):** Gradually extract remaining HiChip-specific USB/storage/speaker calls from `arcadia_home.c` into `hichip.c` / `rk3326.c` / `a33.c`
-- [ ] **Global tuner → per-system tuning:** Upgrade `arcadia-perf-tune.sh` from a global toggle to per-core/per-emulator hooks after physical testing
-
-## Planned (Deferred Until Existing 3 Targets Are Verified)
+## Planned (Deferred Until Existing Targets Are Verified)
 - [ ] **Rockchip RK3566 handhelds** (`aarch64`, 1–2 GB RAM) — do not start until HiChip, RK3326, and Allwinner A33 are validated on real hardware
-- [ ] Automated CI multi-architecture builds + hardware test matrix
+- [ ] Optional shared-token auth handshake between Manager and `arcadia_screen` (paired with `v2.2` HiChip rebuild)
 - [ ] Dedicated non-HiChip card/ROM sync workflows in Manager once real RK3326/A33 filesystem layouts are verified

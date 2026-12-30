@@ -1,0 +1,200 @@
+name: CI (Build & Regression Checks)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  shell-and-cross-build:
+    name: Shell Checks & ARMv7/ARM64 Builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check LF endings & sh -n syntax on all shell scripts
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          scripts = sorted(set(list(pathlib.Path("ports").rglob("*.sh")) + list(pathlib.Path("src").rglob("*.sh"))))
+          assert scripts, "No .sh scripts found!"
+          for p in scripts:
+              raw = p.read_bytes()
+              assert b"\r\n" not in raw, f"CRLF detected in {p}"
+              subprocess.run(["sh", "-n", str(p)], check=True)
+              print(f"[OK] {p}")
+          PY
+
+      - name: Install Zig 0.13.0
+        run: |
+          curl -fsSL https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz -o /tmp/zig.tar.xz
+          tar -xJf /tmp/zig.tar.xz -C /tmp
+          echo "/tmp/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
+
+      - name: Cross-compile A33 (ARMv7 static musl) & RK3326 (ARM64) binaries
+        run: |
+          OUT=/tmp/ci-bins
+          mkdir -p "$OUT"
+
+          # RK3326 (aarch64)
+          zig cc -target aarch64-linux-gnu.2.17 -mcpu=cortex_a35 -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -ldl -o "$OUT/rk-arcadia-home"
+          zig cc -target aarch64-linux-gnu.2.17 -mcpu=cortex_a35 -O2 -s src/usb-display/arcadia_screen.c -o "$OUT/rk-arcadia-screen"
+          zig cc -target aarch64-linux-gnu.2.17 -mcpu=cortex_a35 -O2 -s src/task-manager/arcadia_taskmgr.c -lm -o "$OUT/rk-arcadia-taskmgr"
+
+          # Allwinner A33 (armv7hf static musl)
+          zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -o "$OUT/a33-arcadia-home"
+          zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s src/usb-display/arcadia_screen.c -o "$OUT/a33-arcadia-screen"
+          zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s src/task-manager/arcadia_taskmgr.c -lm -o "$OUT/a33-arcadia-taskmgr"
+
+          python3 - "$OUT" <<'PY'
+          import os, struct, sys
+          out = sys.argv[1]
+          specs = [
+              ("a33-arcadia-home", 40, True),
+              ("a33-arcadia-screen", 40, True),
+              ("a33-arcadia-taskmgr", 40, True),
+              ("rk-arcadia-home", 183, False),
+              ("rk-arcadia-screen", 183, False),
+              ("rk-arcadia-taskmgr", 183, False),
+          ]
+          for fn, exp_m, exp_static in specs:
+              d = open(os.path.join(out, fn), "rb").read()
+              assert d[:4] == b"\x7fELF" and d[5] == 1, f"{fn}: bad ELF"
+              c = d[4]
+              em = struct.unpack_from("<H", d, 18)[0]
+              phoff = struct.unpack_from("<I" if c == 1 else "<Q", d, 28 if c == 1 else 32)[0]
+              entsz, phnum = struct.unpack_from("<HH", d, 42 if c == 1 else 54)
+              interp = sum(1 for i in range(phnum) if struct.unpack_from("<I", d, phoff + i * entsz)[0] == 3)
+              assert em == exp_m, f"{fn}: e_machine={em} != {exp_m}"
+              if exp_static:
+                  assert interp == 0, f"{fn}: expected static, got PT_INTERP={interp}"
+              if "screen" in fn:
+                  assert b"0.0.0.0:" not in d, f"{fn}: unexpected 0.0.0.0 bind log"
+              print(f"[ELF OK] {fn}: {len(d):,} B  e_machine={em}  PT_INTERP={interp}")
+          PY
+
+      - name: Verify overlay uninstall restores backed-up files (sandboxed logic test)
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, tempfile, pathlib
+          with tempfile.TemporaryDirectory() as td:
+              t = pathlib.Path(td)
+              bak = t / "backup"; orig = t / "orig"; inst = t / "installed.txt"; man = t / "manifest.tsv"
+              orig.mkdir(); bak.mkdir()
+              # Existing file backed up & overwritten, plus brand-new file
+              kept = orig / "existing.conf"
+              kept.write_text("OLD")
+              bak_f = bak / "existing.conf"
+              bak_f.write_text("OLD")
+              kept.write_text("ARCADIA")
+              new_f = orig / "new_arcadia.sh"
+              new_f.write_text("NEW")
+              inst.write_text(f"{kept}\n{new_f}\n")
+              man.write_text(f"{bak_f}\t{kept}\n")
+              # Run exact uninstall loop pattern used by install-overlay.sh
+              script = f"""#!/bin/sh
+          set -eu
+          while IFS= read -r f; do
+              [ -n "$f" ] && rm -f "$f"
+          done < "{inst}"
+          while IFS="$(printf '\\t')" read -r b o; do
+              if [ -n "$b" ] && [ -n "$o" ] && [ -e "$b" ]; then
+                  mkdir -p "$(dirname "$o")"
+                  cp -a "$b" "$o"
+              fi
+          done < "{man}"
+          """
+              subprocess.run(["sh", "-c", script], check=True)
+              assert kept.read_text() == "OLD", "Backup was not restored!"
+              assert not new_f.exists(), "Installed-only file was not removed!"
+              print("[OK] Overlay uninstall restore verified")
+          PY
+
+  windows-manager-and-installer:
+    name: Windows Manager Compile & Installer Regression Tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile Project Arcadia Manager (/warnaserror+)
+        shell: pwsh
+        run: |
+          $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:winexe /warnaserror+ /optimize+ /out:"$env:RUNNER_TEMP\Project.Arcadia.Manager.exe" `
+            /resource:more\devices.json,ArcadiaDevices.json `
+            /r:System.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Core.dll,System.Web.Extensions.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll `
+            src\arcadia-manager\ProjectArcadiaManager.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "[OK] Manager compiled with zero warnings"
+
+      - name: Check .bat CRLF line endings & validate JSON files
+        shell: pwsh
+        run: |
+          python -c "
+          import json, pathlib
+          for jp in ['more/devices.json', 'more/version.json']:
+              raw = pathlib.Path(jp).read_bytes()
+              assert not raw.startswith(b'\xef\xbb\xbf'), f'BOM found in {jp}'
+              json.loads(raw.decode('utf-8'))
+              print(f'[JSON OK] {jp}')
+          for bp in sorted(set(list(pathlib.Path('tools').rglob('*.bat')) + list(pathlib.Path('ports').rglob('*.bat')))):
+              raw = bp.read_bytes()
+              stripped = raw.replace(b'\r\n', b'')
+              assert b'\n' not in stripped, f'Bare LF in {bp}'
+              print(f'[CRLF OK] {bp}')
+          "
+
+      - name: PowerShell AST check & ArcadiaCard regression tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $psFiles = Get-ChildItem -Path @('more\installer', 'ports') -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1' }
+          foreach ($f in $psFiles) {
+              $t = $null; $e = $null
+              [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e) | Out-Null
+              if ($e.Count -gt 0) { throw "AST error in $($f.FullName): $($e[0].Message)" }
+          }
+          Write-Host "[AST OK] $($psFiles.Count) PowerShell files clean"
+
+          # ArcadiaCard.psm1 exports + layout + V2.6 plain-uImage guard
+          Import-Module '.\more\installer\ArcadiaCard.psm1' -Force
+          $L = Get-NewCardLayout -SizeBytes (64GB)
+          if ($L.Start -ne 2048 -or $L.SectorsPerCluster -ne 32) { throw "Unexpected 64GB layout" }
+          if (Test-RescueBoardFile '.\more\installer\rescue-board.scr') { throw "rescue-board.scr SHA check failed" }
+
+          # Mock V2.6 plain uImage rejection vs real V2.7 ChaCha20 advapi32.dll passthrough
+          $tmp = Join-Path $env:RUNNER_TEMP 'v26_ci_test'
+          New-Item -ItemType Directory -Force -Path "$tmp\v26\cubegm", "$tmp\v27\cubegm" | Out-Null
+          $plain = New-Object byte[] 128
+          $plain[0] = 0x27; $plain[1] = 0x05; $plain[2] = 0x19; $plain[3] = 0x56
+          [IO.File]::WriteAllBytes("$tmp\v26\cubegm\vmlinux.uImage", $plain)
+          [IO.File]::WriteAllBytes("$tmp\v26\cubegm\Bubbles.scr", (New-Object byte[] 128))
+          $v26Err = ''
+          try { Install-ArcadiaFiles -Root "$tmp\v26" -Release '.' -FreeBytes 10GB | Out-Null } catch { $v26Err = $_.Exception.Message }
+          if ($v26Err -notlike '*R36SX V2.6*') { throw "V2.6 guard failed: $v26Err" }
+          Copy-Item '.\card\cubegm\advapi32.dll' "$tmp\v27\cubegm\advapi32.dll" -Force
+          [IO.File]::WriteAllBytes("$tmp\v27\cubegm\Bubbles.scr", (New-Object byte[] 128))
+          $v27Err = ''
+          try { Install-ArcadiaFiles -Root "$tmp\v27" -Release '.' -FreeBytes 10GB | Out-Null } catch { $v27Err = $_.Exception.Message }
+          if ($v27Err -like '*R36SX V2.6*') { throw "False positive on V2.7 advapi32.dll!" }
+          Write-Host "[OK] ArcadiaCard V2.6/V2.7 regression checks passed"
+
+          # TfgptCard.psm1 import check
+          Import-Module '.\ports\r36s-a33\TfgptCard.psm1' -Force
+          Write-Host "[OK] TfgptCard.psm1 loaded cleanly"
+
+          # NzeusCard.psm1 legacy shim check
+          Remove-Module ArcadiaCard -Force -ErrorAction SilentlyContinue
+          Import-Module '.\more\installer\NzeusCard.psm1' -Force
+          if (-not (Get-Command Invoke-NzeusInstall -ErrorAction SilentlyContinue)) { throw "Shim missing Invoke-NzeusInstall" }
+          Write-Host "[OK] NzeusCard.psm1 compat shim verified"
