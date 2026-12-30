@@ -9,7 +9,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Start-Process powershell -Verb RunAs -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"")
     exit
 }
-Import-Module (Join-Path $here "NzeusCard.psm1") -Force
+Import-Module (Join-Path $here "ArcadiaCard.psm1") -Force
 # the release folder = the one holding card\ (the scripts sit in more\installer or installer)
 $release = Split-Path -Parent $here
 if (-not (Test-Path (Join-Path $release "card"))) { $release = Split-Path -Parent $release }
@@ -32,14 +32,14 @@ if ($cards.Count -eq 1) {
 }
 # A card made by install-new-card.bat (above all one made without the original card) never had
 # the console's own system on it: say so and stop, before asking anything.
-$why = Get-NzeusNoStockReason -Number $card.Number
+$why = Get-ArcadiaNoStockReason -Number $card.Number
 if ($why) { Finish $why }
 Write-Host ""
 Write-Host ("The console's own system will come back on: {0}, {1:N1} GB" -f $card.FriendlyName, ($card.SizeBytes / 1GB))
 $ok = Read-Host "Type Y and press Enter to start"
 if ($ok -ne "Y" -and $ok -ne "y") { Finish "Nothing was changed." }
 $del = Read-Host "Also delete your Project Arcadia files and settings (nzeus/nzdata.img)? Type DELETE to delete them, or just press Enter to keep them"
-Finish (Invoke-NzeusUninstall -Number $card.Number -DeleteData:($del -eq "DELETE"))
+Finish (Invoke-ArcadiaUninstall -Number $card.Number -DeleteData:($del -eq "DELETE"))
 } catch {
     Finish "Something went wrong: $($_.Exception.Message) Put the card back in the card reader (if it was taken out) and run uninstall.bat again."
 }

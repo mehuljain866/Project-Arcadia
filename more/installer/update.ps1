@@ -17,7 +17,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     exit
 }
 
-Import-Module (Join-Path $here "NzeusCard.psm1") -Force
+Import-Module (Join-Path $here "ArcadiaCard.psm1") -Force
 
 $RepoOwner = "mehuljain866"
 $RepoName  = "Project-Arcadia"

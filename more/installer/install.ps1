@@ -9,7 +9,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Start-Process powershell -Verb RunAs -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"")
     exit
 }
-Import-Module (Join-Path $here "NzeusCard.psm1") -Force
+Import-Module (Join-Path $here "ArcadiaCard.psm1") -Force
 # the release folder = the one holding card\ (the scripts sit in more\installer or installer)
 $release = Split-Path -Parent $here
 if (-not (Test-Path (Join-Path $release "card"))) { $release = Split-Path -Parent $release }
@@ -46,7 +46,7 @@ Write-Host "If this card already has an old Arcadia data image (nzdata.img), ove
 $ow = Read-Host "Type Y to include pre-installed emulators (replaces old nzdata.img saves/settings), or press Enter to keep existing data"
 $overwriteData = ($ow -eq "Y" -or $ow -eq "y")
 Write-Host "Copying Project Arcadia OS to the SD card. This takes a few minutes - don't take the card out..."
-$msg = Invoke-NzeusInstall -Number $card.Number -Release $release -OverwriteData:$overwriteData
+$msg = Invoke-ArcadiaInstall -Number $card.Number -Release $release -OverwriteData:$overwriteData
 if ($msg -like "Not enough free space:*") {
     # stock cards come full of games, and Windows can't show a closed card: offer to make room here
     Write-Host ""
@@ -56,7 +56,7 @@ if ($msg -like "Not enough free space:*") {
     $ok = Read-Host "Type Y and press Enter to delete the games and install, or just press Enter to stop"
     if ($ok -ne "Y" -and $ok -ne "y") { Finish "Nothing was changed." }
     Write-Host "Deleting the games, then copying Project Arcadia - don't take the card out..."
-    $msg = Invoke-NzeusInstall -Number $card.Number -Release $release -RemoveGames -OverwriteData:$overwriteData
+    $msg = Invoke-ArcadiaInstall -Number $card.Number -Release $release -RemoveGames -OverwriteData:$overwriteData
 }
 Finish $msg
 } catch {

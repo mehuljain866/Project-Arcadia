@@ -12,7 +12,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Start-Process powershell -Verb RunAs -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"")
     exit
 }
-Import-Module (Join-Path $here "NzeusCard.psm1") -Force
+Import-Module (Join-Path $here "ArcadiaCard.psm1") -Force
 # the release folder = the one holding card\ (the scripts sit in more\installer or installer)
 $release = Split-Path -Parent $here
 if (-not (Test-Path (Join-Path $release "card"))) { $release = Split-Path -Parent $release }
@@ -68,7 +68,7 @@ if ($rescue) {
     $cards = @(Get-R36sCards)
     if ($cards.Count -eq 0) { Finish "No R36S card found. Put the console's original card in the card reader (or take it out and put it back) and run me again." }
     $card = Pick $cards "R36S card"
-    $msg = Invoke-NzeusSaveBoardFile -Number $card.Number -Dest $board
+    $msg = Invoke-ArcadiaSaveBoardFile -Number $card.Number -Dest $board
     Write-Host $msg
     if (Test-BoardFile $board) { Finish "Nothing was changed on any card." }
     Write-Host ""
@@ -92,7 +92,7 @@ if ($disk.IsR36s) {
 $ok = Read-Host "Type ERASE and press Enter to continue"
 if ($ok -cne "ERASE") { Finish "Nothing was changed." }
 Write-Host "Setting up the card and copying Project Arcadia OS. This takes a few minutes - don't take the card out..."
-Finish (Invoke-NzeusNewCard -Number $disk.Number -Release $release -BoardFile $board -Rescue:$rescue)
+Finish (Invoke-ArcadiaNewCard -Number $disk.Number -Release $release -BoardFile $board -Rescue:$rescue)
 } catch {
     Finish "Something went wrong: $($_.Exception.Message) Put the card back in the card reader (if it was taken out) and run install-new-card.bat again."
 }

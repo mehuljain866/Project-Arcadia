@@ -20,7 +20,7 @@ if (-not (Test-Path -LiteralPath $boardFile)) {
 try { Start-Transcript -LiteralPath $logPath -Force | Out-Null } catch {}
 
 try {
-    Import-Module (Join-Path $scriptDir "NzeusCard.psm1") -Force
+    Import-Module (Join-Path $scriptDir "ArcadiaCard.psm1") -Force
     Write-Host "=== Project Arcadia Card Diagnostic & Clean Flash ==="
     Write-Host "Release folder : $release"
     Write-Host "Board file     : $boardFile"
@@ -130,7 +130,7 @@ try {
                 Start-Sleep -Seconds 2
                 Write-Host ""
                 Write-Host "Flashing Project Arcadia OS (with offline MPlayer, emulators, embedded DS, and bundled ROMs)..."
-                $res = Invoke-NzeusNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
+                $res = Invoke-ArcadiaNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
                 Write-Host ""
                 Write-Host $res
             }

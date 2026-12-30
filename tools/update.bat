@@ -9,8 +9,8 @@ if not exist "%S%\update.ps1" (
     echo Downloading Project Arcadia updater from GitHub...
     set "S=%TEMP%\arcadia-updater"
     if not exist "%S%" mkdir "%S%"
-    curl.exe -fsSL "https://raw.githubusercontent.com/mehuljain866/Project-Arcadia/main/more/installer/NzeusCard.psm1" -o "%S%\NzeusCard.psm1" || (
-        echo Failed to download NzeusCard.psm1. Check your internet connection.
+    curl.exe -fsSL "https://raw.githubusercontent.com/mehuljain866/Project-Arcadia/main/more/installer/ArcadiaCard.psm1" -o "%S%\ArcadiaCard.psm1" || (
+        echo Failed to download ArcadiaCard.psm1. Check your internet connection.
         pause
         exit /b 1
     )

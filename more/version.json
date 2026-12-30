@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.7.2",
+    "app_version":  "2.1.7.3",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "444ee4371b88c4cfd3e3af922bfc083c28fa8fa79d13288a5f6fc1f31fc27645",
+    "app_sha256":  "b81c68b5858c5b38c06a20fe0f5be6e4c480c4b3c4df1c5775898624444190f6",
     "app_size":  250880,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.7.2: Removed unreachable duplicate ports/ branch in FetchStoreBytes; rebuilt A33 & RK3326 arcadia-home binaries with portable arcadia-bt-pad.sh lookup."
+    "notes":  "v2.1.7.3: Renamed installer module/functions to ArcadiaCard.psm1 (*-Arcadia*), kept NzeusCard.psm1 forwarding shim for older EXEs, and cleaned NZEUS UI labels while keeping boot-critical v2.1.5 paths intact."
 }

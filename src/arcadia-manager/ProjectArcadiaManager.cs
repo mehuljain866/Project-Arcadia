@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.2")]
-[assembly: AssemblyFileVersion("2.1.7.2")]
-[assembly: AssemblyInformationalVersion("2.1.7.2")]
+[assembly: AssemblyVersion("2.1.7.3")]
+[assembly: AssemblyFileVersion("2.1.7.3")]
+[assembly: AssemblyInformationalVersion("2.1.7.3")]
 
 namespace ProjectArcadiaManager
 {
@@ -5954,19 +5954,19 @@ namespace ProjectArcadiaManager
         private string ResolveScriptDir(string scriptName)
         {
             string c1 = Path.Combine(_exeDir, "more", "installer");
-            if (File.Exists(Path.Combine(c1, scriptName)) && File.Exists(Path.Combine(c1, "NzeusCard.psm1")))
+            if (File.Exists(Path.Combine(c1, scriptName)) && File.Exists(Path.Combine(c1, "ArcadiaCard.psm1")))
                 return c1;
 
             string c2 = Path.Combine(_exeDir, "installer");
-            if (File.Exists(Path.Combine(c2, scriptName)) && File.Exists(Path.Combine(c2, "NzeusCard.psm1")))
+            if (File.Exists(Path.Combine(c2, scriptName)) && File.Exists(Path.Combine(c2, "ArcadiaCard.psm1")))
                 return c2;
 
             string tempDir = Path.Combine(Path.GetTempPath(), "arcadia-manager-scripts");
             Directory.CreateDirectory(tempDir);
-            string psmPath = Path.Combine(tempDir, "NzeusCard.psm1");
+            string psmPath = Path.Combine(tempDir, "ArcadiaCard.psm1");
             string scrPath = Path.Combine(tempDir, scriptName);
-            Log("Fetching NzeusCard.psm1...");
-            DownloadScriptWithFallback(RawInstallerBase + "NzeusCard.psm1", psmPath);
+            Log("Fetching ArcadiaCard.psm1...");
+            DownloadScriptWithFallback(RawInstallerBase + "ArcadiaCard.psm1", psmPath);
             Log("Fetching " + scriptName + "...");
             DownloadScriptWithFallback(RawInstallerBase + scriptName, scrPath);
             if (scriptName == "close-card.ps1")
@@ -6019,10 +6019,10 @@ namespace ProjectArcadiaManager
 
         private void RunScriptAsync(string scriptName, bool elevate, bool interactiveWindow)
         {
-            // Safety guard: NEVER run HiChip/NZEUS destructive or boot-sector scripts on RK3326 or Allwinner A33!
+            // Safety guard: NEVER run HiChip destructive or boot-sector scripts on RK3326 or Allwinner A33!
             if (!ActiveDevice().IsImageOs)
             {
-                string msg = "Blocked for safety: '" + scriptName + "' is specific to the HiChip E3100 / NZEUS card layout.\r\n\r\n" +
+                string msg = "Blocked for safety: '" + scriptName + "' is specific to the HiChip E3100 card layout.\r\n\r\n" +
                              "Active target: " + ActiveDevice().Name + " (" + ActiveDevice().InstallationType + ").\r\n" +
                              "Switch TARGET DEVICE to HiChip E3100 to use this tool, or click [Install Arcadia Port] for the safe overlay.";
                 Log("[SAFETY] " + msg.Replace("\r\n", " "));
