@@ -1,0 +1,121 @@
+name: Build HiChip E3100 V2.6 Plain Kernel (uImage)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-v26-uimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Install MIPS cross-toolchain & kernel build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mipsel-linux-gnu \
+            binutils-mipsel-linux-gnu \
+            libc6-dev-mipsel-cross \
+            qemu-user \
+            device-tree-compiler \
+            bc bison flex make patch perl python3 \
+            libssl-dev libelf-dev libncurses-dev \
+            xz-utils bzip2 gzip cpio curl git rsync \
+            file autoconf automake pkg-config
+
+      - name: Checkout nzeus-deck (build scripts, patches & fatroot)
+        uses: actions/checkout@v4
+        with:
+          repository: nzeuslab/nzeus-deck
+          ref: main
+          path: nzeus-deck
+
+      - name: Clone SiarheiVolkau/linux-hichip at pinned commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux-hichip"
+          git -C "$RUNNER_TEMP/linux-hichip" init -q
+          git -C "$RUNNER_TEMP/linux-hichip" remote add origin https://github.com/SiarheiVolkau/linux-hichip.git
+          git -C "$RUNNER_TEMP/linux-hichip" fetch --depth=1 origin da5f1a22ef2ff5c46aa3f750fa10825813970b09
+          git -C "$RUNNER_TEMP/linux-hichip" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/linux-hichip" rev-parse HEAD
+
+      - name: Build public HiChip E3100 kernel ELF (with fatroot initramfs)
+        env:
+          NZ_KERNEL_TREE: ${{ runner.temp }}/linux-hichip
+          NZ_DOWNLOADS_DIR: ${{ runner.temp }}/downloads
+          NZEUS_BUILD_JOBS: "4"
+        run: |
+          mkdir -p "$RUNNER_TEMP/work" "$RUNNER_TEMP/downloads"
+          bash nzeus-deck/ports/r36s-hichip/kernel-public/build.sh "$RUNNER_TEMP/work"
+
+      - name: Package PLAIN unwrapped vmlinux.uImage + avp.uImage (R36SX V2.6)
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, sys, tempfile, zlib, struct
+          from pathlib import Path
+
+          sys.path.insert(0, "nzeus-deck/ports/r36s-hichip/kernel-public")
+          sys.path.insert(0, "nzeus-deck/ports/r36s-hichip/boot-analysis")
+          import package as pkg
+          from image_codec import check_uimage
+
+          elf = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("${{ runner.temp }}/work/nzeus-kernel.elf")
+          dts = Path("nzeus-deck/ports/r36s-hichip/kernel-public/board.dts")
+          out = Path("${{ runner.temp }}/out-v26")
+          out.mkdir(parents=True, exist_ok=True)
+
+          with tempfile.TemporaryDirectory() as t:
+              tmp = Path(t)
+              kplain, bootargs = pkg.kernel_image(elf, dts, tmp)
+              aplain = pkg.avp_stand_in(tmp)
+
+          check_uimage(kplain)
+          check_uimage(aplain)
+
+          def uinfo(buf):
+              magic, hcrc, ts, size, load, entry, dcrc, os_id, arch, kind, comp, name = struct.unpack_from(">7I4B32s", buf, 0)
+              hdr = bytearray(buf[:64])
+              hdr[4:8] = b"\x00\x00\x00\x00"
+              assert magic == 0x27051956
+              assert zlib.crc32(hdr) == hcrc
+              assert zlib.crc32(buf[64:64+size]) == dcrc
+              return dict(
+                  bytes=len(buf),
+                  sha256=hashlib.sha256(buf).hexdigest(),
+                  magic=hex(magic),
+                  payload_bytes=size,
+                  load=hex(load),
+                  entry=hex(entry),
+                  arch=arch,
+                  kind=kind,
+                  comp=comp,
+                  hcrc_ok=True,
+                  dcrc_ok=True,
+                  name=name.split(b"\x00")[0].decode("ascii", "ignore"),
+              )
+
+          (out / "vmlinux.uImage").write_bytes(kplain)
+          (out / "avp.uImage").write_bytes(aplain)
+
+          report = dict(
+              target="R36SX V2.6 (HiChip E3100, plain unwrapped uImage, open FAT32 MBR)",
+              status="CI_BUILT_CRC_VERIFIED_AWAITING_HARDWARE_TEST",
+              pinned_linux_hichip="da5f1a22ef2ff5c46aa3f750fa10825813970b09",
+              bootargs=" ".join(bootargs),
+              elf_sha256=hashlib.sha256(elf.read_bytes()).hexdigest(),
+              vmlinux_uImage=uinfo(kplain),
+              avp_uImage=uinfo(aplain),
+          )
+          (out / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload V2.6 plain uImage artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hichip-v26-plain-uimage
+          path: ${{ runner.temp }}/out-v26/*
+          retention-days: 30
