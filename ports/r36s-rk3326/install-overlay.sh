@@ -55,17 +55,24 @@ done
 install -d /etc/arcadia /usr/local/bin || fail "Cannot create /etc/arcadia or /usr/local/bin (run with sudo)."
 [ -w /etc/arcadia ] && [ -w /usr/local/bin ] || fail "/etc/arcadia or /usr/local/bin is not writable (run with sudo)."
 
+BACKUP_MANIFEST="$BACKUP_DIR/manifest.tsv"
+INSTALLED_MANIFEST="/etc/arcadia/installed-files.txt"
+: > "$INSTALLED_MANIFEST"
+
 backup_if_exists() {
     target="$1"
     if [ -e "$target" ]; then
         mkdir -p "$BACKUP_DIR"
-        cp -a "$target" "$BACKUP_DIR/" || fail "Failed to back up $target"
-        log "Backed up: $target -> $BACKUP_DIR/"
+        rel="${target#/}"
+        dest="$BACKUP_DIR/$rel"
+        mkdir -p "$(dirname "$dest")"
+        cp -a "$target" "$dest" || fail "Failed to back up $target"
+        printf '%s\t%s\n' "$dest" "$target" >> "$BACKUP_MANIFEST"
+        log "Backed up: $target -> $dest"
     fi
 }
 
-INSTALLED_LIST=""
-record() { INSTALLED_LIST="$INSTALLED_LIST $1"; }
+record() { printf '%s\n' "$1" >> "$INSTALLED_MANIFEST"; }
 
 # Required installs (abort on any error)
 backup_if_exists /etc/arcadia/console.conf
@@ -113,15 +120,27 @@ else
     log "WARN: no writable native games dir found; skipped optional .arc games."
 fi
 
-# Write uninstall script
+# Write uninstall script (removes installed files and restores backed-up originals)
 cat > "$UNINSTALL" <<EOF
 #!/bin/sh
 set -eu
-for f in $INSTALLED_LIST; do
-    rm -f "\$f"
-done
+if [ -f "$INSTALLED_MANIFEST" ]; then
+    while IFS= read -r f; do
+        [ -n "\$f" ] && rm -f "\$f"
+    done < "$INSTALLED_MANIFEST"
+    rm -f "$INSTALLED_MANIFEST"
+fi
+if [ -f "$BACKUP_MANIFEST" ]; then
+    while IFS="$(printf '\t')" read -r bak orig; do
+        if [ -n "\$bak" ] && [ -n "\$orig" ] && [ -e "\$bak" ]; then
+            mkdir -p "\$(dirname "\$orig")"
+            cp -a "\$bak" "\$orig"
+            echo "Restored: \$orig"
+        fi
+    done < "$BACKUP_MANIFEST"
+fi
 echo "Removed Project Arcadia RK3326 overlay files."
-[ -d "$BACKUP_DIR" ] && echo "Backups kept in: $BACKUP_DIR"
+[ -d "$BACKUP_DIR" ] && echo "Backup archive kept in: $BACKUP_DIR"
 EOF
 chmod 0755 "$UNINSTALL"
 

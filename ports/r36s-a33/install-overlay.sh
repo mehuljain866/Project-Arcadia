@@ -71,17 +71,24 @@ else
     log "Install mode: read-only rootfs fallback ($BIN_DIR, $CFG_DIR)"
 fi
 
+BACKUP_MANIFEST="$BACKUP_DIR/manifest.tsv"
+INSTALLED_MANIFEST="$CFG_DIR/installed-files.txt"
+: > "$INSTALLED_MANIFEST"
+
 backup_if_exists() {
     target="$1"
     if [ -e "$target" ]; then
         mkdir -p "$BACKUP_DIR"
-        cp -a "$target" "$BACKUP_DIR/" || fail "Failed to back up $target"
-        log "Backed up: $target -> $BACKUP_DIR/"
+        rel="${target#/}"
+        dest="$BACKUP_DIR/$rel"
+        mkdir -p "$(dirname "$dest")"
+        cp -a "$target" "$dest" || fail "Failed to back up $target"
+        printf '%s\t%s\n' "$dest" "$target" >> "$BACKUP_MANIFEST"
+        log "Backed up: $target -> $dest"
     fi
 }
 
-INSTALLED_LIST=""
-record() { INSTALLED_LIST="$INSTALLED_LIST $1"; }
+record() { printf '%s\n' "$1" >> "$INSTALLED_MANIFEST"; }
 
 backup_if_exists "$CFG_DIR/console.conf"
 install -m 0644 "$DIR/console.conf" "$CFG_DIR/console.conf" || fail "Failed to install console.conf"
@@ -130,11 +137,23 @@ fi
 cat > "$UNINSTALL" <<EOF
 #!/bin/sh
 set -eu
-for f in $INSTALLED_LIST; do
-    rm -f "\$f"
-done
+if [ -f "$INSTALLED_MANIFEST" ]; then
+    while IFS= read -r f; do
+        [ -n "\$f" ] && rm -f "\$f"
+    done < "$INSTALLED_MANIFEST"
+    rm -f "$INSTALLED_MANIFEST"
+fi
+if [ -f "$BACKUP_MANIFEST" ]; then
+    while IFS="$(printf '\t')" read -r bak orig; do
+        if [ -n "\$bak" ] && [ -n "\$orig" ] && [ -e "\$bak" ]; then
+            mkdir -p "\$(dirname "\$orig")"
+            cp -a "\$bak" "\$orig"
+            echo "Restored: \$orig"
+        fi
+    done < "$BACKUP_MANIFEST"
+fi
 echo "Removed Project Arcadia Allwinner A33 overlay files."
-[ -d "$BACKUP_DIR" ] && echo "Backups kept in: $BACKUP_DIR"
+[ -d "$BACKUP_DIR" ] && echo "Backup archive kept in: $BACKUP_DIR"
 EOF
 chmod 0755 "$UNINSTALL"
 

@@ -32,6 +32,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #define ARCADIA_SCREEN_PORT 7474
@@ -246,6 +247,8 @@ int main(int argc, char **argv) {
         if (cli < 0) continue;
         int nd = 1;
         setsockopt(cli, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof nd);
+        struct timeval rto = { .tv_sec = 3, .tv_usec = 0 };
+        setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, &rto, sizeof rto);
         fprintf(stderr, "arcadia-screen: PC connected\n");
         fflush(stderr);
 
