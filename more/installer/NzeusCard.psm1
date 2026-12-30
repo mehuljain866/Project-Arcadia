@@ -3,7 +3,13 @@
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = Join-Path $here "ArcadiaCard.psm1"
 if (-not (Test-Path $target)) {
-    throw "ArcadiaCard.psm1 not found alongside NzeusCard.psm1."
+    $url = "https://raw.githubusercontent.com/mehuljain866/Project-Arcadia/main/more/installer/ArcadiaCard.psm1"
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target -TimeoutSec 30 | Out-Null
+    } catch {
+        throw "ArcadiaCard.psm1 not found alongside NzeusCard.psm1 and download failed: $($_.Exception.Message)"
+    }
 }
 Import-Module $target -Force -Global
 
