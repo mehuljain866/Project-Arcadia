@@ -44,7 +44,8 @@ Pick the chip inside your handheld. **Never mix files across processors.**
 4. Pick your install method:
    - **Recommended (spare blank SD card, 8 GB+):** Double-click **`install-new-card.bat`**.
      - *Have your original stock card?* Choose option **1**. Your stock card is only read once to copy `cubegm\Bubbles.scr` and stays completely untouched.
-     - *Lost your original stock card?* Choose option **2**. Arcadia uses the built-in `more\installer\rescue-board.scr` (verified by SHA-256) to create an Arcadia-only card.
+     - *Lost your original stock card (V2.7 only)?* Choose option **2**. Arcadia uses the built-in `more\installer\rescue-board.scr` (verified by SHA-256) to create an Arcadia-only card.
+   - **Trying another HiChip MIPS revision (e.g., R36SX V2.6, untested)?** Only use a **spare blank SD card** with **Option 1** (or Manager → **New Blank SD Card** → original card scan) so it pulls your own board's `cubegm\Bubbles.scr` from the stock card. Do **not** use Option 2 (`rescue-board.scr`). If the card layout does not match, the tool stops without changing anything.
    - **Install over your existing R36S stock card:** Double-click **`install.bat`**. Your stock boot files are backed up to `nzeus\backup\` so `uninstall.bat` can restore them.
    - **GUI alternative:** Open **`Project.Arcadia.Manager.exe`** inside the same extracted folder, pick **HiChip E3100**, and click **New Blank SD Card** or **Install OS**.
 5. Wait for the SHA-256 verification to finish, eject the SD card, insert it into your console, and power on. First boot takes about 30 seconds.
