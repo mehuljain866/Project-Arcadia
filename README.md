@@ -145,6 +145,7 @@ Single portable WinForms executable built with .NET Framework 4.x. It checks for
   - **Double-tap `FN`** inside Controller mode shuts off all `/sys/class/backlight/*` panels while inputs stay live; outside Controller mode opens Wireless & Bluetooth settings
   - Wired **640x480 secondary PC monitor** over USB (`arcadia-usbmode.sh` + `arcadia-screen` TCP `:7474`) and MTP file transfer (`arcadia-usbmtp.sh`)
   - **Safe SHA-256 updaters** preserving ROMs, saves, music, and photos (`Update OS` on HiChip, `arcadia-update-overlay.sh` on A33 and RK3326)
+  - **Moonlight streaming helpers (`arcadia-moonlight.sh`)** — `640×480@60` on RK3326 (`-platform rk` VPU), `640×480@30` CPU decode on A33, and experimental `640×360@30` (`1000 kbps`) on HiChip E3100 (requires `moonlight-embedded` on base OS; wired USB `arcadia-screen` `:7474` recommended on E3100)
   - *Kernel note:* USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + a UDC controller on A33/RK3326 base OS kernels; MTP uses `umtprd` if installed.
 - **Multi-SoC extras:** Monotonic battery damper (`±1%` per 3 s tick), RTC auto-clock when `/dev/rtc0` is valid, and video playback fallback (`nzeus-video` -> `mpv` -> `ffplay` -> `mplayer`).
 
