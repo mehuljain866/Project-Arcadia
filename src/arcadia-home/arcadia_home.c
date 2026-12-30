@@ -3271,24 +3271,35 @@ static void scan_media_dir(const char *dir, int want_video) {
     scan_media_dir_depth(dir, want_video, 0);
 }
 
-static int detect_video_player(char *out_cmd, size_t out_sz, const char *path) {
+static int play_video_file(const char *path) {
+    if (!path || !path[0]) return 0;
+    char *argv_nz[] = { "/usr/local/lib/nzeus/deck-bin/nzeus-video", (char *)path, NULL };
+    char *argv_mpv[] = { "/usr/bin/mpv", "--vo=drm", "--ao=alsa", "--really-quiet", "--", (char *)path, NULL };
+    char *argv_ffp[] = { "/usr/bin/ffplay", "-fs", "-autoexit", "-loglevel", "quiet", (char *)path, NULL };
+    char *argv_mpl[] = { "/usr/bin/mplayer", "-vo", "fbdev2", "-zoom", "-xy", "640", "-really-quiet", (char *)path, NULL };
+    char **argv = NULL;
+
     if (access("/usr/local/lib/nzeus/deck-bin/nzeus-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {
-        snprintf(out_cmd, out_sz, "/usr/local/lib/nzeus/deck-bin/nzeus-video \"%s\"", path);
-        return 1;
+        argv = argv_nz;
+    } else if (access("/usr/bin/mpv", X_OK) == 0) {
+        argv = argv_mpv;
+    } else if (access("/usr/bin/ffplay", X_OK) == 0) {
+        argv = argv_ffp;
+    } else if (access("/usr/bin/mplayer", X_OK) == 0) {
+        argv = argv_mpl;
+    } else {
+        return 0;
     }
-    if (access("/usr/bin/mpv", X_OK) == 0) {
-        snprintf(out_cmd, out_sz, "/usr/bin/mpv --vo=drm --ao=alsa --really-quiet \"%s\"", path);
-        return 1;
+
+    pid_t pid = fork();
+    if (pid < 0) return 0;
+    if (pid == 0) {
+        execv(argv[0], argv);
+        _exit(127);
     }
-    if (access("/usr/bin/ffplay", X_OK) == 0) {
-        snprintf(out_cmd, out_sz, "/usr/bin/ffplay -fs -autoexit -loglevel quiet \"%s\"", path);
-        return 1;
-    }
-    if (access("/usr/bin/mplayer", X_OK) == 0) {
-        snprintf(out_cmd, out_sz, "/usr/bin/mplayer -vo fbdev2 -zoom -xy 640 -really-quiet \"%s\"", path);
-        return 1;
-    }
-    return 0;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    return 1;
 }
 
 static void load_media_tab(int tab) {
@@ -5216,10 +5227,8 @@ static void cin_open_detail(int item_idx) {
 static void fade_to_black(int steps);
 static void cin_play_file(const char *path) {
     if (!path || !*path) return;
-    char cmd[512];
-    if (!detect_video_player(cmd, sizeof cmd, path)) { show_toast("Install mpv, ffplay, or mplayer"); return; }
     fade_to_black(6);
-    if (system(cmd) != 0) {}
+    if (!play_video_file(path)) { show_toast("Install mpv, ffplay, or mplayer"); }
     g_need_full_redraw = 1;
 }
 
@@ -7701,10 +7710,7 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                         g_media_marked[g_media_sel] = !g_media_marked[g_media_sel];
                     } else if (g_media_tab == 0 && g_has_mplayer) {
                         music_stop();
-                        char cmd[512];
-                        if (detect_video_player(cmd, sizeof cmd, g_media_paths[g_media_sel])) {
-                            if (system(cmd) != 0) {}
-                        } else {
+                        if (!play_video_file(g_media_paths[g_media_sel])) {
                             show_toast("Install mpv, ffplay, or mplayer");
                         }
                     } else if (g_media_tab == 1) {

@@ -20,6 +20,7 @@
 #include <glob.h>
 #include <linux/fb.h>
 #include <linux/input.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -163,8 +164,55 @@ int main(int argc, char **argv) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof addr);
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons((uint16_t)port);
+
+    /* Never expose TCP :7474 on Wi-Fi/LAN (INADDR_ANY).
+     * Bind to explicit IP/interface (argv[2] or ARCADIA_SCREEN_BIND), otherwise
+     * auto-bind to the wired USB gadget interface (usb0/rndis0/ncm0/ecm0/usb1),
+     * falling back strictly to loopback (127.0.0.1). */
+    const char *bind_arg = (argc > 2 && argv[2][0]) ? argv[2] : getenv("ARCADIA_SCREEN_BIND");
+    char bound_desc[64];
+    int bound_ok = 0;
+
+    if (bind_arg && bind_arg[0]) {
+        struct in_addr explicit_ip;
+        if (inet_pton(AF_INET, bind_arg, &explicit_ip) == 1) {
+            addr.sin_addr = explicit_ip;
+            snprintf(bound_desc, sizeof bound_desc, "%s:%d", bind_arg, port);
+            bound_ok = 1;
+        } else if (strlen(bind_arg) < IFNAMSIZ) {
+            if (setsockopt(srv, SOL_SOCKET, SO_BINDTODEVICE, bind_arg, (socklen_t)(strlen(bind_arg) + 1)) == 0) {
+                addr.sin_addr.s_addr = htonl(INADDR_ANY);
+                snprintf(bound_desc, sizeof bound_desc, "iface=%s:%d", bind_arg, port);
+                bound_ok = 1;
+            } else {
+                perror("SO_BINDTODEVICE");
+            }
+        }
+        if (!bound_ok) {
+            fprintf(stderr, "arcadia-screen: failed to bind requested target '%s'\n", bind_arg);
+            close(srv); munmap(fb, fb_sz); close(fbfd);
+            return 1;
+        }
+    } else {
+        static const char *const usb_ifaces[] = { "usb0", "rndis0", "ncm0", "ecm0", "usb1", NULL };
+        for (int i = 0; usb_ifaces[i]; i++) {
+            char sys_path[64];
+            snprintf(sys_path, sizeof sys_path, "/sys/class/net/%s", usb_ifaces[i]);
+            if (access(sys_path, F_OK) == 0 &&
+                setsockopt(srv, SOL_SOCKET, SO_BINDTODEVICE, usb_ifaces[i], (socklen_t)(strlen(usb_ifaces[i]) + 1)) == 0) {
+                addr.sin_addr.s_addr = htonl(INADDR_ANY);
+                snprintf(bound_desc, sizeof bound_desc, "iface=%s:%d", usb_ifaces[i], port);
+                bound_ok = 1;
+                break;
+            }
+        }
+        if (!bound_ok) {
+            addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            snprintf(bound_desc, sizeof bound_desc, "127.0.0.1:%d (no USB iface found)", port);
+        }
+    }
+
     if (bind(srv, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(srv, 2) != 0) {
         perror("bind/listen");
         close(srv); munmap(fb, fb_sz); close(fbfd);
@@ -183,8 +231,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    fprintf(stderr, "arcadia-screen: listening on 0.0.0.0:%d (%ux%u %ubpp)\n",
-            port, vi.xres, vi.yres, vi.bits_per_pixel);
+    fprintf(stderr, "arcadia-screen: listening on %s (%ux%u %ubpp)\n",
+            bound_desc, vi.xres, vi.yres, vi.bits_per_pixel);
     fflush(stderr);
 
     while (!g_stop) {
