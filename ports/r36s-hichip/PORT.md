@@ -18,11 +18,12 @@
 - **V2.7 ("protected", currently supported):**
   - `cubegm/advapi32.dll` (`7,010,647 B`) and `cubegm/ApplicationFrame.dll` (`112 B`) use a 16-byte ChaCha20 wrapper: `nonce(12) | length(4, LE) | ChaCha20(uImage)`.
   - Stock SD sector 0 is XOR-scrambled with repeating `EF BE AD DE`, with flag bytes `444-445` = `69 96` scrambled (`86 28` plain).
-- **R36SX V2.6 ("unlocked", not supported yet):**
+- **R36SX V2.6 ("unlocked", experimental — CI-built & CRC-verified, awaiting physical boot test):**
   - Expects **plain, unencrypted `uImage` files** (`cubegm/vmlinux.uImage` and `cubegm/avp.uImage`, magic `27 05 19 56`) — no ChaCha20 wrapper.
   - Uses an **open (unscrambled) FAT32 MBR**.
-  - Because `v2.1.5` currently ships only the V2.7 ChaCha20-wrapped kernel and `ArcadiaCard.psm1` re-scrambles sector 0, **do not install V2.7 onto V2.6** yet. `ArcadiaCard.psm1` detects plain `uImage` magic and aborts without changing the card.
-  - Adding V2.6 support requires building an unwrapped plain `vmlinux.uImage` + `avp.uImage` from `SiarheiVolkau/linux-hichip` (`hc16xx-7.2`) matching `nzeus/nzroot.img`, plus an `--open-mbr` mode in `ArcadiaCard.psm1`. Do **not** mix `X7Game`'s `kernel.uImage` with Arcadia's `nzroot.img` (different root partition layout).
+  - Plain `vmlinux.uImage` (`7,016,466 B`, `sha256:a062e190c84f579b6add3852d61a87b02559d7109cb8cf5c13cad24345deebf3`) and `avp.uImage` (`96 B`, `sha256:97e4c59f9a6969de4c7ee1fbe285af7ff3a247cfde1d0687e54c043f4e21ce50`) are built from open-source `SiarheiVolkau/linux-hichip` (`da5f1a22`) + `nzeus-deck` `fatroot` via `.github/workflows/build-hichip-v26-kernel.yml` and pinned on [`boot-v2.6-v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/boot-v2.6-v2.1.5).
+  - Install onto a **spare blank FAT32 SD card** using [`install-v26.bat`](install-v26.bat) / [`install-v26.ps1`](install-v26.ps1) (reads your V2.6 stock `cubegm/Bubbles.scr` read-only, leaves MBR unscrambled, writes `nzeus/v26-card` so `Close-R36sCard` never scrambles it).
+  - `ArcadiaCard.psm1` still refuses to install V2.7's ChaCha20-wrapped `advapi32.dll` onto a plain V2.6 card. Do **not** mix `X7Game`'s `kernel.uImage` with Arcadia's `nzroot.img` (different root partition layout).
 
 ## Vulkan & Streaming Notes (Honest Limits)
 - **Vulkan:** Not supported (no GPU hardware on HiChip E3100; pure software `/dev/fb0` rendering).
