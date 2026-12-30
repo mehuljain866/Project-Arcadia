@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.0")]
-[assembly: AssemblyFileVersion("2.1.7.0")]
-[assembly: AssemblyInformationalVersion("2.1.7.0")]
+[assembly: AssemblyVersion("2.1.7.1")]
+[assembly: AssemblyFileVersion("2.1.7.1")]
+[assembly: AssemblyInformationalVersion("2.1.7.1")]
 
 namespace ProjectArcadiaManager
 {
@@ -954,6 +954,23 @@ namespace ProjectArcadiaManager
                     MipsOnly = true
                 },
                 new StoreItem {
+                    Id = "tool-moonlight",
+                    Title = dev.Arch == "mipsel"
+                        ? "Moonlight Helper (360p@30 · Untested)"
+                        : (dev.Arch == "aarch64" ? "Moonlight Helper (480p@60 VPU)" : "Moonlight Helper (480p@30)"),
+                    Category = "core",
+                    Badge = dev.Arch == "aarch64" ? "STREAMING" : "EXPERIMENTAL",
+                    Size = "3 KB",
+                    Desc = dev.Arch == "mipsel"
+                        ? "Purely experimental, untested 640x360 @ 30 fps (1000 kbps) launcher script. Requires moonlight-embedded + USB Wi-Fi. For wired PC streaming, use PC 2nd Screen (:7474)."
+                        : (dev.Arch == "aarch64"
+                            ? "640x480 @ 60 fps H.264 launcher preferring Rockchip VPU decode (-platform rk). Requires moonlight-embedded/qt on your base OS."
+                            : "640x480 @ 30 fps H.264 launcher (software FFmpeg decode; no mainline A33 Cedar VPU backend). Requires moonlight-embedded on your base OS."),
+                    FileRel = (string.IsNullOrEmpty(dev.OverlayPortDir) ? "ports/r36s-rk3326" : dev.OverlayPortDir) + "/arcadia-moonlight.sh",
+                    DestSub = "bin\\arcadia-moonlight.sh",
+                    InfoOnly = string.IsNullOrEmpty(dev.OverlayPortDir)
+                },
+                new StoreItem {
                     Id = "headroom-info", Title = "Hardware Headroom & Vulkan Guide", Category = "core", Badge = dev.RamMb + " MB", Size = "INFO",
                     Desc = "Active: " + dev.Name + "\r\nMax recommended: " + dev.MaxSystem + "\r\nGPU: " + dev.Gpu + "\r\n\r\n" +
                            (dev.Vulkan ? "Tip: On RK3326, experimental Vulkan works on kernel 5.10 + libmali g29p1. Use arcadia-perf-tune.sh game for N64/PSP/DC frame pacing."
@@ -1772,6 +1789,16 @@ namespace ProjectArcadiaManager
                 return FetchRepoBytes(relPath);
             if (relPath.StartsWith("../"))
                 return FetchRepoBytes(relPath.Substring(3));
+            if (relPath.StartsWith("ports/"))
+            {
+                string localPort = Path.Combine(_exeDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(localPort)) return File.ReadAllBytes(localPort);
+                using (WebClient wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                    return wc.DownloadData(RawRepoBase + relPath);
+                }
+            }
             string local = Path.Combine(_exeDir, "store", relPath.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(local)) return File.ReadAllBytes(local);
             using (WebClient wc = new WebClient())
