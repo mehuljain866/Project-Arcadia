@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.1")]
-[assembly: AssemblyFileVersion("2.1.7.1")]
-[assembly: AssemblyInformationalVersion("2.1.7.1")]
+[assembly: AssemblyVersion("2.1.7.2")]
+[assembly: AssemblyFileVersion("2.1.7.2")]
+[assembly: AssemblyInformationalVersion("2.1.7.2")]
 
 namespace ProjectArcadiaManager
 {
@@ -1789,16 +1789,6 @@ namespace ProjectArcadiaManager
                 return FetchRepoBytes(relPath);
             if (relPath.StartsWith("../"))
                 return FetchRepoBytes(relPath.Substring(3));
-            if (relPath.StartsWith("ports/"))
-            {
-                string localPort = Path.Combine(_exeDir, relPath.Replace('/', Path.DirectorySeparatorChar));
-                if (File.Exists(localPort)) return File.ReadAllBytes(localPort);
-                using (WebClient wc = new WebClient())
-                {
-                    wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
-                    return wc.DownloadData(RawRepoBase + relPath);
-                }
-            }
             string local = Path.Combine(_exeDir, "store", relPath.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(local)) return File.ReadAllBytes(local);
             using (WebClient wc = new WebClient())

@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.7.1",
+    "app_version":  "2.1.7.2",
     "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "6be0bb4d29df116f626b337d40e6fa181a0acf6f53a36d915615ea2c6473ccfd",
+    "app_sha256":  "444ee4371b88c4cfd3e3af922bfc083c28fa8fa79d13288a5f6fc1f31fc27645",
     "app_size":  250880,
     "os_tag":  "v2.1.5",
     "os_version":  "2.1.5",
     "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz":  514749921,
-    "notes":  "v2.1.7.1: Added experimental Moonlight Helper (360p@30 untested on E3100, 480p@30 on A33, 480p@60 VPU on RK3326) to the Manager Store tab."
+    "notes":  "v2.1.7.2: Removed unreachable duplicate ports/ branch in FetchStoreBytes; rebuilt A33 & RK3326 arcadia-home binaries with portable arcadia-bt-pad.sh lookup."
 }
