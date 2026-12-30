@@ -22,5 +22,9 @@ Loaded directly from `/sdcard/nzeus/games/cores/` so you do not need to reflash 
 - PICO-8 (`fake08_libretro.so`)
 - Sega Master System & Game Gear already work out of the box using the built-in Genesis Plus GX core.
 
-## Java ME (J2ME)
-The `JAVA` tab inside `arcadia-home` is ready for `.jar`/`.jad` files in `roms\java\`. Standard OpenJDK/FreeJ2ME exceeds the R36S clone's `128 MB` RAM budget, so no JVM runtime is bundled.
+## Java ME (J2ME) (`store/j2me/`)
+The `JAVA` tab inside `arcadia-home` runs `.jar`/`.jad` files placed in `roms\java\`. Standard OpenJDK/FreeJ2ME exceeds the HiChip E3100's `128 MB` RAM budget, so Project Arcadia ships `nano_j2me` instead:
+- `nano_j2me_libretro.so` (MIPS32 JIT for HiChip E3100; ARMv7+NEON and ARM64 JIT builds live in `ports/r36s-a33/bin/` and `ports/r36s-rk3326/bin/`)
+- `arcadia-j2me` (standalone launcher, MIPS only)
+- `ArcadiaDemo.jar` (demo MIDlet for `roms\java\`)
+- `nano_j2me_libretro.info` and `nano_j2me_LICENSE.txt` (MIT)
