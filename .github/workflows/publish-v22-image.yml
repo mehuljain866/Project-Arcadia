@@ -1,0 +1,41 @@
+name: Publish v2.2 OS Image Artifact to Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run ID containing hichip-v22-nzroot artifact"
+        required: true
+        default: "52922852487"
+      tag:
+        description: "Target release tag"
+        required: true
+        default: "v2.2"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  upload-to-release:
+    name: Upload nzroot.img.gz from CI artifact to Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download artifact from build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/art
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" --name hichip-v22-nzroot --dir /tmp/art
+          ls -lh /tmp/art
+          cat /tmp/art/nzroot.img.sha256
+
+      - name: Upload nzroot.img.gz & nzroot.img.sha256 to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" --repo "${{ github.repository }}" --clobber \
+            /tmp/art/nzroot.img.gz \
+            /tmp/art/nzroot.img.sha256
+          gh release view "${{ inputs.tag }}" --repo "${{ github.repository }}" --json assets --jq '.assets[] | [.name, .size, .digest] | @tsv'
