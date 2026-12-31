@@ -1,11 +1,11 @@
 {
-    "app_version": "2.1.7.7",
+    "app_version": "2.1.7.8",
     "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256": "d5239299d92326fa9c3f4f20c50b5b1c121b877674977c7432d89303dfec671b",
-    "app_size": 306688,
+    "app_sha256": "bed369cb1b0aff30d973eff10553b86870c43eb5268c1b8a874de287070089f1",
+    "app_size": 307200,
     "os_tag": "v2.1.5",
     "os_version": "2.1.5",
     "os_sha256": "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz": 514749921,
-    "notes": "v2.1.7.7: Added progress bar and live dark terminal log window to N64 LAB (toggle-free max-optimization prep pipeline for E3100)."
+    "notes": "v2.1.7.8: N64 LAB defaults to 320x240 (live toggle to 240x180, dual-res RGB565 textures), direct 640x480 crisp text, dynamic 24 FPS cap (15/20/24/30)."
 }

@@ -3,12 +3,12 @@
  *
  * Pure C99, zero external dependencies, integer inner loops for GPU-less MIPS32 (HiChip E3100).
  * Implements:
- *   - 240x180 internal RGB565 color buffer + 16-bit Z-buffer (7.1x fewer pixels than 640x480)
+ *   - Default 320x240 internal RGB565 + 16-bit Z-buffer (exact 2x fast upscale to 640x480)
+ *   - Runtime on-the-fly toggle to 240x180 turbo mode (7.1x fewer px) with dual-res texture pairs
  *   - Affine nearest-neighbor RGB565 texturing (no perspective divide per pixel)
  *   - Draw-only far-clip plane (default 50%; collision/logic unaffected)
- *   - Integer LUT upscale to native 640x480
- *   - Split-layer bold 1px-outlined 640x480 bitmap text (stays readable above low-res 3D)
- *   - Fixed-timestep auto-frameskip helper (decouples real-time audio/logic clock)
+ *   - Split-layer bold 1px-outlined 640x480 bitmap text (faster & sharper than non-integer UI scale)
+ *   - Fixed-timestep auto-frameskip helper (default 24 FPS, dynamically adjustable 10..60 FPS)
  *   - Optional Linux /dev/fb0 output
  */
 #include "gfx_sw_fbdev.h"
@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-/* Compact 5x7 uppercase/ASCII bitmap font (covers printable 0x20..0x7E) rendered bold + 1px outlined. */
+/* Compact 5x7 ASCII bitmap font (0x20..0x7F) rendered bold + 1px outlined on native 640x480. */
 static const uint8_t s_font5x7[96][5] = {
     {0x00,0x00,0x00,0x00,0x00}, /*   */ {0x00,0x00,0x5F,0x00,0x00}, /* ! */
     {0x00,0x07,0x00,0x07,0x00}, /* " */ {0x14,0x7F,0x14,0x7F,0x14}, /* # */
@@ -75,17 +75,35 @@ static const uint8_t s_font5x7[96][5] = {
     {0x10,0x08,0x08,0x10,0x08}, /* ~ */ {0x7F,0x41,0x41,0x41,0x7F}  /* DEL */
 };
 
-void sw3d_init(sw3d_ctx_t *ctx) {
+void sw3d_set_res(sw3d_ctx_t *ctx, sw3d_res_t res) {
     int i;
+    ctx->res = res;
+    if (res == SW3D_RES_240X180) {
+        ctx->w = SW3D_LO_W;
+        ctx->h = SW3D_LO_H;
+    } else {
+        ctx->res = SW3D_RES_320X240;
+        ctx->w = SW3D_MAX_W;
+        ctx->h = SW3D_MAX_H;
+    }
+    for (i = 0; i < SW3D_OUT_W; i++) {
+        ctx->lut_x[i] = (uint16_t)((i * ctx->w) / SW3D_OUT_W);
+    }
+    for (i = 0; i < SW3D_OUT_H; i++) {
+        ctx->lut_y[i] = (uint16_t)((i * ctx->h) / SW3D_OUT_H);
+    }
+}
+
+sw3d_res_t sw3d_toggle_res(sw3d_ctx_t *ctx) {
+    sw3d_set_res(ctx, ctx->res == SW3D_RES_320X240 ? SW3D_RES_240X180 : SW3D_RES_320X240);
+    return ctx->res;
+}
+
+void sw3d_init(sw3d_ctx_t *ctx) {
     memset(ctx, 0, sizeof(*ctx));
     ctx->fb_fd = -1;
     sw3d_set_far_clip_pct(ctx, SW3D_DEFAULT_FAR_CLIP_PCT);
-    for (i = 0; i < SW3D_OUT_W; i++) {
-        ctx->lut_x[i] = (uint16_t)((i * SW3D_W) / SW3D_OUT_W);
-    }
-    for (i = 0; i < SW3D_OUT_H; i++) {
-        ctx->lut_y[i] = (uint16_t)((i * SW3D_H) / SW3D_OUT_H);
-    }
+    sw3d_set_res(ctx, SW3D_RES_320X240);
 }
 
 void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct) {
@@ -97,10 +115,11 @@ void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct) {
 void sw3d_clear(sw3d_ctx_t *ctx, uint16_t rgb565) {
     uint32_t pair = (uint32_t)rgb565 | ((uint32_t)rgb565 << 16);
     uint32_t *c32 = (uint32_t *)ctx->color;
-    size_t n = (SW3D_W * SW3D_H) / 2;
+    size_t px = (size_t)ctx->w * (size_t)ctx->h;
+    size_t n = px / 2;
     size_t i;
     for (i = 0; i < n; i++) c32[i] = pair;
-    memset(ctx->zbuf, 0xFF, sizeof(ctx->zbuf));
+    memset(ctx->zbuf, 0xFF, px * sizeof(uint16_t));
     ctx->tris_submitted = 0;
     ctx->tris_clipped = 0;
     ctx->tris_culled = 0;
@@ -133,7 +152,7 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
     int32_t w0_dx, w1_dx, w2_dx;
     int32_t w0_dy, w1_dy, w2_dy;
     int32_t w0_row, w1_row, w2_row;
-    int64_t inv_area; /* 16.16 fixed reciprocal stored as int64 for overflow safety */
+    int64_t inv_area;
     uint16_t flat_col = v0->color;
     int drew_any = 0;
 
@@ -151,7 +170,6 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
         return;
     }
 
-    /* If winding is reversed and culling is off, swap v1/v2 conceptually by negating edges. */
     if (area < 0) {
         const sw3d_vert_t *tmp = v1;
         v1 = v2;
@@ -164,14 +182,14 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
     min_y = imin3(v0->y, v1->y, v2->y);
     max_y = imax3(v0->y, v1->y, v2->y);
 
-    if (max_x < 0 || min_x >= SW3D_W || max_y < 0 || min_y >= SW3D_H) {
+    if (max_x < 0 || min_x >= ctx->w || max_y < 0 || min_y >= ctx->h) {
         ctx->tris_clipped++;
         return;
     }
     if (min_x < 0) min_x = 0;
-    if (max_x >= SW3D_W) max_x = SW3D_W - 1;
+    if (max_x >= ctx->w) max_x = ctx->w - 1;
     if (min_y < 0) min_y = 0;
-    if (max_y >= SW3D_H) max_y = SW3D_H - 1;
+    if (max_y >= ctx->h) max_y = ctx->h - 1;
 
     /* Edge increments (pure integer add inside pixel loop).
      * d/dx edge_fn(a, b, p) = b.y - a.y; d/dy edge_fn(a, b, p) = a.x - b.x */
@@ -189,7 +207,7 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
         int32_t w0 = w0_row;
         int32_t w1 = w1_row;
         int32_t w2 = w2_row;
-        size_t row_off = (size_t)y * SW3D_W;
+        size_t row_off = (size_t)y * (size_t)ctx->w;
 
         for (x = min_x; x <= max_x; x++) {
             if ((w0 | w1 | w2) >= 0) {
@@ -226,8 +244,23 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
 
 void sw3d_upscale_to_out(sw3d_ctx_t *ctx) {
     int y, x;
+    if (ctx->res == SW3D_RES_320X240) {
+        /* Exact 2x integer fast path (320x240 -> 640x480) with zero LUT lookups. */
+        for (y = 0; y < SW3D_MAX_H; y++) {
+            const uint16_t *src = ctx->color + (size_t)y * SW3D_MAX_W;
+            uint32_t *d0 = (uint32_t *)(ctx->out565 + (size_t)(y * 2) * SW3D_OUT_W);
+            uint32_t *d1 = (uint32_t *)(ctx->out565 + (size_t)(y * 2 + 1) * SW3D_OUT_W);
+            for (x = 0; x < SW3D_MAX_W; x++) {
+                uint32_t p = src[x];
+                uint32_t pair = p | (p << 16);
+                d0[x] = pair;
+                d1[x] = pair;
+            }
+        }
+        return;
+    }
     for (y = 0; y < SW3D_OUT_H; y++) {
-        const uint16_t *src = ctx->color + (size_t)ctx->lut_y[y] * SW3D_W;
+        const uint16_t *src = ctx->color + (size_t)ctx->lut_y[y] * (size_t)ctx->w;
         uint16_t *dst = ctx->out565 + (size_t)y * SW3D_OUT_W;
         for (x = 0; x < SW3D_OUT_W; x++) {
             dst[x] = src[ctx->lut_x[x]];
@@ -297,12 +330,18 @@ void sw3d_draw_text_outlined(sw3d_ctx_t *ctx, int x, int y, int scale,
     }
 }
 
+void sw3d_fs_set_target_fps(sw3d_frameskip_t *fs, int target_fps) {
+    if (target_fps < 10) target_fps = 10;
+    if (target_fps > 60) target_fps = 60;
+    fs->target_fps = target_fps;
+    fs->target_frame_us = 1000000u / (uint32_t)target_fps;
+}
+
 void sw3d_fs_init(sw3d_frameskip_t *fs, int target_fps, int max_skip) {
-    if (target_fps < 1) target_fps = SW3D_TARGET_FPS;
     if (max_skip < 0) max_skip = 0;
     if (max_skip > 6) max_skip = 6;
     memset(fs, 0, sizeof(*fs));
-    fs->target_frame_us = 1000000u / (uint32_t)target_fps;
+    sw3d_fs_set_target_fps(fs, target_fps > 0 ? target_fps : SW3D_TARGET_FPS);
     fs->max_skip = (uint8_t)max_skip;
 }
 

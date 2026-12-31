@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.7")]
-[assembly: AssemblyFileVersion("2.1.7.7")]
-[assembly: AssemblyInformationalVersion("2.1.7.7")]
+[assembly: AssemblyVersion("2.1.7.8")]
+[assembly: AssemblyFileVersion("2.1.7.8")]
+[assembly: AssemblyInformationalVersion("2.1.7.8")]
 
 namespace ProjectArcadiaManager
 {
@@ -5387,7 +5387,7 @@ namespace ProjectArcadiaManager
             {
                 Location = new Point(16, 142), Size = new Size(458, 174),
                 Font = new Font("Consolas", 8.3f, FontStyle.Regular),
-                Text = "No ROM loaded.\r\n\r\nDrop your own legally dumped N64 ROM here:\r\n- Normalizes byte order (.v64/.n64 -> canonical .z64)\r\n- Verifies header, CRC1/CRC2, Game Code, SHA-1 & SHA-256\r\n- Checks E3100 128 MB RAM budget & pixel ratio\r\n- Auto-applies MAXIMUM E3100 optimizations (no toggles)\r\n- Downloads 200x200 box art & syncs prepared files to SD\r\n\r\nZero copyrighted files are bundled or uploaded."
+                Text = "No ROM loaded.\r\n\r\nDrop in your N64 ROM here (.z64 / .v64 / .n64 / .zip):\r\n- Normalizes byte order (.v64/.n64 -> canonical .z64)\r\n- Verifies header, CRC1/CRC2, Game Code, SHA-1 & SHA-256\r\n- Checks E3100 128 MB RAM budget & pixel ratio\r\n- Prepares dual-res profile (320x240 default / 240x180 toggle)\r\n- Downloads 200x200 box art & syncs prepared files to SD\r\n\r\nLocal-only prep — zero ROM files are uploaded."
             };
             _n64BudgetLbl = new Label { Location = new Point(16, 322), Size = new Size(458, 60), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold), Text = "RAM / Pixel budget: load a ROM to calculate." };
             _n64StatusLbl = new Label { Location = new Point(16, 388), Size = new Size(458, 56), Font = new Font("Segoe UI", 8.2f, FontStyle.Regular), Text = "Status: Ready (offline, local-only)." };
@@ -5412,11 +5412,11 @@ namespace ProjectArcadiaManager
                 Location = new Point(16, 46), Size = new Size(458, 304),
                 Font = new Font("Consolas", 7.9f, FontStyle.Regular),
                 Text =
-                    "All E3100 optimizations locked ON (no toggles — max speed on 128 MB MIPS):\r\n\r\n" +
-                    "  [ON] 3D render:      240x180 RGB565 (7.1x fewer px vs 640x480)\r\n" +
-                    "  [ON] Split-layer UI: 2D HUD & dialogue at NATIVE 640x480\r\n" +
+                    "All E3100 optimizations locked ON (max speed on 128 MB MIPS):\r\n\r\n" +
+                    "  [ON] 3D render:      320x240 default (live toggle -> 240x180)\r\n" +
+                    "  [ON] Split-layer UI: Direct native 640x480 text (zero scale pass)\r\n" +
                     "  [ON] Text font:      Bold 1px-outlined bitmap font (crisp text)\r\n" +
-                    "  [ON] Textures:       Quarter 16x16 RGB565 (PC-shrunk, zero decode)\r\n" +
+                    "  [ON] Dual textures:  BOTH 32x32 (320p) & 16x16 (240p) RGB565\r\n" +
                     "  [ON] Far-clip dist:  50% draw-only (collision & logic stay intact)\r\n" +
                     "  [ON] Models/LOD:     Force lowest-poly LOD meshes up close\r\n" +
                     "  [ON] Effects:        No shadows, AA, bilinear, fog or persp div\r\n" +
@@ -5424,11 +5424,11 @@ namespace ProjectArcadiaManager
                     "  [ON] Asset strip:    Drop unused languages, audio & mipmaps\r\n" +
                     "  [ON] Audio:          11 kHz mono (pre-resampled, integer mixer)\r\n" +
                     "  [ON] Frameskip:      Auto (max skip 2), decoupled audio clock\r\n" +
-                    "  [ON] FPS / Compile:  20 FPS cap | -O3 -march=mips32r2 -mtune=74kc\r\n" +
+                    "  [ON] FPS / Compile:  24 FPS default (dynamic 15/20/24/30) | -O3\r\n" +
                     "  [ON] Memory:         SD asset streaming when ROM > 16 MB\r\n\r\n" +
-                    "LIMITATIONS (v2.1.7.7): Prepares, verifies, fetches cover & syncs to\r\n" +
-                    "SD. Runnable .arc build still awaits gfx_sw_fbdev.c (software Fast3D)\r\n" +
-                    "+ per-game decomp/N64Recomp configs. Use STORE on RK3326/A33."
+                    "LIMITATIONS (v2.1.7.8): Prepares, verifies, fetches cover & syncs to\r\n" +
+                    "SD. Phase 1 gfx_sw_fbdev.c core passes tests; runnable .arc still\r\n" +
+                    "awaits n64-fast3d-engine + decomp/N64Recomp wiring."
             };
             _n64ProgBar = new ProgressBar
             {
@@ -5471,8 +5471,8 @@ namespace ProjectArcadiaManager
             int estRam = 10 + 2 + 2 + (romMb > 0 ? Math.Min(romMb, 16) : 8);
             string ramVerdict = estRam <= 56 ? "OK" : (estRam <= 68 ? "TIGHT" : "SD STREAMING");
             _n64BudgetLbl.Text =
-                "3D pixels: 240x180 RGB565 (7.1x fewer px) + native 640x480 text\r\n" +
-                "Est. runtime RAM (max-opt): ~" + estRam + " MB / ~68 MB free [" + ramVerdict + "]" +
+                "3D pixels: 320x240 default (4.0x fewer px, live toggle -> 240x180)\r\n" +
+                "Est. runtime RAM (dual-res tex): ~" + estRam + " MB / ~68 MB free [" + ramVerdict + "]" +
                 (romMb > 16 ? "\r\nROM is " + romMb + " MB -> SD asset streaming enabled in recipe." : "");
         }
 
@@ -5628,7 +5628,7 @@ namespace ProjectArcadiaManager
                 string z64Path = Path.Combine(dir, slug + ".z64");
                 N64Log("Writing normalized .z64 -> " + slug + ".z64", 20);
                 File.WriteAllBytes(z64Path, _n64RomBytes);
-                N64Log("Generating max-opt arcadia-n64-profile.ini (240x180 + 640x480 text)...", 45);
+                N64Log("Generating max-opt arcadia-n64-profile.ini (320x240 default / 240x180 toggle, 24 FPS)...", 45);
 
                 string ini =
                     "[rom]\n" +
@@ -5644,11 +5644,14 @@ namespace ProjectArcadiaManager
                     "arch=mipsel-linux-gnueabihf\n" +
                     "preset=max_optimizations_locked\n" +
                     "cflags=-O3 -march=mips32r2 -mtune=74kc -mhard-float -ffast-math -flto\n" +
-                    "render_3d=240x180\n" +
+                    "render_3d=320x240\n" +
+                    "render_3d_alt=240x180\n" +
+                    "render_3d_live_toggle=1\n" +
                     "render_format=RGB565\n" +
                     "split_layer_text_640x480=1\n" +
                     "bold_outlined_bitmap_font=1\n" +
-                    "texture_scale=0.25\n" +
+                    "texture_scales=0.5,0.25\n" +
+                    "texture_dual_pack=1\n" +
                     "far_clip_draw_only=0.5\n" +
                     "force_low_poly_lod=1\n" +
                     "disable_heavy_fx=1\n" +
@@ -5657,7 +5660,8 @@ namespace ProjectArcadiaManager
                     "audio_hz=11025\n" +
                     "audio_channels=1\n" +
                     "frameskip=auto:2\n" +
-                    "fps_cap=20\n" +
+                    "fps_cap=24\n" +
+                    "fps_dynamic_steps=15,20,24,30\n" +
                     "asset_streaming=" + (_n64RomBytes.Length > 16 * 1024 * 1024 ? "1" : "0") + "\n";
 
                 string iniPath = Path.Combine(dir, "arcadia-n64-profile.ini");
@@ -5670,13 +5674,13 @@ namespace ProjectArcadiaManager
                         "#!/bin/sh\n" +
                         "# Project Arcadia E3100 Super Mario 64 (US) local build recipe (MAX OPTIMIZATIONS)\n" +
                         "# User supplies baserom.us.z64 locally; zero copyrighted assets in repo.\n" +
-                        "# NOTE: Requires completing the gfx_sw_fbdev.c (240x180 RGB565 + native 640x480 text)\n" +
-                        "# software Fast3D backend before this produces a runnable E3100 .arc binary.\n" +
+                        "# NOTE: Requires wiring src/n64-lab/gfx_sw_fbdev.c (320x240 default / 240x180 toggle,\n" +
+                        "# direct 640x480 crisp text, dynamic 24 FPS cap) into n64-fast3d-engine + sm64-port.\n" +
                         "set -eu\n" +
                         "echo \"Normalized ROM: " + slug + ".z64 (SHA-1 verified)\"\n" +
-                        "echo \"Profile:        arcadia-n64-profile.ini (max_optimizations_locked)\"\n" +
+                        "echo \"Profile:        arcadia-n64-profile.ini (dual-res textures, 24 FPS dynamic)\"\n" +
                         "echo \"Target flags:   -O3 -march=mips32r2 -mtune=74kc -mhard-float -ffast-math -flto\"\n" +
-                        "echo \"Render 3D:      240x180 RGB565 | Split-layer text: 640x480 | Audio: 11kHz mono\"\n";
+                        "echo \"Render 3D:      320x240 default <-> 240x180 live toggle | Text: 640x480 | Audio: 11kHz mono\"\n";
                     File.WriteAllText(Path.Combine(dir, "build-e3100-sm64.sh"), sh, new System.Text.UTF8Encoding(false));
                 }
 
