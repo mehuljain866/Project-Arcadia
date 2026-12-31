@@ -187,8 +187,8 @@
         <a href="#gallery">Gallery</a>
         <a href="#systems">Systems</a>
         <a href="r36s-mips-clone-os/">Clone Guide</a>
+        <a href="n64-lab/">N64 Lab</a>
         <a href="es/r36s-clon-mips-os/">ES</a>
-        <a href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Manual</a>
       </nav>
       <div class="nav-actions">
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle light/dark theme">
@@ -661,8 +661,8 @@
           </article>
           <article class="card">
             <span class="badge red">Research</span>
-            <h3>Nintendo DS emulation</h3>
-            <p>Investigating lightweight DS cores, aggressive frameskip, and tight memory budgeting on the single-core 900 MHz HiChip E3100. Currently experimental and not yet playable.</p>
+            <h3>N64 LAB (Fast3D + Recomp)</h3>
+            <p>Normal N64 emulation dies on E3100, so N64 LAB pairs a client-side ROM prep tool with a pure-C99 software Fast3D rasterizer (<code>gfx_sw_fbdev.c</code>) and <code>sm64-port</code> / <code>N64Recomp</code> pipeline. Real E3100 hardware test pending. <a href="n64-lab/" style="text-decoration:underline;font-weight:700">Read N64 LAB deep dive &rarr;</a></p>
           </article>
         </div>
       </div>
@@ -688,7 +688,7 @@ mipsel-linux-gnu-strip arcadia-home-mips</pre>
   <footer class="footer">
     <div class="container footer-inner">
       <p>Created and maintained by <a href="https://mehuljain866.github.io/">Mehul Jain</a> (<a href="https://github.com/mehuljain866">@mehuljain866</a>), Guwahati, India. Licensed under GNU GPLv3. Builds on <a href="https://github.com/nzeuslab/nzeus-deck">nzeuslab/nzeus-deck</a> and <a href="https://github.com/SiarheiVolkau/linux-hichip">SiarheiVolkau/linux-hichip</a>.</p>
-      <p>Guides: <a href="r36s-mips-clone-os/">R36S MIPS / GB350 Clone OS Guide (EN)</a> &middot; <a href="es/r36s-clon-mips-os/" hreflang="es">Guía clon R36S MIPS / GB350 (ES)</a> &middot; <a href="llms.txt">llms.txt</a></p>
+      <p>Guides: <a href="r36s-mips-clone-os/">R36S MIPS / GB350 / SF3000 Guide (EN)</a> &middot; <a href="es/r36s-clon-mips-os/" hreflang="es">Guía clon R36S (ES)</a> &middot; <a href="n64-lab/">N64 LAB Deep Dive</a> &middot; <a href="llms.txt">llms.txt</a></p>
       <p>Not affiliated with the Five Eyes defense initiative, ArcadiaOS ($ARCOS) Web3 platform, or PocketArcadia store. No copyrighted ROMs or disk images are hosted here.</p>
     </div>
   </footer>

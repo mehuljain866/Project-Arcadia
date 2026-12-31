@@ -24,6 +24,10 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 - Full guide (EN): [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
 - Full guide (ES): [Guía OS para clon R36S / GB350 MIPS](https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/)
 
+## N64 LAB (Native Recomp & Software Fast3D Research)
+- Traditional N64 emulation (Mupen64Plus) cannot run on 128 MB single-core MIPS clones. **N64 LAB** provides a 100% local, zero-ROM-bundled Windows prep workflow (`.z64`/`.v64`/`.n64`/`.zip` normalizer, SM64 US SHA-1 check, locked E3100 profile INI), a CI unit-tested & cross-compiled pure-C99 software Fast3D backend (`gfx_sw_fbdev.c`, `gfx_sw_api.c`, `0.105 -> 0.052 ms/f` host bench), and `n64_watchdog.c`. Linking inside `sm64-port`, ALSA + evdev hooks, and physical E3100 FPS/RAM benchmarks are still pending.
+- Deep dive: [N64 LAB Architecture](https://mehuljain866.github.io/Project-Arcadia/n64-lab/)
+
 ## Key Links
 - [Portfolio of Mehul Jain](https://mehuljain866.github.io/): Creator profile, projects, and recognition.
 - [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.

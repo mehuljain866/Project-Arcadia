@@ -6,6 +6,7 @@ Portfolio: https://mehuljain866.github.io/
 Website: https://mehuljain866.github.io/Project-Arcadia/
 Guide (EN): https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/
 Guide (ES): https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/
+N64 LAB Deep Dive: https://mehuljain866.github.io/Project-Arcadia/n64-lab/
 Repository: https://github.com/mehuljain866/Project-Arcadia
 Author: Mehul Jain (@mehuljain866, LinkedIn: https://www.linkedin.com/in/mehul-jain-9ba9a1361/)
 License: GNU GPLv3 (upstream bases: nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)

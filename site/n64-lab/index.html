@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>N64 on a 128 MB MIPS R36S Clone? Software Fast3D &amp; SM64 Recomp — Project Arcadia</title>
+  <meta name="description" content="Traditional N64 emulation fails on 128 MB single-core MIPS R36S clones (HiChip E3100, GB350, R36SX, SF3000). Inside Project Arcadia's N64 LAB: a client-side ROM normalizer, pure-C99 software Fast3D rasterizer (gfx_sw_fbdev.c), split-layer 640x480 HUD text, dual-res RGB565 textures, and n64_watchdog.c.">
+  <meta name="keywords" content="N64 R36S clone, Super Mario 64 HiChip E3100, SM64 128MB MIPS, software Fast3D rasterizer, N64Recomp MIPS, sm64-port E3100, R36S V2.7 N64, GB350 N64, SF3000 N64, N64 LAB, Project Arcadia, Arcadia OS, Mehul Jain, gfx_sw_fbdev">
+  <meta name="author" content="Mehul Jain">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="canonical" href="https://mehuljain866.github.io/Project-Arcadia/n64-lab/">
+  <link rel="alternate" type="text/plain" title="LLMs summary" href="https://mehuljain866.github.io/Project-Arcadia/llms.txt">
+  <link rel="me" href="https://mehuljain866.github.io/">
+  <link rel="me" href="https://github.com/mehuljain866">
+  <link rel="me" href="https://www.linkedin.com/in/mehul-jain-9ba9a1361/">
+  <link rel="me" href="https://x.com/MehulJain1024">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="Project Arcadia (Arcadia OS) by Mehul Jain">
+  <meta property="og:title" content="N64 on a 128 MB MIPS R36S Clone? Software Fast3D &amp; SM64 Recomp">
+  <meta property="og:description" content="Why Mupen64Plus dies on a 900 MHz GPU-less MIPS clone — and the pure-C99 software Fast3D rasterizer, client-side ROM prep tool, and watchdog pipeline in Project Arcadia's N64 LAB.">
+  <meta property="og:url" content="https://mehuljain866.github.io/Project-Arcadia/n64-lab/">
+  <meta property="og:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/manager-store-dark.jpg">
+  <meta property="og:image:width" content="1020">
+  <meta property="og:image:height" content="710">
+  <meta property="og:image:alt" content="Project Arcadia Manager desktop companion powering N64 LAB client-side ROM prep">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:creator" content="@MehulJain1024">
+  <meta name="twitter:title" content="N64 on a 128 MB MIPS R36S Clone? (Project Arcadia N64 LAB)">
+  <meta name="twitter:description" content="Pure-C99 software Fast3D rasterizer, dual-res RGB565 textures, split-layer 640x480 text, and client-side SM64 prep for HiChip E3100.">
+  <meta name="twitter:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/manager-store-dark.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "N64 on a 128 MB MIPS R36S Clone: Software Fast3D and Static Recomp Pipeline (N64 LAB)",
+        "description": "Technical architecture of Project Arcadia's N64 LAB: why standard N64 emulators fail on HiChip E3100 MIPS clones, what is already built and unit-tested in pure C99, and what remains before real hardware benchmarks.",
+        "inLanguage": "en",
+        "datePublished": "2026-12-31",
+        "dateModified": "2026-12-31",
+        "image": "https://mehuljain866.github.io/Project-Arcadia/assets/manager-store-dark.jpg",
+        "proficiencyLevel": "Expert",
+        "author": {
+          "@type": "Person",
+          "@id": "https://mehuljain866.github.io/#mehul-jain",
+          "name": "Mehul Jain",
+          "alternateName": "mehuljain866",
+          "url": "https://mehuljain866.github.io/"
+        },
+        "publisher": {
+          "@type": "Person",
+          "@id": "https://mehuljain866.github.io/#mehul-jain",
+          "name": "Mehul Jain"
+        },
+        "mainEntityOfPage": "https://mehuljain866.github.io/Project-Arcadia/n64-lab/"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Project Arcadia", "item": "https://mehuljain866.github.io/Project-Arcadia/" },
+          { "@type": "ListItem", "position": 2, "name": "N64 LAB Architecture", "item": "https://mehuljain866.github.io/Project-Arcadia/n64-lab/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can a 128 MB MIPS R36S clone (HiChip E3100, GB350, R36SX, SF3000) run N64?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not via traditional N64 emulation like Mupen64Plus — a single-core 900 MHz MIPS 74Kc with no 3D GPU and 128 MB RAM (~68 MB free) cannot emulate N64 CPU and RDP fast enough. Project Arcadia's N64 LAB instead explores native static recomp/decomp (sm64-port / N64Recomp) paired with a custom pure-C99 software Fast3D rasterizer rendering to /dev/fb0."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is N64 playable on the HiChip E3100 R36S V2.7 clone today?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not yet. What is live and verified today is the client-side N64 LAB ROM prep tool in Project Arcadia Manager, the cross-compiled and CI unit-tested software Fast3D backend (gfx_sw_fbdev.c and gfx_sw_api.c), and the N64-only n64_watchdog.c launcher. Linking directly inside sm64-port, wiring ALSA and /dev/input/event* controls, and benchmarking FPS/RAM on physical E3100 hardware are still pending."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Project Arcadia include or distribute N64 ROMs or commercial game binaries?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. N64 LAB runs 100% locally on Windows using the user's own legally dumped ROM (.z64, .v64, .n64, or .zip). Nothing is uploaded, and Project Arcadia never bundles copyrighted ROMs, textures, audio, or prebuilt commercial game binaries."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="../"><span>&larr; Project Arcadia</span></a>
+      <nav class="nav-links" aria-label="N64 LAB navigation">
+        <a href="#why">Why Not Emu</a>
+        <a href="#status">Live vs Pending</a>
+        <a href="#tech">Architecture</a>
+        <a href="../r36s-mips-clone-os/">Clone Guide</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-sm btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/docs/NATIVE-PORT-BUILDER.md">Source Doc</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">N64 LAB · Engineering Deep Dive · WIP / Research</div>
+        <h1>Can a 128 MB MIPS R36S clone run N64?</h1>
+        <p class="lead">
+          Traditional N64 emulation (Mupen64Plus) dies on a single-core 900 MHz <strong>HiChip E3100</strong> with no 3D GPU and ~68 MB free RAM. Instead of fighting an emulator, <strong>Project Arcadia's N64 LAB</strong> explores a <strong>client-side ROM prep + native recomp/decomp pipeline</strong> (<code>sm64-port</code> / <code>N64Recomp</code>) paired with a custom pure-C99 <strong>software Fast3D rasterizer</strong> on <code>/dev/fb0</code>.
+        </p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/docs/NATIVE-PORT-BUILDER.md">Read NATIVE-PORT-BUILDER.md</a>
+          <a class="btn btn-secondary" href="https://github.com/mehuljain866/Project-Arcadia/tree/main/src/n64-lab">Browse src/n64-lab/</a>
+          <a class="btn btn-secondary" href="../">Back to Project Arcadia</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="why">
+      <div class="container">
+        <div class="sec-head">
+          <h2>1. Why standard N64 emulation fails here (and why recomp changes the math)</h2>
+          <p>On R36S V2.7, R36SX V2.6, GB350, and SF3000-class HiChip HC16xx hardware, every CPU cycle and kilobyte matters.</p>
+        </div>
+        <div class="card-grid">
+          <article class="card">
+            <span class="badge red">Dead End</span>
+            <h3>Dynamic emulators</h3>
+            <p>Mupen64Plus pays interpreter/dynarec decode overhead plus software RDP emulation on top of a single-core MIPS 74Kc with zero GPU hardware — unplayable on E3100 clones.</p>
+          </article>
+          <article class="card">
+            <span class="badge cyan">Recomp / Decomp</span>
+            <h3>Zero CPU decode overhead</h3>
+            <p>Static ports (<code>sm64-port</code>) and <code>N64Recomp</code> translate game logic directly to native MIPS32 machine code (<code>-O3 -march=74kc -mdspr2</code>), spending the budget purely on lightweight rendering and audio.</p>
+          </article>
+          <article class="card">
+            <span class="badge green">100% Local &amp; Legal</span>
+            <h3>Zero ROMs bundled</h3>
+            <p><strong>N64 LAB</strong> runs offline on Windows using your own legally dumped ROM (<code>.z64</code> / <code>.v64</code> / <code>.n64</code> / <code>.zip</code>). Zero uploads, zero copyrighted assets distributed.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="status">
+      <div class="container">
+        <div class="sec-head">
+          <h2>2. Honest status: what is built today vs. what is still pending</h2>
+          <p>No hype or fake benchmarks — here is the exact state of the code in <code>mehuljain866/Project-Arcadia</code>.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Status</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Manager N64 LAB tab</strong><br><small>Client-side ROM prep</small></td>
+                <td><strong>Live (v2.2.x)</strong></td>
+                <td>3-step local workflow: normalizes <code>.z64</code>/<code>.v64</code>/<code>.n64</code>/<code>.zip</code> to big-endian <code>.z64</code>, verifies SHA-1/256 (matches <em>Super Mario 64 USA</em>), writes locked E3100 <code>arcadia-n64-profile.ini</code> + <code>build-e3100-sm64.sh</code>, estimates RAM vs 68 MB ceiling, fetches 200&times;200 box art.</td>
+              </tr>
+              <tr>
+                <td><strong><code>src/n64-lab/gfx_sw_fbdev.c</code></strong><br><small>Software Fast3D rasterizer</small></td>
+                <td><strong>CI unit-tested &amp; cross-compiled</strong></td>
+                <td>Pure C99, zero deps, <code>-Wall -Wextra -Werror -O3</code> clean on <code>mipsel-linux-musl</code>, <code>armhf</code>, and <code>aarch64</code>. <code>902.3 KB</code> context + <code>64.1 KB</code> aligned zero-malloc vertex arena.</td>
+              </tr>
+              <tr>
+                <td><strong><code>src/n64-lab/gfx_sw_api.c</code></strong><br><small>Fast3D API adapter</small></td>
+                <td><strong>CI unit-tested &amp; cross-compiled</strong></td>
+                <td>Implements <code>Emill/n64-fast3d-engine</code>'s exact <code>GfxRenderingAPI</code> + <code>GfxWindowManagerAPI</code>, dual-res RGB565 texture pre-shrinking, and skips redundant culling/fog/AA.</td>
+              </tr>
+              <tr>
+                <td><strong><code>src/n64-lab/n64_watchdog.c</code></strong><br><small>N64-only session launcher</small></td>
+                <td><strong>Built in repo</strong></td>
+                <td>Frees <code>arcadia-home</code>'s entire RSS while N64 runs, optionally runs <code>drop_caches=3</code> and pauses USB MTP, debounces <code>SELECT+START</code> exit, and <code>execv()</code>s <code>arcadia-home</code> back.</td>
+              </tr>
+              <tr>
+                <td><strong>Full runnable SM64 on E3100</strong><br><small>Hardware integration</small></td>
+                <td><strong>Not done yet</strong></td>
+                <td>Pending: compiling <code>gfx_sw_api.c</code> + <code>gfx_sw_fbdev.c</code> directly inside a local <code>sm64-port</code> checkout, wiring ALSA + <code>/dev/input/event*</code> controls, and measuring real FPS &amp; RAM on physical E3100 hardware.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section alt" id="tech">
+      <div class="container">
+        <div class="sec-head">
+          <h2>3. Key optimizations built into gfx_sw_fbdev.c</h2>
+          <p>Every trick focuses on keeping pixel loops, cache misses, and memory footprint tiny inside a 128 MB handheld.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Technique</th>
+                <th>How It Works</th>
+                <th>Measured / Expected Impact</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>32-bit incremental stepping + L1 prefetch</strong></td>
+                <td>Replaces 64-bit multiplies in the inner span loop with 32-bit incremental edge/Z/UV steps and <code>__builtin_prefetch</code>.</td>
+                <td>Host benchmark dropped <strong><code>0.105</code> &rarr; <code>0.052 ms/f</code> (<code>2.0&times;</code> faster)</strong>; even larger relative win on 32-bit MIPS32.</td>
+              </tr>
+              <tr>
+                <td><strong>Dual-res RGB565 texture packing</strong></td>
+                <td>Pre-shrinks textures once to both <code>32&times;32</code> (for <code>320&times;240</code>) and <code>16&times;16</code> (for <code>240&times;180</code>) RGB565 slots.</td>
+                <td>Live toggle between <code>4.0&times;</code> and <code>7.1&times;</code> fewer pixels with zero reload or decompression.</td>
+              </tr>
+              <tr>
+                <td><strong>Split-layer HUD text</strong></td>
+                <td>3D world renders low-res &amp; integer-upscales (<code>2&times;</code>); 2D HUD/dialogue draws directly at native <code>640&times;480</code> with an outlined bitmap font.</td>
+                <td>Crisp readable text without a costly non-integer scaling pass.</td>
+              </tr>
+              <tr>
+                <td><strong>Auto-frameskip + 24 FPS cap</strong></td>
+                <td>Fixed-timestep logic &amp; audio ring buffer decoupled from rasterization (<code>auto:2</code>, adjustable <code>10&ndash;60 FPS</code>, <code>AUDIO_OFF</code> / <code>8 kHz</code> / <code>11 kHz</code>).</td>
+                <td>Skipped frames never cause slow-motion physics or crackling audio; <code>AUDIO_OFF</code> reclaims <code>~10&ndash;25%</code> CPU headroom.</td>
+              </tr>
+              <tr>
+                <td><strong>Zero-malloc vertex arena &amp; state cache</strong></td>
+                <td><code>64.1 KB</code> 64-byte aligned arena + state-change tracking + micro-triangle culling + draw-only <code>50%</code> far-clip.</td>
+                <td>No per-frame heap fragmentation; collision and physics remain untouched.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card" style="margin-top:18px;">
+          <h3>What about A33 and RK3326 boards?</h3>
+          <p>On <strong>Rockchip RK3326</strong> (1 GB, ARM64), Project Arcadia uses standard Libretro cores from the Manager <strong>STORE</strong> (<code>cores-v1</code>). On <strong>Allwinner A33</strong> (512 MB, Mali-400 GPU), experimental GLES2 cores (<code>ParaLLEl N64</code>, <code>Flycast</code>, <code>PPSSPP Xtreme</code>) are packaged under <code>cores-armhf-extra-v1</code> (awaiting physical A33 testing).</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>Written by <a href="https://mehuljain866.github.io/">Mehul Jain</a> (<a href="https://github.com/mehuljain866">@mehuljain866</a>), Guwahati, India. <a href="../">Project Arcadia (Arcadia OS)</a> is licensed under GNU GPLv3. <a href="../r36s-mips-clone-os/">R36S / GB350 / SF3000 Clone Guide</a>.</p>
+      <p>No copyrighted ROMs, textures, or prebuilt commercial game binaries are hosted or distributed here.</p>
+    </div>
+  </footer>
+</body>
+</html>
