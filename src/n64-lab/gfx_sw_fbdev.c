@@ -93,10 +93,12 @@ void sw3d_set_res(sw3d_ctx_t *ctx, sw3d_res_t res) {
     if (res == SW3D_RES_240X180) {
         ctx->w = SW3D_LO_W;
         ctx->h = SW3D_LO_H;
+        ctx->min_tri_area = 4;
     } else {
         ctx->res = SW3D_RES_320X240;
         ctx->w = SW3D_MAX_W;
         ctx->h = SW3D_MAX_H;
+        ctx->min_tri_area = SW3D_DEFAULT_MIN_TRI_AREA;
     }
     for (i = 0; i < SW3D_OUT_W; i++) {
         ctx->lut_x[i] = (uint16_t)((i * ctx->w) / SW3D_OUT_W);
@@ -123,6 +125,11 @@ void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct) {
     if (pct < 10) pct = 10;
     if (pct > 100) pct = 100;
     ctx->far_clip_z = (uint16_t)((65535u * (uint32_t)pct) / 100u);
+}
+
+void sw3d_set_min_tri_area(sw3d_ctx_t *ctx, int32_t min_area) {
+    if (min_area < 0) min_area = 0;
+    ctx->min_tri_area = min_area;
 }
 
 void sw3d_set_audio_mode(sw3d_ctx_t *ctx, sw3d_audio_mode_t mode) {
@@ -201,12 +208,16 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
         ctx->tris_culled++;
         return;
     }
-
     if (area < 0) {
         const sw3d_vert_t *tmp = v1;
         v1 = v2;
         v2 = tmp;
         area = -area;
+    }
+    /* Low-poly optimization ON by default: skip sub-pixel/micro distant detail triangles. */
+    if (area < ctx->min_tri_area) {
+        ctx->tris_culled++;
+        return;
     }
 
     min_x = imin3(v0->x, v1->x, v2->x);

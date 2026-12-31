@@ -22,6 +22,7 @@ extern "C" {
 
 /* Locked / default E3100 settings */
 #define SW3D_DEFAULT_FAR_CLIP_PCT 50
+#define SW3D_DEFAULT_MIN_TRI_AREA 6  /* Low-poly micro-tri cull (twice screen-space area; ~3 px^2) */
 #define SW3D_TARGET_FPS           24
 #define SW3D_MAX_FRAMESKIP        2
 
@@ -86,6 +87,7 @@ typedef struct {
     sw3d_res_t res;                          /* active internal resolution */
     int32_t w, h;                            /* active internal width/height (320x240 or 240x180) */
     uint16_t far_clip_z;                     /* draw-only clip threshold (default 50% => 32767) */
+    int32_t min_tri_area;                    /* low-poly cull: skip tiny distant tris (0 = off) */
     sw3d_state_t state;                      /* state-change tracking cache */
     uint32_t tris_submitted;
     uint32_t tris_clipped;
@@ -130,6 +132,7 @@ void sw3d_init(sw3d_ctx_t *ctx);
 void sw3d_set_res(sw3d_ctx_t *ctx, sw3d_res_t res);
 sw3d_res_t sw3d_toggle_res(sw3d_ctx_t *ctx);
 void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct);
+void sw3d_set_min_tri_area(sw3d_ctx_t *ctx, int32_t min_area);
 void sw3d_set_audio_mode(sw3d_ctx_t *ctx, sw3d_audio_mode_t mode);
 void sw3d_bind_tex(sw3d_ctx_t *ctx, const sw3d_tex_t *tex, int cull_backface);
 void sw3d_clear(sw3d_ctx_t *ctx, uint16_t rgb565);
