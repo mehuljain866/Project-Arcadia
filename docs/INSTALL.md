@@ -1,7 +1,7 @@
 # Project Arcadia Install Guide
 
 > [!TIP]
-> Back to [Main README](../README.md) | [Hardware Ports](../ports/README.md) | [Website](https://mehuljain866.github.io/Project-Arcadia/) | [Latest Release (`v2.1.6`)](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.6)
+> Back to [Main README](../README.md) | [Hardware Ports](../ports/README.md) | [Website](https://mehuljain866.github.io/Project-Arcadia/) | [Latest Release (`v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)
 
 ---
 
@@ -11,7 +11,7 @@ Pick the chip inside your handheld. **Never mix files across processors.**
 
 | Console / Board | Processor & RAM | Install type | Status | Jump to steps |
 | :--- | :--- | :--- | :--- | :--- |
-| **R36S V2.7 clone** (`HC16E3100V20`) | **HiChip E3100** (`mipsel`, 128 MB) | Full OS image on SD card | **Hardware-tested (`v2.1.5`)** | [Install on HiChip E3100 →](#hichip-e3100) |
+| **R36S V2.7 clone** (`HC16E3100V20`) | **HiChip E3100** (`mipsel`, 128 MB) | Full OS image on SD card | **Latest `v2.2.3`** (`v2.1.5` HW-tested base pinned) | [Install on HiChip E3100 →](#hichip-e3100) |
 | **R36S `GA36-MB` clone** | **Allwinner A33** (`armv7hf`, 512 MB) | Non-destructive overlay | VM-verified, hardware test pending | [Install on Allwinner A33 →](#allwinner-a33) |
 | **R36S / R36H** (`R36S-V12`, Panels 0–5) | **Rockchip RK3326** (`aarch64`, 1 GB) | Non-destructive overlay | Experimental, hardware test pending | [Install on Rockchip RK3326 →](#rockchip-rk3326) |
 | **Not sure which chip you have?** | Check your board or stock SD card | Quick ID guide | — | [How to check →](#how-to-check) |
@@ -28,16 +28,16 @@ Pick the chip inside your handheld. **Never mix files across processors.**
 
 ### Already running Project Arcadia? (One-click update)
 
-1. Download **[`Project.Arcadia.Manager.exe` (`v2.2.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)** (or run **`update.bat`**).
+1. Download **[`Project.Arcadia.Manager.exe` (`v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)** (or run **`update.bat`**).
 2. Plug in your Arcadia SD card and click **Update OS (Keep Data)**.
-3. It downloads `nzroot.img.gz` from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5), verifies SHA-256 (`5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3`), updates only `nzroot.img`, and keeps all ROMs, covers, saves, music, and photos intact.
+3. It downloads `nzroot.img.gz` from [`v2.2` (Latest, `v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest), verifies SHA-256 (`6a440aa232f5db3d3571df26b0ba4a4df777097da73b05a8facf961476df3ce7`), shows live progress bars across download/extract/copy/verify, updates only `nzroot.img`, and keeps all ROMs, covers, saves, music, and photos intact.
 
 ### First-time install (stock card or blank spare SD card)
 
-1. **Easiest (one-click inside Manager):** Open **[`Project.Arcadia.Manager.exe` (`v2.2.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)**, select **HiChip E3100**, and click **Install / Reinstall OS** (or **New Blank SD Card**). It offers a full read-only `.img` SD backup first, then automatically downloads `Arcadia-OS.zip`, `nzroot.img.gz` (`v2.2`, SHA-256 verified), and `nzdata.img` (`v2.0`) straight from GitHub.
+1. **Easiest (one-click inside Manager):** Open **[`Project.Arcadia.Manager.exe` (`v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)**, select **HiChip E3100**, and click **Install / Reinstall OS** (or **New Blank SD Card**). It offers a full read-only `.img` SD backup first, then automatically downloads `Arcadia-OS.zip`, `nzroot.img.gz` (`v2.2.3`, SHA-256 verified), and `nzdata.img` (`v2.0`) straight from GitHub.
 2. **Manual alternative:** Download these 3 files:
-   - **[`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.2/Arcadia-OS.zip)** from `v2.2` *(includes `Project.Arcadia.Manager.exe` `v2.2.1`, all 10 `.bat` scripts, `more\installer\*`, `card\cubegm\*`, `Arcadia-OS-Guide.pdf`)*
-   - **[`nzroot.img.gz`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.5/nzroot.img.gz)** from `v2.1.5` *(extract to `nzroot.img`)*
+   - **[`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Arcadia-OS.zip)** from `v2.2` *(includes `Project.Arcadia.Manager.exe` `v2.2.3`, all 10 `.bat` scripts, `more\installer\*`, `card\cubegm\*`, `Arcadia-OS-Guide.pdf`)*
+   - **[`nzroot.img.gz`](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/nzroot.img.gz)** from `v2.2` *(extract to `nzroot.img`; pinned HW-tested [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5) also stays available)*
    - **[`nzdata.img`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.0/nzdata.img)** from `v2.0` *(needed once for first-time installs)*
 2. Extract `Arcadia-OS.zip` to a folder on Windows 10/11.
 3. Place both extracted files (**`nzroot.img`** and **`nzdata.img`**) inside **`card\nzeus\`** in that extracted folder.
@@ -87,7 +87,7 @@ Many Allwinner A33 (`RD36_V1.2`) stock cards hide their real GPT partition table
 
 1. Make a raw `.img` backup of the stock card and clone it onto a **spare 16 GB+ SD card** (keep your original stock card safe).
 2. *(Optional diagnostics)* Run **[`inspect-a33-img.bat`](../ports/r36s-a33/inspect-a33-img.bat)** (100% read-only) to generate `a33-report.txt` on your Desktop with every partition's size, filesystem, and label.
-3. Open **[`Project.Arcadia.Manager.exe`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project.Arcadia.Manager.exe)**, select **Allwinner A33**, and click **`Open Card (TFGPT001)`** (or run [`tfgpt-card.bat`](../ports/r36s-a33/tfgpt-card.bat) + [`TfgptCard.psm1`](../ports/r36s-a33/TfgptCard.psm1)). It unlocks the `FAT32` partitions losslessly (preserving original CRC32 mode) and writes `a33-folders.txt` to your Desktop.
+3. Open **[`Project.Arcadia.Manager.exe` (`v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)**, select **Allwinner A33**, and click **`Open Card (TFGPT001)`** (or run [`tfgpt-card.bat`](../ports/r36s-a33/tfgpt-card.bat) + [`TfgptCard.psm1`](../ports/r36s-a33/TfgptCard.psm1)). It unlocks the `FAT32` partitions losslessly (preserving original CRC32 mode) and writes `a33-folders.txt` to your Desktop.
 4. Click **`Close Card (TFGPT001)`** before unplugging so `TF` + `TFGPT001` are restored cleanly for booting.
 
 See [ports/r36s-a33/PORT.md](../ports/r36s-a33/PORT.md) and [A33-COMPAT.md](../ports/r36s-a33/A33-COMPAT.md) for full details.
