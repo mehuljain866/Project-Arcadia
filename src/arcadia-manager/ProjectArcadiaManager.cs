@@ -11,6 +11,11 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
+[assembly: AssemblyTitle("Project Arcadia Manager")]
+[assembly: AssemblyDescription("Desktop companion tool for Project Arcadia handheld OS (HiChip E3100, Allwinner A33, Rockchip RK3326).")]
+[assembly: AssemblyCompany("Project Arcadia")]
+[assembly: AssemblyProduct("Project Arcadia Manager")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Project Arcadia (GNU GPLv3)")]
 [assembly: AssemblyVersion("2.2.2.0")]
 [assembly: AssemblyFileVersion("2.2.2.0")]
 [assembly: AssemblyInformationalVersion("2.2.2.0")]
@@ -405,9 +410,10 @@ namespace ProjectArcadiaManager
         private ComboBox _scrSrcBox, _scrFpsBox;
         private NumericUpDown _scrX, _scrY, _scrW, _scrH;
         private CheckBox _scrAutoChk;
-        private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn, _scrWinDispBtn;
+        private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn, _scrWinDispBtn, _scrFullBtn;
         private Label _scrStatusLbl, _scrInfoLbl, _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl;
-        private PictureBox _scrPrevPic;
+        private PictureBox _scrPrevPic, _scrFullPic;
+        private Form _scrFullForm;
         private System.Windows.Forms.Timer _scrAutoTimer;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -474,12 +480,12 @@ namespace ProjectArcadiaManager
         private List<NeoButton> _storeInstallBtns = new List<NeoButton>();
         private List<Label> _storeDescLbls = new List<Label>();
 
-        public MainForm()
+        public MainForm(string startupAction = "")
         {
             _exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-            Text = "Project Arcadia Manager";
+            Text = IsRunningAsAdmin() ? "Project Arcadia Manager (Admin)" : "Project Arcadia Manager";
             Size = new Size(1020, 710);
             MinimumSize = new Size(940, 640);
             StartPosition = FormStartPosition.CenterScreen;
@@ -496,11 +502,26 @@ namespace ProjectArcadiaManager
             // Prompt first-time users to pick their exact console processor & RAM (MB)
             Shown += (s, e) =>
             {
+                if (!string.IsNullOrEmpty(startupAction))
+                {
+                    BeginInvoke((Action)(() => RunScriptAsync(startupAction, startupAction != "sync-covers-usb.ps1", false)));
+                    return;
+                }
                 if (!_hasSavedConsoleSpec && Environment.GetEnvironmentVariable("ARCADIA_SKIP_WIZARD") != "1")
                 {
                     BeginInvoke((Action)(() => ShowConsoleSetupDialog(true)));
                 }
             };
+        }
+
+        private static bool IsRunningAsAdmin()
+        {
+            try
+            {
+                var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+                return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+            catch { return false; }
         }
 
         private string GetPrefsPath()
@@ -2169,9 +2190,14 @@ namespace ProjectArcadiaManager
             _scrPrevPic = new PictureBox
             {
                 Location = new Point(22, 48), Size = new Size(468, 351),
-                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle
+                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle,
+                Cursor = Cursors.Hand
             };
+            _scrPrevPic.DoubleClick += (s, e) => ToggleScreenFullscreen();
+            _scrFullBtn = new NeoButton { Text = "FULLSCREEN  (F11 / ESC TO EXIT)", Size = new Size(468, 38), Location = new Point(22, 408), ShadowOffset = 3, Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _scrFullBtn.Click += (s, e) => ToggleScreenFullscreen();
             _cardScrPrev.Controls.Add(_scrPrevPic);
+            _cardScrPrev.Controls.Add(_scrFullBtn);
 
             // Auto-connect watcher (runs silently even before clicking SCREEN tab!)
             _scrAutoTimer = new System.Windows.Forms.Timer { Interval = 2500 };
@@ -2181,8 +2207,73 @@ namespace ProjectArcadiaManager
             grid.Controls.Add(_cardScrCfg, 0, 0);
             grid.Controls.Add(_cardScrPrev, 1, 0);
             p.Controls.Add(grid);
-            FormClosing += (s, e) => { _scrRunning = false; if (_scrAutoTimer != null) _scrAutoTimer.Stop(); };
+            FormClosing += (s, e) =>
+            {
+                _scrRunning = false;
+                if (_scrAutoTimer != null) _scrAutoTimer.Stop();
+                if (_scrFullForm != null && !_scrFullForm.IsDisposed) { _scrFullForm.Close(); }
+            };
             return p;
+        }
+
+        private void ToggleScreenFullscreen()
+        {
+            if (_scrFullForm != null && !_scrFullForm.IsDisposed)
+            {
+                _scrFullForm.Close();
+                return;
+            }
+
+            var targetScreen = Screen.FromControl(this);
+            var ff = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                BackColor = Color.Black,
+                StartPosition = FormStartPosition.Manual,
+                Bounds = targetScreen.Bounds,
+                TopMost = true,
+                KeyPreview = true,
+                ShowInTaskbar = false,
+                Text = "Arcadia Screen"
+            };
+            var fp = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.Black,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Image = _scrPrevPic != null ? _scrPrevPic.Image : null
+            };
+            fp.DoubleClick += (s, e) => ff.Close();
+            ff.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F11 || (e.Alt && e.KeyCode == Keys.Enter))
+                {
+                    e.Handled = true;
+                    ff.Close();
+                }
+            };
+            ff.FormClosed += (s, e) =>
+            {
+                fp.Image = null;
+                _scrFullPic = null;
+                _scrFullForm = null;
+                if (_scrFullBtn != null)
+                {
+                    _scrFullBtn.Text = "FULLSCREEN  (F11 / ESC TO EXIT)";
+                    _scrFullBtn.Invalidate();
+                }
+                Activate();
+            };
+            ff.Controls.Add(fp);
+            _scrFullForm = ff;
+            _scrFullPic = fp;
+            if (_scrFullBtn != null)
+            {
+                _scrFullBtn.Text = "EXIT FULLSCREEN  (F11 / ESC)";
+                _scrFullBtn.Invalidate();
+            }
+            ff.Show(this);
+            ff.Focus();
         }
 
         private void ProbeAutoConnectScreen()
@@ -2489,14 +2580,16 @@ namespace ProjectArcadiaManager
                             ns.Write(pay, 0, plen);
                             frameCnt++;
 
-                            if (frameCnt % 2 == 0)
+                            if (_scrFullForm != null || frameCnt % 2 == 0)
                             {
                                 Bitmap prevCopy = new Bitmap(dstBmp);
                                 int kb = plen / 1024;
                                 BeginInvoke(new Action(() =>
                                 {
-                                    if (_scrPrevPic.Image != null) _scrPrevPic.Image.Dispose();
+                                    Image oldImg = _scrPrevPic.Image;
                                     _scrPrevPic.Image = prevCopy;
+                                    if (_scrFullPic != null && !_scrFullPic.IsDisposed) _scrFullPic.Image = prevCopy;
+                                    if (oldImg != null) oldImg.Dispose();
                                     _scrStatusLbl.Text = "Streaming to " + ip + ":7474\r\n" + magic + " · " + kb + " KB/frame · Frame #" + frameCnt + " (" + fps + " FPS target)";
                                 }));
                             }
@@ -6049,6 +6142,7 @@ namespace ProjectArcadiaManager
                 _scrDetectBtn.FillColor = _th.Yellow; _scrDetectBtn.InkColor = Color.FromArgb(17, 17, 17);
                 _scrCenterBtn.FillColor = _th.NeutralBtn; _scrCenterBtn.InkColor = _th.Text;
                 if (_scrWinDispBtn != null) { _scrWinDispBtn.FillColor = _th.Sky; _scrWinDispBtn.InkColor = Color.FromArgb(17, 17, 17); _scrWinDispBtn.BorderColor = _th.Border; _scrWinDispBtn.ShadowColor = _th.Shadow; _scrWinDispBtn.Invalidate(); }
+                if (_scrFullBtn != null) { _scrFullBtn.FillColor = _th.Yellow; _scrFullBtn.InkColor = Color.FromArgb(17, 17, 17); _scrFullBtn.BorderColor = _th.Border; _scrFullBtn.ShadowColor = _th.Shadow; _scrFullBtn.Invalidate(); }
                 if (_scrAutoChk != null) { _scrAutoChk.ForeColor = _th.Text; _scrAutoChk.BackColor = _th.Card; }
                 foreach (NeoButton sb in new[] { _scrStartBtn, _scrDetectBtn, _scrCenterBtn })
                 { sb.BorderColor = _th.Border; sb.ShadowColor = _th.Shadow; sb.Invalidate(); }
@@ -6642,23 +6736,30 @@ namespace ProjectArcadiaManager
 
         private string ResolveScriptDir(string scriptName)
         {
-            string c1 = Path.Combine(_exeDir, "more", "installer");
-            if (File.Exists(Path.Combine(c1, scriptName)) && File.Exists(Path.Combine(c1, "ArcadiaCard.psm1")))
-                return c1;
-
-            string c2 = Path.Combine(_exeDir, "installer");
-            if (File.Exists(Path.Combine(c2, scriptName)) && File.Exists(Path.Combine(c2, "ArcadiaCard.psm1")))
-                return c2;
+            bool needsCovers = (scriptName == "close-card.ps1" || scriptName == "sync-covers-usb.ps1");
+            string[] candidates = new[]
+            {
+                Path.Combine(_exeDir, "more", "installer"),
+                Path.Combine(_exeDir, "installer"),
+                Path.GetFullPath(Path.Combine(_exeDir, "..", "more", "installer"))
+            };
+            foreach (string c in candidates)
+            {
+                if (File.Exists(Path.Combine(c, scriptName)) &&
+                    File.Exists(Path.Combine(c, "ArcadiaCard.psm1")) &&
+                    (!needsCovers || File.Exists(Path.Combine(c, "fetch-covers.ps1"))))
+                    return c;
+            }
 
             string tempDir = Path.Combine(Path.GetTempPath(), "arcadia-manager-scripts");
             Directory.CreateDirectory(tempDir);
             string psmPath = Path.Combine(tempDir, "ArcadiaCard.psm1");
             string scrPath = Path.Combine(tempDir, scriptName);
-            Log("Fetching ArcadiaCard.psm1...");
+            Log("Fetching ArcadiaCard.psm1 (local more\\installer\\ not found)...");
             DownloadScriptWithFallback(RawInstallerBase + "ArcadiaCard.psm1", psmPath);
             Log("Fetching " + scriptName + "...");
             DownloadScriptWithFallback(RawInstallerBase + scriptName, scrPath);
-            if (scriptName == "close-card.ps1" || scriptName == "sync-covers-usb.ps1")
+            if (needsCovers)
             {
                 Log("Fetching fetch-covers.ps1...");
                 DownloadScriptWithFallback(RawInstallerBase + "fetch-covers.ps1", Path.Combine(tempDir, "fetch-covers.ps1"));
@@ -6718,16 +6819,52 @@ namespace ProjectArcadiaManager
                 MessageBox.Show(msg, "Blocked — Wrong Target Device", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            bool streamInline = !elevate && scriptName == "sync-covers-usb.ps1";
+            bool isInlineCardOp = (scriptName == "open-card.ps1" || scriptName == "close-card.ps1");
+            if (isInlineCardOp && elevate && !IsRunningAsAdmin())
+            {
+                var ans = MessageBox.Show(
+                    "'" + scriptName + "' needs Administrator privileges to access the R36S SD card.\r\n\r\n" +
+                    "Restart Project Arcadia Manager as Administrator so it runs right inside this app (with live Activity Log & progress bar)?",
+                    "Administrator Privileges Required",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (ans != DialogResult.Yes)
+                {
+                    Log("Cancelled — Administrator privileges declined for " + scriptName + ".");
+                    return;
+                }
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = Application.ExecutablePath,
+                        Arguments = "--run-action=" + scriptName,
+                        WorkingDirectory = _exeDir,
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    });
+                    Close();
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    Log("Cancelled or administrator prompt declined.");
+                }
+                return;
+            }
+
+            bool streamInline = (!elevate && scriptName == "sync-covers-usb.ps1") || (isInlineCardOp && IsRunningAsAdmin());
             if (streamInline)
             {
                 if (_logScriptRunning)
                 {
-                    Log("Cover sync is already running — wait for the progress bar to finish.");
+                    Log("Another card/cover task is already running — wait for the progress bar to finish.");
                     return;
                 }
                 _logScriptRunning = true;
-                SetLogProgress(0, 100, "Preparing cover sync...", true);
+                string startLabel = scriptName == "open-card.ps1" ? "Opening R36S SD card..."
+                    : scriptName == "close-card.ps1" ? "Checking card & cover art..."
+                    : "Preparing cover sync...";
+                SetLogProgress(0, 100, startLabel, true);
             }
             Task.Run(() =>
             {
@@ -6735,16 +6872,17 @@ namespace ProjectArcadiaManager
                 {
                     string scriptDir = ResolveScriptDir(scriptName);
                     string scriptPath = Path.Combine(scriptDir, scriptName);
-                    Log("Launching " + scriptName + (elevate ? " (Admin prompt)..." : "..."));
+                    Log("Running " + scriptName + (streamInline ? " inline..." : (elevate ? " (Admin prompt)..." : "...")));
 
                     if (streamInline)
                     {
                         bool sawDone = false;
                         int total = 0;
+                        string extraArgs = isInlineCardOp ? " -NoPause" : "";
                         ProcessStartInfo spsi = new ProcessStartInfo
                         {
                             FileName = "powershell.exe",
-                            Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+                            Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"" + extraArgs,
                             WorkingDirectory = _exeDir,
                             UseShellExecute = false,
                             RedirectStandardOutput = true,
@@ -6759,6 +6897,34 @@ namespace ProjectArcadiaManager
                                 string line = ea.Data;
                                 if (string.IsNullOrWhiteSpace(line)) return;
                                 Log(line.TrimEnd());
+                                if (line.IndexOf("Closing R36S card:", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    SetLogProgress(0, 100, "Flushing & locking SD card...", true);
+                                    return;
+                                }
+                                if (line.IndexOf("Opening R36S card:", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    SetLogProgress(0, 100, "Unlocking R36S SD card...", true);
+                                    return;
+                                }
+                                if (line.IndexOf("Indexing ", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    SetLogProgress(0, 100, line.Replace("[Arcadia Covers] ", "").Trim(), true);
+                                    return;
+                                }
+                                Match mOpen = Regex.Match(line, @"Card is now open at\s+([A-Z]:\\)", RegexOptions.IgnoreCase);
+                                if (mOpen.Success)
+                                {
+                                    sawDone = true;
+                                    SetLogProgress(100, 100, "Open at " + mOpen.Groups[1].Value);
+                                    return;
+                                }
+                                if (line.StartsWith("Done! R36S boot-sector", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    sawDone = true;
+                                    SetLogProgress(100, 100, "Done — safe to eject SD card");
+                                    return;
+                                }
                                 Match mFound = Regex.Match(line, @"Found\s+(\d+)\s+missing cover", RegexOptions.IgnoreCase);
                                 if (mFound.Success)
                                 {
@@ -6891,11 +7057,24 @@ namespace ProjectArcadiaManager
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            string startupAction = "";
+            if (args != null)
+            {
+                foreach (string a in args)
+                {
+                    if (a != null && a.StartsWith("--run-action=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string act = a.Substring("--run-action=".Length).Trim();
+                        if (act == "open-card.ps1" || act == "close-card.ps1" || act == "sync-covers-usb.ps1")
+                            startupAction = act;
+                    }
+                }
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            Application.Run(new MainForm(startupAction));
         }
     }
 }
