@@ -112,6 +112,30 @@
           },
           {
             "@type": "Question",
+            "name": "ArkOS, arkos4clone, and dArkOSRE do not work on my R36S clone (MIPS, 128 MB RAM, GB350, R36SX). What should I install?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "ArkOS, arkos4clone, and dArkOSRE require an ARM64 Rockchip RK3326 chip with 1 GB RAM, so they cannot boot on MIPS-based GB350 / SF3000 / R36SX / R36S V2.7 clones (HiChip E3100, 128 MB RAM, single FAT32 partition, often showing Please insert TF card without an SD card or HOS v2.6/v2.7 in Settings). For the R36S V2.7 clone, Project Arcadia (Arcadia OS) by Mehul Jain is a full open-source Debian 12 + pure-C Switch-style OS hardware-tested at v2.1.5. R36SX V2.6 (open MBR) is experimental. Always back up your stock SD card first and test on a new branded microSD card."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is there a Nintendo Switch-style UI operating system for a 128 MB MIPS R36S clone?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. While EmulationStation, muOS, and Daijisho need ARM chips and 512 MB to 1 GB+ RAM, Project Arcadia (Arcadia OS) by Mehul Jain runs a lightweight pure-C Nintendo Switch-inspired interface directly on /dev/fb0 inside 128 MB RAM on the HiChip E3100 R36S V2.7 clone, with Light, Dark, and OLED Glow themes, automatic cover art, real sleep, and safe OS-only updates."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Project Arcadia (Arcadia OS) compare to X7 GAME OS and TreeFrogUI for GB350 / R36SX clones?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All three serve MIPS/GB350 clones differently. X7 GAME OS focuses on GB350 v2.6 firmware clones (v2.7 is typically unsupported). TreeFrogUI is a stock-firmware frontend replacement supporting v2.6 and v2.7 with themes and a carousel. Project Arcadia (Arcadia OS) by Mehul Jain is a full standalone Debian 12 + pure-C Switch-style OS hardware-tested on R36S V2.7 clones (HiChip E3100), with R36SX V2.6 experimental, USB MTP drag-and-drop game transfers, auto box art, Task Manager, offline browser, and Project Arcadia Manager v2.1.7.4."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "What is the difference between Arcadia OS and ArkOS?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -571,9 +595,26 @@
             <p>Clone SD cards use a scrambled boot sector that Windows hides. Click <strong>Open Card</strong> inside <code>Project Arcadia Manager.exe</code> (or run <code>OPEN-CARD.bat</code>) to mount it, and <strong>Close Card</strong> before unplugging. If it still fails, run <strong>Fix Card</strong> or try a USB SD reader.</p>
           </article>
         </div>
+        <div class="card-grid" style="margin-top:18px;">
+          <article class="card">
+            <span class="badge cyan">MIPS / GB350</span>
+            <h3>arkos4clone &amp; dArkOSRE failed (128 MB RAM)?</h3>
+            <p>ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM. If your unit shows <em>&ldquo;Please insert TF card&rdquo;</em> with no SD card or <strong>HOS v2.6 / v2.7</strong> in Settings, it is a MIPS GB350 / R36SX / R36S V2.7 clone. <strong>Project Arcadia (Arcadia OS)</strong> by Mehul Jain is built specifically for HiChip E3100 128 MB clones (V2.7 hardware-tested at v2.1.5, R36SX V2.6 experimental).</p>
+          </article>
+          <article class="card">
+            <span class="badge green">Switch UI</span>
+            <h3>Switch-style UI on a 128 MB MIPS clone?</h3>
+            <p>Yes. EmulationStation and muOS need ARM + 512 MB to 1 GB RAM, so <strong>Arcadia OS</strong> renders a pure-C Switch-style interface directly on <code>/dev/fb0</code> with Light, Dark, and OLED Glow themes, automatic cover art, real sleep, and safe OS-only updates inside 128 MB RAM.</p>
+          </article>
+          <article class="card">
+            <span class="badge purple">Comparison</span>
+            <h3>Arcadia OS vs X7 GAME OS vs TreeFrogUI</h3>
+            <p><strong>X7 GAME OS</strong> targets v2.6 GB350 clones (not v2.7). <strong>TreeFrogUI</strong> replaces the stock menu frontend on v2.6/v2.7. <strong>Project Arcadia (Arcadia OS)</strong> is a standalone Debian 12 + pure-C OS for HiChip E3100 V2.7 clones (with R36SX V2.6 experimental), USB MTP, auto covers, offline browser, and Manager v2.1.7.4.</p>
+          </article>
+        </div>
         <div class="card" style="margin-top:18px;">
           <h3>Arcadia OS vs. ArkOS (and Emerson Arcadia 2001)</h3>
-          <p><strong>Arcadia OS (Project Arcadia)</strong> is a separate open-source firmware frontend for the HiChip E3100 R36S V2.7 clone, unrelated to ArkOS (for RK3326 devices) and unrelated to the 1982 Emerson Arcadia 2001 console.</p>
+          <p><strong>Arcadia OS (Project Arcadia)</strong> by Mehul Jain is a separate open-source firmware for HiChip E3100 R36S clones (with A33 and RK3326 overlays), unrelated to ArkOS (RK3326), X7 GAME OS, TreeFrogUI, or the 1982 Emerson Arcadia 2001. <a href="r36s-mips-clone-os/" style="text-decoration:underline;font-weight:600">Read the full R36S MIPS / GB350 / V2.7 Clone OS Guide &rarr;</a></p>
         </div>
       </div>
     </section>

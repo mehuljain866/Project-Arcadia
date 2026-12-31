@@ -16,6 +16,12 @@ Current project version: v2.1.6. Current Windows Manager version: v2.1.7.4.
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.
 - **RK3566 handhelds** (`RK3566 / aarch64 / 1-2 GB`): **PLANNED**.
 
+## R36S MIPS / GB350 Clone Guide (When ArkOS / arkos4clone / dArkOSRE Fail)
+- ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `HOS v2.6 / v2.7` in Settings).
+- **Can a 128 MB MIPS clone run a Switch-style UI?** Yes. Project Arcadia (Arcadia OS) by Mehul Jain renders its Switch-inspired UI in pure C directly onto `/dev/fb0` inside 128 MB RAM (no EmulationStation overhead).
+- **Comparison:** `X7 GAME OS` targets v2.6 GB350 clones (not v2.7). `TreeFrogUI` replaces the stock menu frontend on v2.6/v2.7. **Project Arcadia (Arcadia OS)** is a standalone Debian 12 + pure-C OS hardware-tested at `v2.1.5` on R36S V2.7 clones (with R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, and Manager `v2.1.7.4`.
+- Full guide: [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
+
 ## Key Links
 - [Portfolio of Mehul Jain](https://mehuljain866.github.io/): Creator profile, projects, and recognition.
 - [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.
