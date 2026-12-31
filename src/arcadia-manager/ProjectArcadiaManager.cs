@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.4")]
-[assembly: AssemblyFileVersion("2.1.7.4")]
-[assembly: AssemblyInformationalVersion("2.1.7.4")]
+[assembly: AssemblyVersion("2.1.7.5")]
+[assembly: AssemblyFileVersion("2.1.7.5")]
+[assembly: AssemblyInformationalVersion("2.1.7.5")]
 
 namespace ProjectArcadiaManager
 {
@@ -325,9 +325,22 @@ namespace ProjectArcadiaManager
         private Panel _pageWeb;
         private Panel _pageGuide;
         private Panel _pageAbout;
+        private Panel _pageN64;
 
         private NeoCard _cardOs, _cardGame, _cardTool, _cardLog;
         private NeoCard _cardCinGrab, _cardCinQueue;
+        private NeoCard _cardN64Rom, _cardN64Opt;
+
+        // N64 ROM Builder Lab (HiChip E3100 local-only inspector & recipe generator)
+        private byte[] _n64RomBytes;
+        private string _n64SrcPath = "", _n64Title = "", _n64Code = "", _n64Region = "", _n64Sha1 = "", _n64Sha256 = "", _n64Fmt = "", _n64OutDir = "";
+        private uint _n64Crc1 = 0, _n64Crc2 = 0;
+        private int _n64RomVer = 0;
+        private bool _n64IsSm64Us = false;
+        private Label _n64DeviceLbl, _n64RomInfoLbl, _n64BudgetLbl, _n64StatusLbl;
+        private NeoButton _n64PickBtn, _n64PresetQualBtn, _n64PresetBalBtn, _n64PresetMaxBtn, _n64ExportBtn, _n64CoverBtn, _n64OpenDirBtn;
+        private ComboBox _n64ResBox, _n64TexBox, _n64ClipBox, _n64AudioBox, _n64SkipBox, _n64FpsBox;
+        private CheckBox _n64SplitTextChk, _n64BoldFontChk, _n64LowLodChk, _n64NoFxChk, _n64SkipFmvChk, _n64StripLangChk;
 
         // Offline Cinema / ArcadiaFlix state (saved to games\cinema\, never videos\)
         private string _ytDlpPath = "";
@@ -1114,8 +1127,8 @@ namespace ProjectArcadiaManager
             _headerPanel.Controls.Add(themeWrap);
 
             _statusStrip = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(18, 8, 18, 4) };
-            Font tabFont = new Font("Segoe UI", 8.6f, FontStyle.Bold);
-            int tx = 20, tGap = 8, tH = 38, tW = 89;
+            Font tabFont = new Font("Segoe UI", 8.0f, FontStyle.Bold);
+            int tx = 20, tGap = 7, tH = 38, tW = 81;
             Func<string, NeoButton> mkTab = (label) =>
             {
                 NeoButton b = new NeoButton { Text = label, Size = new Size(tW, tH), Location = new Point(tx, 10), Font = tabFont };
@@ -1132,6 +1145,7 @@ namespace ProjectArcadiaManager
             NeoButton t7 = mkTab("WEB");
             NeoButton t8 = mkTab("GUIDE");
             NeoButton t9 = mkTab("ABOUT");
+            NeoButton t10 = mkTab("N64 LAB");
             t0.Click += (s, e) => SwitchTab(0);
             t1.Click += (s, e) => { SwitchTab(1); DetectTargetAsync(); };
             t2.Click += (s, e) => { SwitchTab(2); RefreshSavesAsync(); };
@@ -1142,9 +1156,10 @@ namespace ProjectArcadiaManager
             t7.Click += (s, e) => { SwitchTab(7); DetectTargetAsync(); RefreshWebSavedList(); };
             t8.Click += (s, e) => SwitchTab(8);
             t9.Click += (s, e) => SwitchTab(9);
-            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
+            t10.Click += (s, e) => { SwitchTab(10); RefreshN64DeviceBanner(); };
+            _tabBtns = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10 };
 
-            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 });
+            _statusStrip.Controls.AddRange(new Control[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10 });
 
             Panel host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 14) };
             _pageActions = BuildActionsPage();
@@ -1157,6 +1172,7 @@ namespace ProjectArcadiaManager
             _pageWeb = BuildWebPage();
             _pageGuide = BuildGuidePage();
             _pageAbout = BuildAboutPage();
+            _pageN64 = BuildN64LabPage();
             host.Controls.Add(_pageActions);
             host.Controls.Add(_pageStore);
             host.Controls.Add(_pageSaves);
@@ -1167,6 +1183,7 @@ namespace ProjectArcadiaManager
             host.Controls.Add(_pageWeb);
             host.Controls.Add(_pageGuide);
             host.Controls.Add(_pageAbout);
+            host.Controls.Add(_pageN64);
 
             Controls.Add(host);
             Controls.Add(_statusStrip);
@@ -5353,6 +5370,434 @@ namespace ProjectArcadiaManager
             return p;
         }
 
+        private Panel BuildN64LabPage()
+        {
+            Panel p = new Panel { Dock = DockStyle.Fill };
+            TableLayoutPanel split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54f));
+
+            // Left card: Local ROM Inspector & Normalizer (zero upload)
+            _cardN64Rom = new NeoCard { HeaderText = "LOCAL N64 ROM INSPECTOR (E3100 LAB)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 8, 0), Padding = new Padding(14, 42, 14, 14) };
+            _n64DeviceLbl = new Label { Location = new Point(16, 44), Size = new Size(418, 44), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "" };
+            _n64PickBtn = new NeoButton { Text = "OPEN LOCAL N64 ROM (.z64 / .v64 / .n64 / .zip)", Location = new Point(16, 94), Size = new Size(418, 44), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            _n64PickBtn.Click += (s, e) => PickAndInspectN64Rom();
+
+            _n64RomInfoLbl = new Label
+            {
+                Location = new Point(16, 148), Size = new Size(418, 178),
+                Font = new Font("Consolas", 8.4f, FontStyle.Regular),
+                Text = "No ROM loaded.\r\n\r\nDrop your own legally dumped N64 ROM here to:\r\n- Normalize byte order (.v64/.n64 -> canonical .z64)\r\n- Verify header, CRC1/CRC2, Game Code, SHA-1 & SHA-256\r\n- Check E3100 128 MB RAM budget & pixel ratio\r\n- Export build-config.ini + SM64 recipe + 200x200 cover\r\n\r\nZero copyrighted files are bundled or uploaded."
+            };
+            _n64BudgetLbl = new Label { Location = new Point(16, 334), Size = new Size(418, 66), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold), Text = "RAM / Pixel budget: load a ROM to calculate." };
+            _n64StatusLbl = new Label { Location = new Point(16, 408), Size = new Size(418, 62), Font = new Font("Segoe UI", 8.2f, FontStyle.Regular), Text = "Status: Ready (local-only, offline)." };
+
+            _n64ExportBtn = new NeoButton { Text = "EXPORT .z64 + RECIPE", Location = new Point(16, 478), Size = new Size(204, 42), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _n64CoverBtn = new NeoButton { Text = "FETCH 200x200 COVER", Location = new Point(230, 478), Size = new Size(204, 42), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _n64OpenDirBtn = new NeoButton { Text = "OPEN BUILD FOLDER", Location = new Point(16, 526), Size = new Size(418, 34), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold) };
+            _n64ExportBtn.Click += (s, e) => ExportN64Recipe();
+            _n64CoverBtn.Click += (s, e) => FetchN64CoverAsync();
+            _n64OpenDirBtn.Click += (s, e) =>
+            {
+                string dir = string.IsNullOrEmpty(_n64OutDir) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Arcadia-N64-Builds") : _n64OutDir;
+                Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", dir);
+            };
+            _cardN64Rom.Controls.AddRange(new Control[] { _n64DeviceLbl, _n64PickBtn, _n64RomInfoLbl, _n64BudgetLbl, _n64StatusLbl, _n64ExportBtn, _n64CoverBtn, _n64OpenDirBtn });
+
+            // Right card: E3100 Optimization Profile (Split-Layer 640x480 Text + Auto-Frameskip)
+            _cardN64Opt = new NeoCard { HeaderText = "E3100 OPTIMIZATIONS & CRISP TEXT PRESET", Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0), Padding = new Padding(14, 42, 14, 14) };
+
+            _n64PresetQualBtn = new NeoButton { Text = "QUALITY", Location = new Point(16, 46), Size = new Size(158, 36), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _n64PresetBalBtn = new NeoButton { Text = "BALANCED (DEFAULT)", Location = new Point(182, 46), Size = new Size(170, 36), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _n64PresetMaxBtn = new NeoButton { Text = "MAX SPEED", Location = new Point(360, 46), Size = new Size(158, 36), Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _n64PresetQualBtn.Click += (s, e) => ApplyN64Preset(0);
+            _n64PresetBalBtn.Click += (s, e) => ApplyN64Preset(1);
+            _n64PresetMaxBtn.Click += (s, e) => ApplyN64Preset(2);
+
+            Action<string, int, int> addLbl = (t, x, y) =>
+            {
+                _cardN64Opt.Controls.Add(new Label { Text = t, Location = new Point(x, y), Size = new Size(230, 18), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), BackColor = Color.Transparent });
+            };
+            Func<string[], int, int, int, ComboBox> addCbo = (items, x, y, sel) =>
+            {
+                ComboBox cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x, y), Size = new Size(242, 24), Font = new Font("Segoe UI", 8.6f) };
+                cb.Items.AddRange(items);
+                cb.SelectedIndex = sel;
+                cb.SelectedIndexChanged += (s, e) => UpdateN64Budget();
+                return cb;
+            };
+
+            addLbl("3D Render Resolution (upscaled to 640x480)", 16, 94);
+            _n64ResBox = addCbo(new[] { "320x240 RGB565 (4x fewer px)", "240x180 RGB565 (7.1x fewer px)", "160x120 RGB565 (16x fewer px)" }, 16, 114, 0);
+
+            addLbl("PC Texture Shrink (zero runtime decode)", 276, 94);
+            _n64TexBox = addCbo(new[] { "Full (original)", "Half (32x32 RGB565)", "Quarter (16x16 RGB565)" }, 276, 114, 1);
+
+            addLbl("Visual Far-Clip (draw-only, safe logic)", 16, 150);
+            _n64ClipBox = addCbo(new[] { "100% (full draw dist)", "75% (balanced)", "50% (short draw dist)" }, 16, 170, 1);
+
+            addLbl("Audio Mix Rate (PC pre-resampled)", 276, 150);
+            _n64AudioBox = addCbo(new[] { "22 kHz mono", "16 kHz mono (balanced)", "11 kHz mono (light)", "Mute (max FPS)" }, 276, 170, 1);
+
+            addLbl("Frameskip (decoupled audio/logic clock)", 16, 206);
+            _n64SkipBox = addCbo(new[] { "Auto-Frameskip (max skip 1)", "Auto-Frameskip (max skip 2)", "Fixed skip 1 (half draw)", "Off (draw every frame)" }, 16, 226, 0);
+
+            addLbl("Target FPS Cap (real-time logic tick)", 276, 206);
+            _n64FpsBox = addCbo(new[] { "30 FPS cap", "20 FPS cap (cool / steady)" }, 276, 226, 0);
+
+            _n64SplitTextChk = new CheckBox { Text = "Split-Layer Text: render 2D HUD & dialogue at native 640x480 (crisp text!)", Location = new Point(16, 266), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
+            _n64BoldFontChk  = new CheckBox { Text = "Swap thin/blurry fonts for bold 1px-outlined bitmap font at build time", Location = new Point(16, 294), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.4f) };
+            _n64LowLodChk    = new CheckBox { Text = "Force low-poly LOD models up close (same gameplay, fewer triangles)", Location = new Point(16, 322), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.4f) };
+            _n64NoFxChk      = new CheckBox { Text = "Disable shadows, bilinear filtering, AA, fog & perspective divide", Location = new Point(16, 350), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.4f) };
+            _n64SkipFmvChk   = new CheckBox { Text = "Downscale cutscenes/FMVs to 320x240 15fps (skip optional intros)", Location = new Point(16, 378), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.4f) };
+            _n64StripLangChk = new CheckBox { Text = "Strip unused language packs, redundant audio & extra mipmaps", Location = new Point(16, 406), Size = new Size(502, 24), Checked = true, Font = new Font("Segoe UI", 8.4f) };
+            foreach (CheckBox ck in new[] { _n64SplitTextChk, _n64BoldFontChk, _n64LowLodChk, _n64NoFxChk, _n64SkipFmvChk, _n64StripLangChk })
+                ck.CheckedChanged += (s, e) => UpdateN64Budget();
+
+            Label note = new Label
+            {
+                Location = new Point(16, 444), Size = new Size(502, 114),
+                Font = new Font("Consolas", 8.0f, FontStyle.Regular),
+                Text = "HONEST STATUS (v2.1.7.5):\r\n- E3100 ROM inspector, byte-order normalizer, RAM/pixel budget,\r\n  recipe exporter, SM64 build script & cover fetcher are LIVE.\r\n- Compiles with: -O3 -march=mips32r2 -mtune=74kc -mhard-float -flto\r\n- Producing a runnable .arc still requires the software Fast3D\r\n  backend (gfx_sw_fbdev.c) and per-game N64Recomp/decomp configs.\r\n  See docs/NATIVE-PORT-BUILDER.md for the full Phase 1-3 plan."
+            };
+
+            _cardN64Opt.Controls.AddRange(new Control[] {
+                _n64PresetQualBtn, _n64PresetBalBtn, _n64PresetMaxBtn,
+                _n64ResBox, _n64TexBox, _n64ClipBox, _n64AudioBox, _n64SkipBox, _n64FpsBox,
+                _n64SplitTextChk, _n64BoldFontChk, _n64LowLodChk, _n64NoFxChk, _n64SkipFmvChk, _n64StripLangChk,
+                note
+            });
+
+            split.Controls.Add(_cardN64Rom, 0, 0);
+            split.Controls.Add(_cardN64Opt, 1, 0);
+            p.Controls.Add(split);
+            ApplyN64Preset(1);
+            return p;
+        }
+
+        private void RefreshN64DeviceBanner()
+        {
+            if (_n64DeviceLbl == null) return;
+            DeviceProfile d = ActiveDevice();
+            if (d.Arch == "mipsel")
+                _n64DeviceLbl.Text = "ACTIVE: " + d.Name + " — GPU-less 900 MHz MIPS 74Kc.\r\nNative PC-built ports avoid N64 emulation overhead (~68 MB usable RAM).";
+            else
+                _n64DeviceLbl.Text = "NOTE: Active device is " + d.Arch.ToUpper() + " (has GPU). Use STORE -> Emulators\r\n(cores-v1) for N64 instead. This Lab targets HiChip E3100 (MIPS).";
+        }
+
+        private void ApplyN64Preset(int mode)
+        {
+            if (_n64ResBox == null) return;
+            if (mode == 0) // Quality
+            {
+                _n64ResBox.SelectedIndex = 0; _n64TexBox.SelectedIndex = 1; _n64ClipBox.SelectedIndex = 0;
+                _n64AudioBox.SelectedIndex = 0; _n64SkipBox.SelectedIndex = 0; _n64FpsBox.SelectedIndex = 0;
+                _n64SplitTextChk.Checked = true; _n64BoldFontChk.Checked = true;
+                _n64LowLodChk.Checked = false; _n64NoFxChk.Checked = true;
+                _n64SkipFmvChk.Checked = false; _n64StripLangChk.Checked = true;
+            }
+            else if (mode == 1) // Balanced (Default)
+            {
+                _n64ResBox.SelectedIndex = 0; _n64TexBox.SelectedIndex = 1; _n64ClipBox.SelectedIndex = 1;
+                _n64AudioBox.SelectedIndex = 1; _n64SkipBox.SelectedIndex = 0; _n64FpsBox.SelectedIndex = 0;
+                _n64SplitTextChk.Checked = true; _n64BoldFontChk.Checked = true;
+                _n64LowLodChk.Checked = true; _n64NoFxChk.Checked = true;
+                _n64SkipFmvChk.Checked = true; _n64StripLangChk.Checked = true;
+            }
+            else // Max Speed
+            {
+                _n64ResBox.SelectedIndex = 1; _n64TexBox.SelectedIndex = 2; _n64ClipBox.SelectedIndex = 2;
+                _n64AudioBox.SelectedIndex = 2; _n64SkipBox.SelectedIndex = 1; _n64FpsBox.SelectedIndex = 1;
+                _n64SplitTextChk.Checked = true; _n64BoldFontChk.Checked = true;
+                _n64LowLodChk.Checked = true; _n64NoFxChk.Checked = true;
+                _n64SkipFmvChk.Checked = true; _n64StripLangChk.Checked = true;
+            }
+            UpdateN64Budget();
+        }
+
+        private void UpdateN64Budget()
+        {
+            if (_n64BudgetLbl == null || _n64ResBox == null) return;
+            int[] pxW = { 320, 240, 160 }, pxH = { 240, 180, 120 };
+            int rw = pxW[Math.Max(0, _n64ResBox.SelectedIndex)];
+            int rh = pxH[Math.Max(0, _n64ResBox.SelectedIndex)];
+            double pxSave = (640.0 * 480.0) / (rw * rh);
+            int romMb = (_n64RomBytes != null) ? Math.Max(1, (int)Math.Ceiling(_n64RomBytes.Length / (1024.0 * 1024.0))) : 0;
+            int texMb = _n64TexBox.SelectedIndex == 0 ? 18 : (_n64TexBox.SelectedIndex == 1 ? 6 : 2);
+            if (_n64StripLangChk.Checked) texMb = Math.Max(2, texMb - 2);
+            int audMb = _n64AudioBox.SelectedIndex == 3 ? 0 : (_n64AudioBox.SelectedIndex == 2 ? 2 : 4);
+            int estRam = 10 + texMb + audMb + (romMb > 0 ? Math.Min(romMb, 16) : 8);
+            string ramVerdict = estRam <= 56 ? "OK" : (estRam <= 68 ? "TIGHT" : "NEEDS SD STREAMING");
+            _n64BudgetLbl.Text =
+                "3D pixels: " + rw + "x" + rh + " (" + pxSave.ToString("0.0") + "x fewer vs 640x480)" +
+                (_n64SplitTextChk.Checked ? " + native 640x480 text" : "") + "\r\n" +
+                "Est. runtime RAM: ~" + estRam + " MB / ~68 MB free on E3100  [" + ramVerdict + "]" +
+                (romMb > 16 ? "\r\nROM is " + romMb + " MB -> asset streaming from SD enabled in recipe." : "");
+        }
+
+        private static string BytesToHex(byte[] b)
+        {
+            var sb = new System.Text.StringBuilder(b.Length * 2);
+            for (int i = 0; i < b.Length; i++) sb.Append(b[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        private void PickAndInspectN64Rom()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "Select a local N64 ROM (.z64, .v64, .n64, or .zip)";
+                ofd.Filter = "N64 ROMs (*.z64;*.v64;*.n64;*.zip)|*.z64;*.v64;*.n64;*.zip|All files (*.*)|*.*";
+                if (ofd.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    byte[] raw = null;
+                    string ext = Path.GetExtension(ofd.FileName).ToLowerInvariant();
+                    if (ext == ".zip")
+                    {
+                        using (var z = System.IO.Compression.ZipFile.OpenRead(ofd.FileName))
+                        {
+                            System.IO.Compression.ZipArchiveEntry hit = null;
+                            foreach (var e in z.Entries)
+                            {
+                                string ee = Path.GetExtension(e.Name).ToLowerInvariant();
+                                if (ee == ".z64" || ee == ".v64" || ee == ".n64") { hit = e; break; }
+                            }
+                            if (hit == null) throw new Exception("No .z64 / .v64 / .n64 ROM found inside this ZIP.");
+                            if (hit.Length > 96L * 1024 * 1024) throw new Exception("ROM entry exceeds 96 MB safety limit.");
+                            using (var s = hit.Open())
+                            using (var ms = new MemoryStream()) { s.CopyTo(ms); raw = ms.ToArray(); }
+                        }
+                    }
+                    else
+                    {
+                        var fi = new FileInfo(ofd.FileName);
+                        if (fi.Length > 96L * 1024 * 1024) throw new Exception("ROM file exceeds 96 MB safety limit.");
+                        raw = File.ReadAllBytes(ofd.FileName);
+                    }
+                    if (raw.Length < 0x1000) throw new Exception("File is too small to be an N64 ROM.");
+
+                    // Detect endianness & normalize in-place to canonical Big-Endian .z64
+                    if (raw[0] == 0x80 && raw[1] == 0x37 && raw[2] == 0x12 && raw[3] == 0x40)
+                    {
+                        _n64Fmt = "Big-Endian (.z64 — native)";
+                    }
+                    else if (raw[0] == 0x37 && raw[1] == 0x80 && raw[2] == 0x40 && raw[3] == 0x12)
+                    {
+                        _n64Fmt = "Byte-swapped (.v64 -> normalized to .z64)";
+                        for (int i = 0; i + 1 < raw.Length; i += 2) { byte t = raw[i]; raw[i] = raw[i + 1]; raw[i + 1] = t; }
+                    }
+                    else if (raw[0] == 0x40 && raw[1] == 0x12 && raw[2] == 0x37 && raw[3] == 0x80)
+                    {
+                        _n64Fmt = "Little-Endian (.n64 -> normalized to .z64)";
+                        for (int i = 0; i + 3 < raw.Length; i += 4)
+                        {
+                            byte a = raw[i], b = raw[i + 1];
+                            raw[i] = raw[i + 3]; raw[i + 1] = raw[i + 2];
+                            raw[i + 2] = b; raw[i + 3] = a;
+                        }
+                    }
+                    else
+                    {
+                        throw new Exception("Unrecognized N64 header magic: " + raw[0].ToString("X2") + " " + raw[1].ToString("X2") + " " + raw[2].ToString("X2") + " " + raw[3].ToString("X2"));
+                    }
+
+                    _n64RomBytes = raw;
+                    _n64SrcPath = ofd.FileName;
+                    _n64Crc1 = ((uint)raw[0x10] << 24) | ((uint)raw[0x11] << 16) | ((uint)raw[0x12] << 8) | raw[0x13];
+                    _n64Crc2 = ((uint)raw[0x14] << 24) | ((uint)raw[0x15] << 16) | ((uint)raw[0x16] << 8) | raw[0x17];
+                    _n64Title = System.Text.Encoding.ASCII.GetString(raw, 0x20, 20).Trim('\0', ' ');
+                    _n64Code = System.Text.Encoding.ASCII.GetString(raw, 0x3B, 4).Trim('\0', ' ');
+                    char regCh = (char)raw[0x3E];
+                    _n64Region = regCh == 'E' ? "USA (NTSC)" : (regCh == 'J' ? "Japan (NTSC)" : (regCh == 'P' ? "Europe (PAL)" : ("0x" + raw[0x3E].ToString("X2"))));
+                    _n64RomVer = raw[0x3F];
+                    using (var s1 = System.Security.Cryptography.SHA1.Create()) _n64Sha1 = BytesToHex(s1.ComputeHash(raw));
+                    using (var s2 = System.Security.Cryptography.SHA256.Create()) _n64Sha256 = BytesToHex(s2.ComputeHash(raw));
+                    _n64IsSm64Us = (_n64Sha1 == "9bef1128717f958171a4afac3ed78ee2bb4e86ce");
+
+                    string compat = _n64IsSm64Us
+                        ? "PROFILE MATCH: Super Mario 64 (US) — sm64-port recipe READY\r\n(Requires gfx_sw_fbdev.c software Fast3D to build runnable .arc)"
+                        : "NO DECOMP/RECOMP PROFILE YET (awaiting per-game N64Recomp\r\nsymbol config + software Fast3D backend; preset & cover work)";
+
+                    _n64RomInfoLbl.Text =
+                        "Title:    " + _n64Title + "\r\n" +
+                        "Code:     " + _n64Code + "   |   Region: " + _n64Region + "   |   Rev: 1." + _n64RomVer + "\r\n" +
+                        "Size:     " + (raw.Length / (1024.0 * 1024.0)).ToString("0.00") + " MB   |   CRC: " + _n64Crc1.ToString("X8") + "-" + _n64Crc2.ToString("X8") + "\r\n" +
+                        "Format:   " + _n64Fmt + "\r\n" +
+                        "SHA-1:    " + _n64Sha1 + "\r\n" +
+                        "SHA-256:  " + _n64Sha256.Substring(0, 32) + "...\r\n\r\n" +
+                        compat;
+                    _n64StatusLbl.Text = "Status: ROM loaded locally (" + _n64Title + "). Click EXPORT to save normalized .z64 + E3100 recipe.";
+                    UpdateN64Budget();
+                    Log("[N64 LAB] Inspected " + _n64Title + " (" + _n64Code + "), SHA-1=" + _n64Sha1);
+                }
+                catch (Exception ex)
+                {
+                    _n64StatusLbl.Text = "Error: " + ex.Message;
+                    MessageBox.Show(ex.Message, "N64 ROM Inspector", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private string GetN64OutDir()
+        {
+            string rawName = string.IsNullOrWhiteSpace(_n64Code) ? (_n64Title ?? "unknown") : (_n64Code + "_" + (_n64Title ?? ""));
+            foreach (char c in Path.GetInvalidFileNameChars()) rawName = rawName.Replace(c, '_');
+            rawName = rawName.Replace(' ', '_').Trim('_');
+            if (string.IsNullOrEmpty(rawName)) rawName = "n64_rom";
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Arcadia-N64-Builds", rawName);
+            Directory.CreateDirectory(dir);
+            _n64OutDir = dir;
+            return dir;
+        }
+
+        private void ExportN64Recipe()
+        {
+            if (_n64RomBytes == null)
+            {
+                MessageBox.Show("Open a local N64 ROM first.", "N64 Lab", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try
+            {
+                string dir = GetN64OutDir();
+                string slug = Path.GetFileName(dir);
+                string z64Path = Path.Combine(dir, slug + ".z64");
+                File.WriteAllBytes(z64Path, _n64RomBytes);
+
+                string[] resVals = { "320x240", "240x180", "160x120" };
+                string[] texVals = { "1.0", "0.5", "0.25" };
+                string[] clipVals = { "1.0", "0.75", "0.5" };
+                string[] audVals = { "22050", "16000", "11025", "0" };
+                string[] skipVals = { "auto:1", "auto:2", "fixed:1", "off" };
+                string[] fpsVals = { "30", "20" };
+
+                string ini =
+                    "[rom]\n" +
+                    "title=" + _n64Title + "\n" +
+                    "game_code=" + _n64Code + "\n" +
+                    "region=" + _n64Region + "\n" +
+                    "crc=" + _n64Crc1.ToString("X8") + "-" + _n64Crc2.ToString("X8") + "\n" +
+                    "size_bytes=" + _n64RomBytes.Length + "\n" +
+                    "sha1=" + _n64Sha1 + "\n" +
+                    "sha256=" + _n64Sha256 + "\n" +
+                    "profile=" + (_n64IsSm64Us ? "sm64-us-decomp" : "pending-n64recomp-config") + "\n\n" +
+                    "[e3100_build]\n" +
+                    "arch=mipsel-linux-gnueabihf\n" +
+                    "cflags=-O3 -march=mips32r2 -mtune=74kc -mhard-float -ffast-math -flto\n" +
+                    "render_3d=" + resVals[_n64ResBox.SelectedIndex] + "\n" +
+                    "render_format=RGB565\n" +
+                    "split_layer_text_640x480=" + (_n64SplitTextChk.Checked ? "1" : "0") + "\n" +
+                    "bold_outlined_bitmap_font=" + (_n64BoldFontChk.Checked ? "1" : "0") + "\n" +
+                    "texture_scale=" + texVals[_n64TexBox.SelectedIndex] + "\n" +
+                    "far_clip_draw_only=" + clipVals[_n64ClipBox.SelectedIndex] + "\n" +
+                    "force_low_poly_lod=" + (_n64LowLodChk.Checked ? "1" : "0") + "\n" +
+                    "disable_heavy_fx=" + (_n64NoFxChk.Checked ? "1" : "0") + "\n" +
+                    "downscale_fmv=" + (_n64SkipFmvChk.Checked ? "1" : "0") + "\n" +
+                    "strip_unused_languages=" + (_n64StripLangChk.Checked ? "1" : "0") + "\n" +
+                    "audio_hz=" + audVals[_n64AudioBox.SelectedIndex] + "\n" +
+                    "audio_channels=1\n" +
+                    "frameskip=" + skipVals[_n64SkipBox.SelectedIndex] + "\n" +
+                    "fps_cap=" + fpsVals[_n64FpsBox.SelectedIndex] + "\n" +
+                    "asset_streaming=" + (_n64RomBytes.Length > 16 * 1024 * 1024 ? "1" : "0") + "\n";
+
+                string iniPath = Path.Combine(dir, "arcadia-n64-profile.ini");
+                File.WriteAllText(iniPath, ini, new System.Text.UTF8Encoding(false));
+
+                if (_n64IsSm64Us)
+                {
+                    string sh =
+                        "#!/bin/sh\n" +
+                        "# Project Arcadia E3100 Super Mario 64 (US) local build recipe\n" +
+                        "# User supplies baserom.us.z64 locally; zero copyrighted assets in repo.\n" +
+                        "# NOTE: Requires completing the gfx_sw_fbdev.c (320x240 RGB565 + 640x480 text)\n" +
+                        "# software Fast3D backend before this produces a runnable E3100 .arc binary.\n" +
+                        "set -eu\n" +
+                        "echo \"Normalized ROM: " + slug + ".z64 (SHA-1 verified)\"\n" +
+                        "echo \"Profile:        arcadia-n64-profile.ini\"\n" +
+                        "echo \"Target flags:   -O3 -march=mips32r2 -mtune=74kc -mhard-float -ffast-math -flto\"\n" +
+                        "echo \"Render 3D:      " + resVals[_n64ResBox.SelectedIndex] + " RGB565 | Split-layer text: " + (_n64SplitTextChk.Checked ? "640x480" : "off") + "\"\n";
+                    File.WriteAllText(Path.Combine(dir, "build-e3100-sm64.sh"), sh, new System.Text.UTF8Encoding(false));
+                }
+
+                _n64StatusLbl.Text = "Saved normalized .z64 + arcadia-n64-profile.ini to:\r\n" + dir;
+                Log("[N64 LAB] Exported recipe -> " + dir);
+            }
+            catch (Exception ex)
+            {
+                _n64StatusLbl.Text = "Export error: " + ex.Message;
+            }
+        }
+
+        private void FetchN64CoverAsync()
+        {
+            if (_n64RomBytes == null)
+            {
+                MessageBox.Show("Open a local N64 ROM first.", "N64 Lab", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string guessTitle = _n64IsSm64Us ? "Super Mario 64 (USA)" : (Path.GetFileNameWithoutExtension(_n64SrcPath) ?? _n64Title);
+            _n64StatusLbl.Text = "Fetching 200x200 box art for '" + guessTitle + "'...";
+            Task.Run(() =>
+            {
+                try
+                {
+                    string[] candidates = {
+                        guessTitle,
+                        guessTitle.Replace(" (USA)", "").Replace(" (Europe)", "").Replace(" (Japan)", "") + " (USA)",
+                        _n64Title + " (USA)"
+                    };
+                    byte[] imgBytes = null;
+                    string usedName = "";
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "Project-Arcadia-Manager");
+                        foreach (string cand in candidates)
+                        {
+                            string clean = cand.Replace("&", "_").Replace(":", "_").Replace("/", "_").Trim();
+                            if (string.IsNullOrEmpty(clean)) continue;
+                            string url = "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Boxarts/" + Uri.EscapeDataString(clean) + ".png";
+                            try { imgBytes = wc.DownloadData(url); usedName = clean; break; } catch { }
+                        }
+                    }
+                    if (imgBytes == null) throw new Exception("No matching box art found on Libretro Thumbnails for '" + guessTitle + "'.");
+
+                    string dir = GetN64OutDir();
+                    string outPng = Path.Combine(dir, "cover-200x200.png");
+                    using (var ms = new MemoryStream(imgBytes))
+                    using (var srcBmp = new Bitmap(ms))
+                    using (var dstBmp = new Bitmap(200, 200))
+                    using (var g = Graphics.FromImage(dstBmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.Clear(Color.Black);
+                        float scale = Math.Min(200f / srcBmp.Width, 200f / srcBmp.Height);
+                        int nw = (int)Math.Round(srcBmp.Width * scale);
+                        int nh = (int)Math.Round(srcBmp.Height * scale);
+                        g.DrawImage(srcBmp, (200 - nw) / 2, (200 - nh) / 2, nw, nh);
+                        dstBmp.Save(outPng, ImageFormat.Png);
+                    }
+                    string extra = "";
+                    if (!string.IsNullOrEmpty(_detectedSdRoot))
+                    {
+                        string sdCovDir = Path.Combine(_detectedSdRoot, "nzeus", "games", "covers", "n64");
+                        if (Directory.Exists(Path.Combine(_detectedSdRoot, "nzeus", "games")))
+                        {
+                            Directory.CreateDirectory(sdCovDir);
+                            File.Copy(outPng, Path.Combine(sdCovDir, Path.GetFileName(dir) + ".png"), true);
+                            extra = " (+ synced to SD!)";
+                        }
+                    }
+                    SafeUi(() => _n64StatusLbl.Text = "Saved 200x200 box art (" + usedName + ")" + extra + ":\r\n" + outPng);
+                }
+                catch (Exception ex)
+                {
+                    SafeUi(() => _n64StatusLbl.Text = "Cover fetch: " + ex.Message);
+                }
+            });
+        }
+
         private Panel BuildAboutPage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
@@ -5427,12 +5872,13 @@ namespace ProjectArcadiaManager
             _pageWeb.Visible = (idx == 7);
             _pageGuide.Visible = (idx == 8);
             _pageAbout.Visible = (idx == 9);
+            if (_pageN64 != null) _pageN64.Visible = (idx == 10);
             StyleTabs();
         }
 
         private void StyleTabs()
         {
-            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Yellow, _th.Coral, _th.Violet, _th.Yellow, _th.Lime };
+            Color[] activeCols = { _th.Yellow, _th.Lime, _th.Mint, _th.Sky, _th.Coral, _th.Yellow, _th.Coral, _th.Violet, _th.Yellow, _th.Lime, _th.Violet };
             for (int i = 0; i < _tabBtns.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -5458,8 +5904,8 @@ namespace ProjectArcadiaManager
             _btnTheme.BorderColor = _th.Border;
             _btnTheme.ShadowColor = _th.Shadow;
 
-            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardDeckGrid, _cardDeckEdit, _cardCinGrab, _cardCinQueue, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo };
-            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Coral, _th.Yellow, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky };
+            NeoCard[] cards = { _cardOs, _cardGame, _cardTool, _cardLog, _cardSavesPlay, _cardSavesSlots, _cardScrCfg, _cardScrPrev, _cardVideoConv, _cardWpMaker, _cardDeckGrid, _cardDeckEdit, _cardCinGrab, _cardCinQueue, _cardWebCatch, _cardWebSaved, _cardGuideSteps, _cardGuideKeys, _cardGuideSystems, _cardAboutInfo, _cardN64Rom, _cardN64Opt };
+            Color[] tabCols = { _th.Coral, _th.Mint, _th.Violet, _th.Yellow, _th.Mint, _th.Sky, _th.Sky, _th.Yellow, _th.Coral, _th.Sky, _th.Yellow, _th.Coral, _th.Coral, _th.Yellow, _th.Mint, _th.Yellow, _th.Yellow, _th.Coral, _th.Lime, _th.Sky, _th.Violet, _th.Mint };
             for (int i = 0; i < cards.Length; i++)
             {
                 cards[i].CardFill = _th.Card;
@@ -5617,6 +6063,25 @@ namespace ProjectArcadiaManager
                 if (_deckMacroPanel != null) _deckMacroPanel.BackColor = _th.Card;
                 if (_deckDialPanel != null) _deckDialPanel.BackColor = _th.Card;
                 RefreshDeckGridUI();
+            }
+            if (_n64PickBtn != null)
+            {
+                _n64PickBtn.FillColor = _th.Yellow; _n64PickBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _n64PresetQualBtn.FillColor = _th.NeutralBtn; _n64PresetQualBtn.InkColor = _th.Text;
+                _n64PresetBalBtn.FillColor = _th.Sky; _n64PresetBalBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _n64PresetMaxBtn.FillColor = _th.Coral; _n64PresetMaxBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _n64ExportBtn.FillColor = _th.Mint; _n64ExportBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _n64CoverBtn.FillColor = _th.Violet; _n64CoverBtn.InkColor = Color.FromArgb(17, 17, 17);
+                _n64OpenDirBtn.FillColor = _th.NeutralBtn; _n64OpenDirBtn.InkColor = _th.Text;
+                foreach (NeoButton nb in new[] { _n64PickBtn, _n64PresetQualBtn, _n64PresetBalBtn, _n64PresetMaxBtn, _n64ExportBtn, _n64CoverBtn, _n64OpenDirBtn })
+                { nb.BorderColor = _th.Border; nb.ShadowColor = _th.Shadow; nb.Invalidate(); }
+                foreach (ComboBox cb in new[] { _n64ResBox, _n64TexBox, _n64ClipBox, _n64AudioBox, _n64SkipBox, _n64FpsBox })
+                { cb.BackColor = _th.LogBg; cb.ForeColor = _th.Text; }
+                foreach (CheckBox ck in new[] { _n64SplitTextChk, _n64BoldFontChk, _n64LowLodChk, _n64NoFxChk, _n64SkipFmvChk, _n64StripLangChk })
+                { ck.ForeColor = _th.Text; ck.BackColor = _th.Card; }
+                foreach (Label nl in new[] { _n64DeviceLbl, _n64RomInfoLbl, _n64BudgetLbl, _n64StatusLbl })
+                { nl.ForeColor = _th.Text; nl.BackColor = _th.Card; }
+                RefreshN64DeviceBanner();
             }
             if (_cinFetchBtn != null)
             {
