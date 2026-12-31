@@ -1,11 +1,11 @@
 # Native Port / N64 ROM Builder Architecture (HiChip E3100)
 
-Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, audio, or prebuilt commercial game binaries. Instead, the **N64 LAB** tab in **Project Arcadia Manager (`v2.1.7.9`)** implements a **toggle-free 3-step client-side workflow** where the user supplies their own legally dumped ROM on Windows:
+Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, audio, or prebuilt commercial game binaries. Instead, the **N64 LAB** tab in **Project Arcadia Manager (`v2.2.0`)** implements a **toggle-free 3-step client-side workflow** where the user supplies their own legally dumped ROM on Windows:
 1. **Pick Local N64 ROM** (`.z64` / `.v64` / `.n64` / `.zip`, normalized & SHA-1/256 verified offline)
 2. **Prepare + Cover** (automatically locks **maximum E3100 optimizations**, writes `.z64` + `arcadia-n64-profile.ini` + `build-e3100-sm64.sh` for SM64 US, and fetches `200×200` box art)
 3. **Sync to SD Card** (copies cover to `covers\n64\` and prepared files to `roms\n64-lab\<slug>\`)
 
-## What Is Live Today (`v2.1.7.9`)
+## What Is Live Today (`v2.2.0`)
 - **Local ROM Inspector & Byte-Order Normalizer:** Opens `.z64`, `.v64`, `.n64`, or `.zip` locally (zero upload), converts byte order to canonical big-endian `.z64`, parses header title / game code / region / revision / CRC1-CRC2, and computes SHA-1 & SHA-256.
 - **Verified Profile Check:** Matches `Super Mario 64 (USA)` (SHA-1 `9bef1128717f958171a4afac3ed78ee2bb4e86ce`) and reports any other ROM honestly as awaiting a per-game `N64Recomp` / decomp config.
 - **Locked Maximum E3100 Optimizations (no user toggles):**

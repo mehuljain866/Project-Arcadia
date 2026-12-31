@@ -1,8 +1,8 @@
 Source code & provenance for Project Arcadia (GNU GPLv3)
 ========================================================
 
-Released OS image (HiChip E3100): v2.1.5 (nzdata.img in v2.0)
-Windows Manager release:          v2.1.7.9
+Released OS image (HiChip E3100): v2.2.0 (nzdata.img in v2.0; v2.1.5 pinned)
+Windows Manager release:          v2.2.0
 
 Core Project Arcadia sources:
 - Frontend, Windows Manager, platform HAL, native C games, USB HID/display tools,
