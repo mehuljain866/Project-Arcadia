@@ -10,16 +10,16 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 - **Upstream credits:** builds upon `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip` (Project Arcadia is Mehul Jain's independent open-source OS frontend, Manager, and multi-SoC overlay project).
 
 ## Hardware Support Matrix
-- **R36S V2.7 clone** (`E3100 / HC16xx / mipsel / 128 MB`): Full OS, **Latest v2.2.3 (HW-TESTED v2.1.5 base)**.
+- **R36S V2.7 clone (stock H.OS v1.2 / v2.7)** (`E3100 / HC16xx / mipsel / 128 MB`): Full OS, **Latest v2.2.3 (HW-TESTED v2.1.5 base)**.
 - **Data Frog SF3000 / DataFrog SF3000** (`HC16xx / C3100 / E3100 / mipsel / 128 MB class`): Dedicated `linux-hichip` SF3000 kernel workflow (`sf3000_defconfig` + `gc9503x-dsi-480x854` `rotation=90`), dynamic `4:3` aspect-fit scaling in `arcadia-home` for `854x480` panels, and open-MBR spare-card installer (`ports/r36s-hichip/install-sf3000.bat`). Experimental — do not blind-flash V2.7 `advapi32.dll` or scramble sector 0.
 - **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), **EXPERIMENTAL**.
 - **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, **VM-VERIFIED (hardware test pending)**.
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.
 - **RK3566 handhelds** (`RK3566 / aarch64 / 1-2 GB`): **PLANNED**.
-- **Other H.OS / HC16xx variants** (`H.OS v1.2`, `v3.0`, `GB350`, `SF3000 HD` / `SF3000HD`, `SF3100`, `SF3500`, `R36HD`): **NOT VERIFIED** — panel/button/HDMI/bootloader wiring varies; always back up stock SD and check open vs scrambled MBR on a spare card first.
+- **Other H.OS / HC16xx variants** (`H.OS v3.0`, `GB350`, `SF3000 HD` / `SF3000HD`, `SF3100`, `SF3500`, `R36HD`): **NOT VERIFIED** — panel/button/HDMI/bootloader wiring varies; always back up stock SD and check open vs scrambled MBR on a spare card first.
 
 ## R36S MIPS / GB350 Clone Guide (When ArkOS / arkos4clone / dArkOSRE Fail)
-- ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `H.OS / H-OS / HOS v1.2, v2.6, v2.7, or v3.0` in Settings). Always back up the stock SD first and check whether the card uses an open MBR (V2.6) or scrambled ChaCha20 bootloader (V2.7) before testing `v1.2` / `v3.0` boards on a spare card.
+- ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `H.OS / H-OS / HOS v1.2, v2.6, v2.7, or v3.0` in Settings). R36S V2.7 units shipping with stock `H.OS v1.2` / `v2.7` are HW-tested; always back up the stock SD first before testing `v3.0` on a spare card.
 - **Can a 128 MB MIPS clone run a Switch-style UI?** Yes. Project Arcadia (Arcadia OS) by Mehul Jain renders its Switch-inspired UI in pure C directly onto `/dev/fb0` inside 128 MB RAM (no EmulationStation overhead).
 - **Key features:** Standalone Debian 12 + pure-C Switch-style OS (`v2.2.3`, `v2.1.5` HW-tested base pinned) on R36S V2.7 clones (with Data Frog SF3000 `854x480` dynamic aspect-fit + open-MBR installer and R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, live USB mirror, **N64 LAB** (client-side ROM prep + pure-C99 software Fast3D backend), and Manager `v2.2.3`.
 - Full guide (EN): [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
