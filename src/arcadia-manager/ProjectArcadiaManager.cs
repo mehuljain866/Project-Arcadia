@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.6")]
-[assembly: AssemblyFileVersion("2.1.7.6")]
-[assembly: AssemblyInformationalVersion("2.1.7.6")]
+[assembly: AssemblyVersion("2.1.7.7")]
+[assembly: AssemblyFileVersion("2.1.7.7")]
+[assembly: AssemblyInformationalVersion("2.1.7.7")]
 
 namespace ProjectArcadiaManager
 {
@@ -339,6 +339,8 @@ namespace ProjectArcadiaManager
         private bool _n64IsSm64Us = false;
         private Label _n64DeviceLbl, _n64RomInfoLbl, _n64BudgetLbl, _n64StatusLbl, _n64MaxOptLbl;
         private NeoButton _n64PickBtn, _n64PrepareBtn, _n64SyncBtn, _n64OpenDirBtn;
+        private ProgressBar _n64ProgBar;
+        private RichTextBox _n64TermBox;
 
         // Offline Cinema / ArcadiaFlix state (saved to games\cinema\, never videos\)
         private string _ytDlpPath = "";
@@ -5407,37 +5409,44 @@ namespace ProjectArcadiaManager
             _cardN64Opt = new NeoCard { HeaderText = "LOCKED MAXIMUM E3100 OPTIMIZATIONS", Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0), Padding = new Padding(14, 42, 14, 14) };
             _n64MaxOptLbl = new Label
             {
-                Location = new Point(16, 48), Size = new Size(458, 492),
-                Font = new Font("Consolas", 8.5f, FontStyle.Regular),
+                Location = new Point(16, 46), Size = new Size(458, 304),
+                Font = new Font("Consolas", 7.9f, FontStyle.Regular),
                 Text =
-                    "Every build recipe automatically applies ALL E3100 optimizations\r\n" +
-                    "(no toggles — maximum chance of running on 128 MB single-core MIPS):\r\n\r\n" +
+                    "All E3100 optimizations locked ON (no toggles — max speed on 128 MB MIPS):\r\n\r\n" +
                     "  [ON] 3D render:      240x180 RGB565 (7.1x fewer px vs 640x480)\r\n" +
-                    "  [ON] Split-layer UI: 2D HUD & dialogue drawn at NATIVE 640x480\r\n" +
+                    "  [ON] Split-layer UI: 2D HUD & dialogue at NATIVE 640x480\r\n" +
                     "  [ON] Text font:      Bold 1px-outlined bitmap font (crisp text)\r\n" +
-                    "  [ON] Textures:       Quarter-scale 16x16 RGB565 (PC-shrunk,\r\n" +
-                    "                       zero runtime decompression overhead)\r\n" +
-                    "  [ON] Far-clip dist:  50% draw-only clipping (keeps collision &\r\n" +
-                    "                       triggers intact so games can't soft-lock)\r\n" +
+                    "  [ON] Textures:       Quarter 16x16 RGB565 (PC-shrunk, zero decode)\r\n" +
+                    "  [ON] Far-clip dist:  50% draw-only (collision & logic stay intact)\r\n" +
                     "  [ON] Models/LOD:     Force lowest-poly LOD meshes up close\r\n" +
-                    "  [ON] Effects:        No shadows, AA, bilinear, fog, or persp div\r\n" +
+                    "  [ON] Effects:        No shadows, AA, bilinear, fog or persp div\r\n" +
                     "  [ON] Cutscenes/FMV:  320x240 15fps / skip optional intros\r\n" +
                     "  [ON] Asset strip:    Drop unused languages, audio & mipmaps\r\n" +
                     "  [ON] Audio:          11 kHz mono (pre-resampled, integer mixer)\r\n" +
-                    "  [ON] Frameskip:      Auto (max skip 2) on decoupled audio clock\r\n" +
-                    "  [ON] FPS cap:        20 FPS target (steady real-time logic tick)\r\n" +
-                    "  [ON] Compiler:       -O3 -march=mips32r2 -mtune=74kc -flto\r\n" +
+                    "  [ON] Frameskip:      Auto (max skip 2), decoupled audio clock\r\n" +
+                    "  [ON] FPS / Compile:  20 FPS cap | -O3 -march=mips32r2 -mtune=74kc\r\n" +
                     "  [ON] Memory:         SD asset streaming when ROM > 16 MB\r\n\r\n" +
-                    "LIMITATIONS (v2.1.7.6 — HONEST STATUS):\r\n" +
-                    "  - Standard N64 emulation won't run at speed on E3100 (no GPU;\r\n" +
-                    "    even RG350 with a GPU gets ~3-8 FPS).\r\n" +
-                    "  - This tab prepares, verifies, shrinks config, fetches box art,\r\n" +
-                    "    and syncs prepared files to SD. Compiling a runnable .arc\r\n" +
-                    "    still requires completing gfx_sw_fbdev.c (software Fast3D)\r\n" +
-                    "    and per-game decomp/N64Recomp configs.\r\n" +
-                    "  - For RK3326 / A33 (hardware GPU), use STORE -> Emulators."
+                    "LIMITATIONS (v2.1.7.7): Prepares, verifies, fetches cover & syncs to\r\n" +
+                    "SD. Runnable .arc build still awaits gfx_sw_fbdev.c (software Fast3D)\r\n" +
+                    "+ per-game decomp/N64Recomp configs. Use STORE on RK3326/A33."
+            };
+            _n64ProgBar = new ProgressBar
+            {
+                Location = new Point(16, 356), Size = new Size(458, 18),
+                Minimum = 0, Maximum = 100, Value = 0, Style = ProgressBarStyle.Continuous
+            };
+            _n64TermBox = new RichTextBox
+            {
+                Location = new Point(16, 380), Size = new Size(458, 162),
+                ReadOnly = true, BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Consolas", 8.0f, FontStyle.Regular),
+                BackColor = Color.FromArgb(14, 17, 22),
+                ForeColor = Color.FromArgb(134, 239, 172),
+                Text = "[ready] N64 LAB pipeline initialized (local-only, offline).\n"
             };
             _cardN64Opt.Controls.Add(_n64MaxOptLbl);
+            _cardN64Opt.Controls.Add(_n64ProgBar);
+            _cardN64Opt.Controls.Add(_n64TermBox);
 
             split.Controls.Add(_cardN64Rom, 0, 0);
             split.Controls.Add(_cardN64Opt, 1, 0);
@@ -5474,6 +5483,22 @@ namespace ProjectArcadiaManager
             return sb.ToString();
         }
 
+        private void N64Log(string line, int progress = -1)
+        {
+            Action apply = () =>
+            {
+                if (_n64ProgBar != null && progress >= 0)
+                    _n64ProgBar.Value = Math.Max(0, Math.Min(100, progress));
+                if (_n64TermBox != null)
+                {
+                    _n64TermBox.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line + "\n");
+                    _n64TermBox.SelectionStart = _n64TermBox.TextLength;
+                    _n64TermBox.ScrollToCaret();
+                }
+            };
+            if (InvokeRequired) SafeUi(apply); else apply();
+        }
+
         private void PickAndInspectN64Rom()
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
@@ -5483,6 +5508,7 @@ namespace ProjectArcadiaManager
                 if (ofd.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
+                    N64Log("Opening: " + Path.GetFileName(ofd.FileName), 10);
                     byte[] raw = null;
                     string ext = Path.GetExtension(ofd.FileName).ToLowerInvariant();
                     if (ext == ".zip")
@@ -5510,6 +5536,7 @@ namespace ProjectArcadiaManager
                     if (raw.Length < 0x1000) throw new Exception("File is too small to be an N64 ROM.");
 
                     // Detect endianness & normalize in-place to canonical Big-Endian .z64
+                    N64Log("Read " + (raw.Length / (1024.0 * 1024.0)).ToString("0.00") + " MB. Checking byte order...", 35);
                     if (raw[0] == 0x80 && raw[1] == 0x37 && raw[2] == 0x12 && raw[3] == 0x40)
                     {
                         _n64Fmt = "Big-Endian (.z64 — native)";
@@ -5543,6 +5570,8 @@ namespace ProjectArcadiaManager
                     char regCh = (char)raw[0x3E];
                     _n64Region = regCh == 'E' ? "USA (NTSC)" : (regCh == 'J' ? "Japan (NTSC)" : (regCh == 'P' ? "Europe (PAL)" : ("0x" + raw[0x3E].ToString("X2"))));
                     _n64RomVer = raw[0x3F];
+                    N64Log("Format: " + _n64Fmt + " | Header: " + _n64Title + " (" + _n64Code + ")", 60);
+                    N64Log("Computing SHA-1 and SHA-256...", 80);
                     using (var s1 = System.Security.Cryptography.SHA1.Create()) _n64Sha1 = BytesToHex(s1.ComputeHash(raw));
                     using (var s2 = System.Security.Cryptography.SHA256.Create()) _n64Sha256 = BytesToHex(s2.ComputeHash(raw));
                     _n64IsSm64Us = (_n64Sha1 == "9bef1128717f958171a4afac3ed78ee2bb4e86ce");
@@ -5559,8 +5588,10 @@ namespace ProjectArcadiaManager
                         "SHA-1:    " + _n64Sha1 + "\r\n" +
                         "SHA-256:  " + _n64Sha256.Substring(0, 32) + "...\r\n\r\n" +
                         compat;
-                    _n64StatusLbl.Text = "Status: ROM loaded locally (" + _n64Title + "). Click EXPORT to save normalized .z64 + E3100 recipe.";
+                    _n64StatusLbl.Text = "Status: ROM loaded locally (" + _n64Title + "). Click [2. PREPARE + COVER].";
                     UpdateN64Budget();
+                    N64Log("Verified SHA-1: " + _n64Sha1, 100);
+                    N64Log(_n64IsSm64Us ? "Match: Super Mario 64 (US) sm64-port recipe ready." : "No decomp/recomp profile yet for " + _n64Code + " (max-opt recipe & cover ready).", 100);
                     Log("[N64 LAB] Inspected " + _n64Title + " (" + _n64Code + "), SHA-1=" + _n64Sha1);
                 }
                 catch (Exception ex)
@@ -5595,7 +5626,9 @@ namespace ProjectArcadiaManager
                 string dir = GetN64OutDir();
                 string slug = Path.GetFileName(dir);
                 string z64Path = Path.Combine(dir, slug + ".z64");
+                N64Log("Writing normalized .z64 -> " + slug + ".z64", 20);
                 File.WriteAllBytes(z64Path, _n64RomBytes);
+                N64Log("Generating max-opt arcadia-n64-profile.ini (240x180 + 640x480 text)...", 45);
 
                 string ini =
                     "[rom]\n" +
@@ -5629,6 +5662,7 @@ namespace ProjectArcadiaManager
 
                 string iniPath = Path.Combine(dir, "arcadia-n64-profile.ini");
                 File.WriteAllText(iniPath, ini, new System.Text.UTF8Encoding(false));
+                N64Log("Wrote arcadia-n64-profile.ini", 60);
 
                 if (_n64IsSm64Us)
                 {
@@ -5677,8 +5711,10 @@ namespace ProjectArcadiaManager
                 string slug = Path.GetFileName(_n64OutDir);
                 string dstDir = Path.Combine(_detectedSdRoot, "nzeus", "games", "roms", "n64-lab", slug);
                 Directory.CreateDirectory(dstDir);
+                string[] files = Directory.GetFiles(_n64OutDir);
                 int copied = 0;
-                foreach (string f in Directory.GetFiles(_n64OutDir))
+                N64Log("Syncing " + files.Length + " file(s) to SD card (" + _detectedSdRoot + ")...", 10);
+                foreach (string f in files)
                 {
                     string name = Path.GetFileName(f);
                     if (name == "cover-200x200.png")
@@ -5686,14 +5722,17 @@ namespace ProjectArcadiaManager
                         string covDir = Path.Combine(_detectedSdRoot, "nzeus", "games", "covers", "n64");
                         Directory.CreateDirectory(covDir);
                         File.Copy(f, Path.Combine(covDir, slug + ".png"), true);
+                        N64Log("  -> covers\\n64\\" + slug + ".png", 10 + (int)(85.0 * (copied + 1) / Math.Max(1, files.Length)));
                     }
                     else
                     {
                         File.Copy(f, Path.Combine(dstDir, name), true);
+                        N64Log("  -> roms\\n64-lab\\" + slug + "\\" + name, 10 + (int)(85.0 * (copied + 1) / Math.Max(1, files.Length)));
                     }
                     copied++;
                 }
                 _n64StatusLbl.Text = "Synced " + copied + " prepared file(s) to SD (n64-lab\\" + slug + "\\).\r\nNote: runnable .arc compiler backend is still pending.";
+                N64Log("Sync complete (" + copied + " file(s)).", 100);
                 Log("[N64 LAB] Synced " + copied + " file(s) -> " + dstDir);
             }
             catch (Exception ex)
@@ -5711,6 +5750,7 @@ namespace ProjectArcadiaManager
             }
             string guessTitle = _n64IsSm64Us ? "Super Mario 64 (USA)" : (Path.GetFileNameWithoutExtension(_n64SrcPath) ?? _n64Title);
             _n64StatusLbl.Text = "Fetching 200x200 box art for '" + guessTitle + "'...";
+            N64Log("Querying Libretro Thumbnails for '" + guessTitle + "'...", 75);
             Task.Run(() =>
             {
                 try
@@ -5762,10 +5802,12 @@ namespace ProjectArcadiaManager
                         }
                     }
                     SafeUi(() => _n64StatusLbl.Text = "Saved 200x200 box art (" + usedName + ")" + extra + ":\r\n" + outPng);
+                    N64Log("Saved 200x200 cover (" + usedName + ")" + extra, 100);
                 }
                 catch (Exception ex)
                 {
                     SafeUi(() => _n64StatusLbl.Text = "Cover fetch: " + ex.Message);
+                    N64Log("Cover fetch note: " + ex.Message, 100);
                 }
             });
         }
@@ -6046,6 +6088,11 @@ namespace ProjectArcadiaManager
                 { nb.BorderColor = _th.Border; nb.ShadowColor = _th.Shadow; nb.Invalidate(); }
                 foreach (Label nl in new[] { _n64DeviceLbl, _n64RomInfoLbl, _n64BudgetLbl, _n64StatusLbl, _n64MaxOptLbl })
                 { nl.ForeColor = _th.Text; nl.BackColor = _th.Card; }
+                if (_n64TermBox != null)
+                {
+                    _n64TermBox.BackColor = Color.FromArgb(14, 17, 22);
+                    _n64TermBox.ForeColor = Color.FromArgb(134, 239, 172);
+                }
                 RefreshN64DeviceBanner();
             }
             if (_cinFetchBtn != null)
