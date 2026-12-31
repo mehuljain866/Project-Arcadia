@@ -17,7 +17,7 @@ Pick the chip inside your handheld. **Never mix files across processors.**
 | **Not sure which chip you have?** | Check your board or stock SD card | Quick ID guide | — | [How to check →](#how-to-check) |
 
 > [!WARNING]
-> **HiChip E3100, Allwinner A33, and Rockchip RK3326 are not interchangeable.** Never run HiChip boot-sector tools (`Fix Card`, `Open Card`, `Close Card`, `Restore Stock OS`) on non-HiChip SD cards. `Project.Arcadia.Manager.exe` disables incompatible actions automatically once you select your chip.
+> **HiChip E3100, Allwinner A33, and Rockchip RK3326 are not interchangeable.** Never run HiChip boot-sector tools (`Fix Card`, `Open Card`, `Close Card`, `Restore Stock OS`) on non-HiChip SD cards. **Data Frog SF3000 / GB350 owners:** your handheld shares the same HiChip `HC16xx` / `E3100` (`C3100`) MIPS kernel family (`linux-hichip`), **but** SF3000 uses an `854×480` 16:9 display and a different bootloader/board config — do **not** flash R36S V2.7's `advapi32.dll` or scramble sector 0 on an SF3000 or GB350 card. `Project.Arcadia.Manager.exe` disables incompatible actions automatically once you select your chip.
 
 ---
 

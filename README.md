@@ -25,14 +25,15 @@
 </p>
 
 <p align="center">
-  Project Arcadia is an open-source 640x480 Linux OS for R36S V2.7 (HiChip E3100) clones, with Allwinner A33 and RK3326 overlays, a pure-C frontend, a 168 KB Task Manager, and a portable Windows Manager.
+  Project Arcadia is an open-source 640x480 Linux OS for R36S V2.7 (HiChip E3100 / HC16xx) clones — same MIPS SoC family as the Data Frog SF3000 and GB350 — with Allwinner A33 and RK3326 overlays, a pure-C frontend, live USB mirror, a 168 KB Task Manager, and a portable Windows Manager.
 </p>
 
 ## At a glance
 
 | Target | Chip / Arch / RAM | How it installs | Status | Install |
 | :--- | :--- | :--- | :--- | :--- |
-| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100, `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Latest `v2.2.3`** (`v2.1.5` HW-tested base pinned) | [Install →](docs/INSTALL.md#hichip-e3100) |
+| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100 (`HC16xx`), `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Latest `v2.2.3`** (`v2.1.5` HW-tested base pinned) | [Install →](docs/INSTALL.md#hichip-e3100) |
+| **Data Frog SF3000 / GB350** | HiChip `HC16xx` / `E3100`/`C3100`, `mipsel`, 128 MB class | Same `linux-hichip` kernel family | **Not tested** (SF3000 is `854×480`; different board/bootloader) | [Notes →](ports/r36s-hichip/PORT.md#sf3000--gb350-compatibility-note) |
 | **R36S `GA36-MB` clone** | Allwinner A33, `armv7hf`, 512 MB | Overlay (`install-a33.bat` or `.sh`) | **VM-verified (512 MB Cortex-A7)**, physical test pending | [Install →](docs/INSTALL.md#allwinner-a33) |
 | **R36S / R36H** (`R36S-V12`, Panels 0–5) | Rockchip RK3326, `aarch64`, 1 GB | Overlay (`install-overlay.sh`) | Experimental, physical test pending | [Install →](docs/INSTALL.md#rockchip-rk3326) |
 | **RK3566 handhelds** | Rockchip RK3566, `aarch64`, 1–2 GB | Not started | Planned | — |

@@ -10,7 +10,8 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 - **Upstream credits:** builds upon `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip` (Project Arcadia is Mehul Jain's independent open-source OS frontend, Manager, and multi-SoC overlay project).
 
 ## Hardware Support Matrix
-- **R36S V2.7 clone** (`E3100 / mipsel / 128 MB`): Full OS, **HW-TESTED v2.1.5**.
+- **R36S V2.7 clone** (`E3100 / HC16xx / mipsel / 128 MB`): Full OS, **Latest v2.2.3 (HW-TESTED v2.1.5 base)**.
+- **Data Frog SF3000 / GB350** (`HC16xx / E3100 / C3100 / mipsel / 128 MB class`): Same `linux-hichip` kernel family — **not tested** (SF3000 has an `854x480` 16:9 screen and different board/bootloader; do not blind-flash V2.7 `advapi32.dll`).
 - **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), **EXPERIMENTAL**.
 - **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, **VM-VERIFIED (hardware test pending)**.
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.

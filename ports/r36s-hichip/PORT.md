@@ -25,6 +25,12 @@
   - Install onto a **spare blank FAT32 SD card** using [`install-v26.bat`](install-v26.bat) / [`install-v26.ps1`](install-v26.ps1) (reads your V2.6 stock `cubegm/Bubbles.scr` read-only, leaves MBR unscrambled, writes `nzeus/v26-card` so `Close-R36sCard` never scrambles it).
   - `ArcadiaCard.psm1` still refuses to install V2.7's ChaCha20-wrapped `advapi32.dll` onto a plain V2.6 card. Do **not** mix `X7Game`'s `kernel.uImage` with Arcadia's `nzroot.img` (different root partition layout).
 
+## SF3000 / GB350 Compatibility Note
+- **Same SoC family:** The **Data Frog SF3000** (`HC16xx` / `C3100` / `E3100`, MIPS 74K-class, 128 MB real RAM despite some marketing claiming "2 GB") and **GB350** share the same HiChip `HC16xx` architecture — in fact, Project Arcadia's upstream kernel ([`SiarheiVolkau/linux-hichip`](https://github.com/SiarheiVolkau/linux-hichip)) originally targeted the SF3000.
+- **Not directly tested / do not blind-flash V2.7 files:**
+  - **Display mismatch:** SF3000 uses a 4.5" **`854×480`** (16:9) IPS panel; `arcadia-home` currently targets a fixed **`640×480`** (4:3) framebuffer layout.
+  - **Different board / boot files:** SF3000 and GB350 use different board init, button wiring, and bootloaders than R36S V2.7's ChaCha20-wrapped `advapi32.dll` and XOR-scrambled sector 0. Do **not** run V2.7 boot-sector scrambling on SF3000/GB350 cards.
+
 ## Vulkan & Streaming Notes (Honest Limits)
 - **Vulkan:** Not supported (no GPU hardware on HiChip E3100; pure software `/dev/fb0` rendering).
 - **Wired PC streaming:** Use Arcadia's built-in **PC 2nd Screen** (`arcadia-screen` TCP `:7474` via Project Arcadia Manager) — zero H.264 decode overhead over USB-C.
