@@ -16,6 +16,7 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 - **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, **VM-VERIFIED (hardware test pending)**.
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.
 - **RK3566 handhelds** (`RK3566 / aarch64 / 1-2 GB`): **PLANNED**.
+- **Other H.OS / HC16xx variants** (`H.OS v1.2`, `v3.0`, `GB350`, `SF3000 HD` / `SF3000HD`, `SF3100`, `SF3500`, `R36HD`): **NOT VERIFIED** — panel/button/HDMI/bootloader wiring varies; always back up stock SD and check open vs scrambled MBR on a spare card first.
 
 ## R36S MIPS / GB350 Clone Guide (When ArkOS / arkos4clone / dArkOSRE Fail)
 - ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `H.OS / H-OS / HOS v1.2, v2.6, v2.7, or v3.0` in Settings). Always back up the stock SD first and check whether the card uses an open MBR (V2.6) or scrambled ChaCha20 bootloader (V2.7) before testing `v1.2` / `v3.0` boards on a spare card.
