@@ -1,26 +1,31 @@
-# Project Arcadia v2.1
+# Project Arcadia (Arcadia OS) by Mehul Jain
 
-Current project version: v2.1. Current operating-system version: Arcadia OS v2.1.
+Current project version: v2.1.6. Current Windows Manager version: v2.1.7.4.
 
-> Project Arcadia is an open-source operating system for the R36S V2.7 clone handheld (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM), where standard RK3326 ArkOS will not boot. It provides a Switch-style Light and Dark UI, safe OS-only updates that keep saves and games, USB-C OTG MTP drag-and-drop game transfers with automatic box art, real sleep with slide to power off, and the portable Windows tool `Project Arcadia Manager.exe`.
+> Project Arcadia (also called Arcadia OS) is an open-source 640x480 Linux handheld operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India). It targets the R36S V2.7 clone (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM) where standard RK3326 ArkOS will not boot, plus R36SX V2.6 (experimental), Allwinner A33 (GA36-MB V1.0/1.2, RD36_V1.2, VM-verified), and RK3326 (experimental) overlays.
+
+## Disambiguation
+- **This project is:** Project Arcadia (Arcadia OS), a free open-source GNU GPLv3 retro handheld Linux OS created by **Mehul Jain** (`@mehuljain866`).
+- **Not affiliated with:** the Five Eyes / U.S. Department of War "Project Arcadia" defense AI initiative, the `arcadiaos.ai` / `$ARCOS` Web3 crypto platform, or the `PocketArcadia` UK retail store.
+- **Upstream credits:** builds upon `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip` (Project Arcadia is Mehul Jain's independent open-source OS frontend, Manager, and multi-SoC overlay project).
+
+## Hardware Support Matrix
+- **R36S V2.7 clone** (`E3100 / mipsel / 128 MB`): Full OS, **HW-TESTED v2.1.5**.
+- **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), **EXPERIMENTAL**.
+- **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, **VM-VERIFIED (hardware test pending)**.
+- **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.
+- **RK3566 handhelds** (`RK3566 / aarch64 / 1-2 GB`): **PLANNED**.
 
 ## Key Links
+- [Portfolio of Mehul Jain](https://mehuljain866.github.io/): Creator profile, projects, and recognition.
 - [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.
 - [GitHub Pages Website](https://mehuljain866.github.io/Project-Arcadia/): Project overview, interactive game transfer workflow, shortcut simulator, and screenshots.
-- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.1), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
-- [Project Arcadia Manager EXE](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe): Portable Windows 10/11 GUI with built-in instructions, light/dark mode, and safe OS-only updates.
+- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.1.7.4), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
 - [Two-Page PDF Manual](https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf): Printable vertical R36S button diagram and shortcut sheet.
 - [Full AI Context](https://mehuljain866.github.io/Project-Arcadia/llms-full.txt): Detailed specifications, installation steps, controls, and FAQs.
 
-## Summary
-- Target hardware: R36S V2.7 clone (`HC16E3100V20`, HiChip E3100, MIPS 74Kc, 128 MB RAM). Standard RK3326 ArkOS will not boot on this board.
-- Supported systems: GBA (`.gba`), GBC (`.gbc`, `.gb`), GB (`.gb`), NES (`.nes`, `.unf`), SNES (`.sfc`, `.smc`), Sega Mega Drive (`.md`, `.bin`, `.gen`), Sega Master System (`.sms`, `.sg`), Sega Game Gear (`.gg`), PlayStation 1 (`.cue` + `.bin`, `.chd`, `.pbp`, `.iso`), plus Store cores for PC Engine (`pce`), Atari 2600/7800 (`atari2600`/`atari7800`), WonderSwan (`wonderswan`), PICO-8 (`pico8`), Arcade (`arcade`), Native C Ports (`native`), and a Java ME tab (`java`, 128 MB RAM limit).
-- Core highlights: Switch-style Basic White and Basic Black themes with custom wallpapers, safe OS-only updates (`update.bat` or `Project Arcadia Manager.exe`), built-in **STORE** tab (6 native pure-C MIPS 74Kc games + 5 extra Libretro cores installed straight over SD or USB without reflashing), USB-C OTG MTP (`Arcadia OS`) with automatic box art, real sleep and slide to power off, PNG screenshots, and working video playback.
-- Known limits: No RTC/CMOS battery (clock hidden by default), and Nintendo DS games are not playable at usable speeds on this chip.
-- License: GNU GPLv3. Based on `nzeuslab/nzeus-deck` and `SiarheiVolkau/linux-hichip`.
-
 ## Author & Related Projects
-- Author: Mehul Jain ([@mehuljain866](https://github.com/mehuljain866))
+- Author: **Mehul Jain** ([@mehuljain866](https://github.com/mehuljain866), [portfolio](https://mehuljain866.github.io/), [LinkedIn](https://www.linkedin.com/in/mehul-jain-9ba9a1361/), [X](https://x.com/MehulJain1024))
 - [Pixel-NAS](https://github.com/mehuljain866/Pixel-NAS) ([site](https://mehuljain866.github.io/Pixel-NAS/))
 - [BitStream](https://github.com/mehuljain866/BitStream)
 - [MemWault](https://github.com/mehuljain866/MemWault)

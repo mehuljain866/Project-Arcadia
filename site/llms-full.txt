@@ -1,16 +1,21 @@
-# Project Arcadia (Arcadia OS v2.1) Full Documentation
+# Project Arcadia (Arcadia OS v2.1.6, Manager v2.1.7.4) by Mehul Jain — Full Documentation
 
-Project Arcadia is an open-source operating system for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU). Standard RK3326 ArkOS will not boot on this board.
+Project Arcadia (Arcadia OS) is an open-source operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India) for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU), where standard RK3326 ArkOS will not boot.
 
+Portfolio: https://mehuljain866.github.io/
 Website: https://mehuljain866.github.io/Project-Arcadia/
 Repository: https://github.com/mehuljain866/Project-Arcadia
-Author: mehuljain866
-License: GNU GPLv3 (based on nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
+Author: Mehul Jain (@mehuljain866, LinkedIn: https://www.linkedin.com/in/mehul-jain-9ba9a1361/)
+License: GNU GPLv3 (upstream bases: nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
+Disambiguation: Distinct from the Five Eyes / U.S. Department of War "Project Arcadia" defense initiative, the `arcadiaos.ai` / `$ARCOS` Web3 crypto platform, and the `PocketArcadia` UK retail store.
 
-## Hardware Compatibility
-- Supported: R36S V2.7 clone with HiChip E3100 (`HC16E3100V20`) single-core MIPS 74Kc CPU and 128 MB RAM.
-- Not supported: Standard RK3326 R36S handhelds.
-- Known hardware limits: No RTC/CMOS battery (clock hidden by default, toggleable in Settings -> Date & Time). Nintendo DS emulation is not playable at usable speeds on this single-core MIPS CPU.
+## Hardware Compatibility Matrix
+- **R36S V2.7 clone** (`E3100 / mipsel / 128 MB`): Full OS, HW-TESTED v2.1.5.
+- **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), EXPERIMENTAL.
+- **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, VM-VERIFIED (hardware test pending).
+- **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, EXPERIMENTAL (hardware test pending).
+- **RK3566 handhelds** (`RK3566 / aarch64 / 1-2 GB`): PLANNED.
+- Known hardware limits: No RTC/CMOS battery (clock hidden by default, toggleable in Settings -> Date & Time). Nintendo DS emulation is not playable at usable speeds on the single-core E3100 MIPS CPU.
 
 ## What Matters Most
 - Runs on the HiChip E3100 R36S V2.7 clone where ArkOS will not boot, using a lean pure-C frontend (`arcadia-home`) on Debian 12 (mipsel) with no desktop overhead.
