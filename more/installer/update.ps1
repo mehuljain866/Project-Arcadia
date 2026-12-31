@@ -29,6 +29,18 @@ if (-not (Test-Path (Join-Path $releaseRoot "card"))) { $releaseRoot = Split-Pat
 $localImg = Join-Path $releaseRoot "card\nzeus\nzroot.img"
 
 function Finish([string]$text) {
+    # Always close & re-scramble sector 0 BEFORE pausing for Enter, so clicking
+    # the window X button after reading this message can never leave the card open.
+    if ($script:openedCard -and $script:card) {
+        try {
+            Close-R36sCard -Number $script:card.Number
+            $script:openedCard = $false
+        } catch {
+            Write-Host ""
+            Write-Host ("WARNING: Could not close the SD card automatically ({0})." -f $_.Exception.Message)
+            Write-Host "Close any File Explorer windows and run CLOSE-CARD.bat before unplugging!"
+        }
+    }
     Write-Host ""
     Write-Host $text
     Write-Host ""
