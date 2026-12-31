@@ -29,6 +29,7 @@ Clear separation between **what is done & verified**, **what is currently being 
 - [ ] **Global tuner → per-system tuning:** Upgrade `arcadia-perf-tune.sh` from a global toggle to per-core hooks after physical testing
 
 ## Planned (Deferred Until Existing Targets Are Verified)
+- [ ] **Data Frog SF3000 / GB350 (`HC16xx` / `C3100`/`E3100`, 128 MB RAM class):** Same upstream `linux-hichip` kernel family, deferred — no prebuilt `linux-hichip` SF3000 release exists yet, SF3000 uses an **`854×480`** (16:9) display (`arcadia_home.c` is fixed `640×480` today), and board init/bootloader/button mapping differ from R36S V2.7 (`advapi32.dll`). Needs a separate SF3000/GB350 kernel+DTB build, `854×480` centering/scaling in `arcadia-home`, and physical hardware testing. *(Reference: `SiarheiVolkau/linux-hichip`, `tzubertowski/TreeFrogUI`.)*
 - [ ] **Rockchip RK3566 handhelds** (`aarch64`, 1–2 GB RAM) — do not start until HiChip, RK3326, and Allwinner A33 are validated on real hardware
 - [ ] Optional shared-token auth handshake between Manager and `arcadia_screen` (paired with `v2.2` HiChip rebuild)
 - [ ] Dedicated non-HiChip card/ROM sync workflows in Manager once real RK3326/A33 filesystem layouts are verified
