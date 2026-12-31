@@ -1,19 +1,22 @@
 # Native Port / N64 ROM Builder Architecture (HiChip E3100)
 
-Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, audio, or prebuilt commercial game binaries. Instead, the **N64 LAB** tab in **Project Arcadia Manager (`v2.1.7.5`)** implements a **client-side local workflow** where the user supplies their own legally dumped ROM on Windows.
+Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, audio, or prebuilt commercial game binaries. Instead, the **N64 LAB** tab in **Project Arcadia Manager (`v2.1.7.6`)** implements a **toggle-free 3-step client-side workflow** where the user supplies their own legally dumped ROM on Windows:
+1. **Pick Local N64 ROM** (`.z64` / `.v64` / `.n64` / `.zip`, normalized & SHA-1/256 verified offline)
+2. **Prepare + Cover** (automatically locks **maximum E3100 optimizations**, writes `.z64` + `arcadia-n64-profile.ini` + `build-e3100-sm64.sh` for SM64 US, and fetches `200×200` box art)
+3. **Sync to SD Card** (copies cover to `covers\n64\` and prepared files to `roms\n64-lab\<slug>\`)
 
-## What Is Live Today (`v2.1.7.5`)
+## What Is Live Today (`v2.1.7.6`)
 - **Local ROM Inspector & Byte-Order Normalizer:** Opens `.z64`, `.v64`, `.n64`, or `.zip` locally (zero upload), converts byte order to canonical big-endian `.z64`, parses header title / game code / region / revision / CRC1-CRC2, and computes SHA-1 & SHA-256.
 - **Verified Profile Check:** Matches `Super Mario 64 (USA)` (SHA-1 `9bef1128717f958171a4afac3ed78ee2bb4e86ce`) and reports any other ROM honestly as awaiting a per-game `N64Recomp` / decomp config.
-- **E3100 Optimization Presets (`Quality` / `Balanced` / `Max Speed`):**
-  - 3D internal resolution (`320×240`, `240×180`, `160×120` RGB565)
-  - **Split-Layer Text Rendering:** 3D world rendered low-res & integer 2× upscaled; 2D HUD/dialogue drawn **directly at native `640×480`** with an optional **bold 1 px-outlined bitmap font** swap so text stays sharp instead of turning unreadable.
-  - PC-side texture shrinking (`Full` / `Half 32×32` / `Quarter 16×16` RGB565 — zero runtime decompression!)
-  - Draw-only visual far-clip plane (`100%` / `75%` / `50%` — never skips collision/physics/triggers!)
+- **Locked Maximum E3100 Optimizations (no user toggles):**
+  - 3D internal resolution: **`240×180` RGB565** (`7.1×` fewer pixels vs `640×480`)
+  - **Split-Layer Text Rendering:** 3D world rendered low-res & integer upscaled; 2D HUD/dialogue drawn **directly at native `640×480`** with a **bold 1 px-outlined bitmap font** swap so text stays readable.
+  - PC-side texture shrinking: **Quarter-scale `16×16` RGB565** (zero runtime decompression!)
+  - Draw-only visual far-clip plane: **`50%`** (never skips collision/physics/triggers!)
   - Forced low-poly LOD meshes, disabled shadows/AA/bilinear/fog/perspective divide
   - Downscaled FMVs (`320×240` `15 fps`) + unused language/audio stripping
-  - Pre-resampled mono audio (`22 kHz` / `16 kHz` / `11 kHz` / `Mute`)
-  - **Fixed-Timestep Auto-Frameskip:** decouples real-time game logic & audio ring buffer (`~60–100 ms`) from rasterization (`auto:1`, `auto:2`, `fixed:1`, `off`) so skipped frames never cause slow-motion or crackling audio.
+  - Pre-resampled mono audio: **`11 kHz` mono**
+  - **Fixed-Timestep Auto-Frameskip (`auto:2`)** + **`20 FPS` cap**: decouples real-time game logic & audio ring buffer (`~60–100 ms`) from rasterization so skipped frames never cause slow-motion or crackling audio.
 - **Live RAM / Pixel Budget Estimator:** Checks estimated memory against the HiChip E3100's ~`68 MB` free RAM ceiling (and flags ROMs > `16 MB` for SD streaming).
 - **Exports:** Normalized `<slug>.z64`, `arcadia-n64-profile.ini`, `build-e3100-sm64.sh` (for SM64 US), and **200×200 PNG box art** fetched from Libretro Thumbnails.
 

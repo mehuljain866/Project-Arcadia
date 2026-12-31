@@ -1,11 +1,11 @@
 {
-    "app_version":  "2.1.7.5",
-    "app_url":  "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256":  "02e1fc3f0f240045fc8be04ab74ba250bcd412750ba4c139a4fb8eac907ee647",
-    "app_size":  308224,
-    "os_tag":  "v2.1.5",
-    "os_version":  "2.1.5",
-    "os_sha256":  "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
-    "os_size_gz":  514749921,
-    "notes":  "v2.1.7.5: Added E3100 N64 LAB tab (local .z64/.v64/.n64/.zip inspector & normalizer, split-layer 640x480 crisp text + bold bitmap font & auto-frameskip presets, RAM/pixel budget, SM64 recipe exporter, 200x200 box art fetcher) + docs/NATIVE-PORT-BUILDER.md."
+    "app_version": "2.1.7.6",
+    "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
+    "app_sha256": "29d9be8c2c370a5e0eb3a09f56833d98ceb6b3f0c8e7b47c7ee802a6dce017ee",
+    "app_size": 305152,
+    "os_tag": "v2.1.5",
+    "os_version": "2.1.5",
+    "os_sha256": "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
+    "os_size_gz": 514749921,
+    "notes": "v2.1.7.6: Simplified N64 LAB to toggle-free max-optimization pipeline (240x180 RGB565 3D + native 640x480 crisp text + quarter textures + 11 kHz mono + auto-frameskip) with 1-click Prepare + Cover & Sync to SD."
 }
