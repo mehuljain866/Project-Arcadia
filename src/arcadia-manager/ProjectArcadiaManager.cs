@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.8")]
-[assembly: AssemblyFileVersion("2.1.7.8")]
-[assembly: AssemblyInformationalVersion("2.1.7.8")]
+[assembly: AssemblyVersion("2.1.7.9")]
+[assembly: AssemblyFileVersion("2.1.7.9")]
+[assembly: AssemblyInformationalVersion("2.1.7.9")]
 
 namespace ProjectArcadiaManager
 {
@@ -1013,6 +1013,9 @@ namespace ProjectArcadiaManager
                 new StoreItem { Id = "armhf-picodrive", Title = "Mega Drive / 32X (PicoDrive)", Category = "emulators", Badge = "SEGA", Size = "397 KB", Desc = "Fast Sega MD/CD & 32X (.32x/.md/.bin) in roms\\sega32x\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-picodrive_libretro.so.zip", ExpectedSha256 = "466f61e7e00ad2bbf3e1de043d1456384d3b9090f638e4a5d3c3afe39440c0ea", IsZipCore = true, DestSub = "cores\\retro-picodrive\\picodrive_libretro.so", TargetArch = "armv7hf" },
                 new StoreItem { Id = "armhf-fbneo", Title = "Arcade (FinalBurn Neo)", Category = "emulators", Badge = "ARCADE", Size = "8.3 MB", Desc = "Arcade & Neo Geo (.zip) in roms\\arcade\\ or neogeo\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-fbneo_libretro.so.zip", ExpectedSha256 = "9853030c88d611bbec9c7104a69cc5412e4e804f32331a31145034b7affb0ee0", IsZipCore = true, DestSub = "cores\\retro-fbneo\\fbneo_libretro.so", TargetArch = "armv7hf" },
                 new StoreItem { Id = "armhf-pcsx_rearmed", Title = "PlayStation 1 (PCSX ReARMed)", Category = "emulators", Badge = "PS1", Size = "524 KB", Desc = "PS1 (.cue+.bin/.chd/.pbp) in roms\\psx\\. Pinned cores-v1 (glibc; requires compatible host OS).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-v1/armhf-pcsx_rearmed_libretro.so.zip", ExpectedSha256 = "34e9da7b8b0dc6714ffbfb3e105095092d6804a2d20b55c6b1101dde9f9320b3", IsZipCore = true, DestSub = "cores\\retro-pcsx-rearmed\\pcsx_rearmed_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-parallel_n64", Title = "Nintendo 64 (ParaLLEl N64)", Category = "emulators", Badge = "N64", Size = "609 KB", Desc = "N64 (.z64/.n64/.v64) in roms\\n64\\. Experimental ARMv7 GLES2 (cores-armhf-extra-v1; glibc 2.27+ & libGLESv2.so).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-armhf-extra-v1/armhf-parallel_n64_libretro.so.zip", ExpectedSha256 = "a804e081cfc7e6366dd02239f1353edfea3ce249807007ec174cf259efd96ec9", IsZipCore = true, DestSub = "cores\\retro-parallel-n64\\parallel_n64_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-flycast", Title = "Dreamcast / Naomi (Flycast)", Category = "emulators", Badge = "DC", Size = "1.2 MB", Desc = "Dreamcast (.chd/.cdi/.gdi) in roms\\dreamcast\\. Experimental ARMv7 GLES2 (cores-armhf-extra-v1; glibc 2.28+ & libGLESv2.so).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-armhf-extra-v1/armhf-flycast_libretro.so.zip", ExpectedSha256 = "eaed201fe0740ae66da2c70fc61a87564e87fd5df1926ab4479e97b3843d9a94", IsZipCore = true, DestSub = "cores\\retro-flycast\\flycast_libretro.so", TargetArch = "armv7hf" },
+                new StoreItem { Id = "armhf-ppsspp_xtreme", Title = "PSP (PPSSPP Xtreme)", Category = "emulators", Badge = "PSP", Size = "11.6 MB", Desc = "PSP (.iso/.cso/.chd) in roms\\psp\\. Experimental ARMv7 GLES2 (cores-armhf-extra-v1; libGLESv2.so; 1x res).", DownloadUrl = "https://github.com/mehuljain866/Project-Arcadia/releases/download/cores-armhf-extra-v1/armhf-ppsspp_xtreme_libretro.so.zip", ExpectedSha256 = "4a62d59d6f42464be6e116259ee3060e86b81bc16ea0f050c00e36b497121d5a", IsZipCore = true, DestSub = "cores\\retro-ppsspp\\ppsspp_xtreme_libretro.so", TargetArch = "armv7hf" },
 
                 // ==================== APPS (Downloadable) ====================
                 new StoreItem {

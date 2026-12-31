@@ -2,7 +2,7 @@ Source code & provenance for Project Arcadia (GNU GPLv3)
 ========================================================
 
 Released OS image (HiChip E3100): v2.1.5 (nzdata.img in v2.0)
-Windows Manager release:          v2.1.7.8
+Windows Manager release:          v2.1.7.9
 
 Core Project Arcadia sources:
 - Frontend, Windows Manager, platform HAL, native C games, USB HID/display tools,
@@ -23,6 +23,8 @@ Experimental overlay targets (currently working on — not yet hardware-tested):
   No vendor kernel, bootloader, or .dtb files are redistributed here.
 - Allwinner A33 (GA36-MB): userspace overlay only.
   No vendor sunxi kernel, script.bin, or bootloader files are redistributed here.
+  Supplementary ARMv7 GLES2 3D cores (cores-armhf-extra-v1: parallel_n64, flycast,
+  ppsspp_xtreme) are sourced from https://github.com/christianhaitian/retroarch-cores.
 
 Java ME (J2ME) runtime core:
 - nano_j2me (MIT License, plus bundled OFL-1.1 font & Apache-2.0 AMR notices):

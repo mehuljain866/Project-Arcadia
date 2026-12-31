@@ -1,11 +1,11 @@
 {
-    "app_version": "2.1.7.8",
+    "app_version": "2.1.7.9",
     "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256": "bed369cb1b0aff30d973eff10553b86870c43eb5268c1b8a874de287070089f1",
-    "app_size": 307200,
+    "app_sha256": "0869e85f9a91f1bab3c3ec676ec26f6d20cf85f43488a4c3e748da727aa31cf3",
+    "app_size": 309760,
     "os_tag": "v2.1.5",
     "os_version": "2.1.5",
     "os_sha256": "5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3",
     "os_size_gz": 514749921,
-    "notes": "v2.1.7.8: N64 LAB defaults to 320x240 (live toggle to 240x180, dual-res RGB565 textures), direct 640x480 crisp text, dynamic 24 FPS cap (15/20/24/30)."
+    "notes": "v2.1.7.9: Added pinned ARMv7 GLES2 N64 (ParaLLEl N64), Dreamcast (Flycast), and PSP (PPSSPP Xtreme) cores to Allwinner A33 Store (cores-armhf-extra-v1, SHA-256 verified)."
 }

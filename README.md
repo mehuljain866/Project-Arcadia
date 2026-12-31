@@ -47,7 +47,7 @@
   <img src="assets/readme/pipeline-light.gif" alt="Setup flow across HiChip E3100, Allwinner A33, and Rockchip RK3326" width="100%">
 </picture>
 
-Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Project.Arcadia.Manager.exe` (`v2.1.7.8`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json), locks incompatible tools, offers a full read-only SD backup first, and auto-downloads the right files from GitHub.
+Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Project.Arcadia.Manager.exe` (`v2.1.7.9`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json), locks incompatible tools, offers a full read-only SD backup first, and auto-downloads the right files from GitHub.
 
 ### Quick install by device
 
@@ -113,7 +113,7 @@ Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Proj
   <img src="docs/screenshots/browser-format.png" width="32%" alt="Offline Browser bold, italic, underline, strikethrough, links, and headings">
 </p>
 
-## Windows Manager (`v2.1.7.8`)
+## Windows Manager (`v2.1.7.9`)
 
 Single portable WinForms executable built with .NET Framework 4.x. It checks for both App and OS updates without requiring an SD card plugged in.
 
