@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.1.7.9")]
-[assembly: AssemblyFileVersion("2.1.7.9")]
-[assembly: AssemblyInformationalVersion("2.1.7.9")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyInformationalVersion("2.2.0.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -1804,10 +1804,10 @@ namespace ProjectArcadiaManager
                 try
                 {
                     string cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectArcadia", "cache", "a33");
-                    string zipPath = Path.Combine(cacheDir, "Project-Arcadia-A33-Overlay-v2.1.6.zip");
+                    string zipPath = Path.Combine(cacheDir, "Project-Arcadia-A33-Overlay-v2.2.zip");
                     Directory.CreateDirectory(cacheDir);
 
-                    DownloadLargeFile(RepoUrl + "/releases/latest/download/Project-Arcadia-A33-Overlay-v2.1.6.zip", zipPath, "A33 Overlay v2.1.6");
+                    DownloadLargeFile(RepoUrl + "/releases/latest/download/Project-Arcadia-A33-Overlay-v2.2.zip", zipPath, "A33 Overlay v2.2");
                     string portDir = Path.Combine(cacheDir, "r36s-a33");
                     if (Directory.Exists(portDir)) { try { Directory.Delete(portDir, true); } catch { } }
                     Log("[Extract] Unpacking A33 overlay...");
@@ -6261,6 +6261,14 @@ namespace ProjectArcadiaManager
             return new Version(Math.Max(0, maj), Math.Max(0, min), Math.Max(0, bld), Math.Max(0, rev));
         }
 
+        /* Compare up to the 3rd component (Major.Minor.Patch); 4th decimal is ignored for update prompts. */
+        private static int CompareVersion3(Version a, Version b)
+        {
+            if (a.Major != b.Major) return a.Major.CompareTo(b.Major);
+            if (a.Minor != b.Minor) return a.Minor.CompareTo(b.Minor);
+            return a.Build.CompareTo(b.Build);
+        }
+
         private static string FindLocalCardVersion(out string localSha, out string cardDesc)
         {
             localSha = ""; cardDesc = "";
@@ -6362,7 +6370,7 @@ namespace ProjectArcadiaManager
                 }
 
                 bool reached = !string.IsNullOrEmpty(appVer) || !string.IsNullOrEmpty(osTag);
-                bool appNewer = reached && !string.IsNullOrEmpty(appVer) && ParseVersionSafe(appVer) > curAppVer;
+                bool appNewer = reached && !string.IsNullOrEmpty(appVer) && CompareVersion3(ParseVersionSafe(appVer), curAppVer) > 0;
 
                 // Optional check if an SD card happens to be plugged in (instant marker check; never required!)
                 string cardSha, cardDesc;
@@ -6375,10 +6383,10 @@ namespace ProjectArcadiaManager
                 }
                 else if (cardVer != null)
                 {
-                    if (!string.IsNullOrEmpty(cardSha) && !string.IsNullOrEmpty(osSha))
+                    if (!string.IsNullOrEmpty(cardVer) && !string.IsNullOrEmpty(osVer))
+                        osDiffOnCard = CompareVersion3(ParseVersionSafe(osVer), ParseVersionSafe(cardVer)) > 0;
+                    if (!osDiffOnCard && !string.IsNullOrEmpty(cardSha) && !string.IsNullOrEmpty(osSha) && string.IsNullOrEmpty(cardVer))
                         osDiffOnCard = !cardSha.Equals(osSha, StringComparison.OrdinalIgnoreCase);
-                    else if (!string.IsNullOrEmpty(cardVer) && !string.IsNullOrEmpty(osVer))
-                        osDiffOnCard = ParseVersionSafe(osVer) > ParseVersionSafe(cardVer);
                     osSummary = "SD " + cardDesc + ": " + (osDiffOnCard ? ("OS UPDATE READY (" + osTag + ")") : ("OS up to date (" + (string.IsNullOrEmpty(cardVer) ? osTag : cardVer) + ")"));
                 }
                 else

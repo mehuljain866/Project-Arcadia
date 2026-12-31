@@ -61,7 +61,7 @@
 #define DOCK_CY 368
 #define DOCK_GAP 10
 #define MAX_GAMES 512
-#define MAX_CONSOLES 18
+#define MAX_CONSOLES 23
 #define ICON_SZ 64
 #define MAX_MEDIA 512
 #define MAX_FILES 160
@@ -171,7 +171,12 @@ static const ConsoleDef CONSOLES[MAX_CONSOLES] = {
     { "arcade",       "ARC",       "Arcade / Neo Geo",    "retro-mame2000/mame2000_libretro.so",                   {228, 168,  28} },
     { "pico8",        "PICO-8",    "PICO-8 / TIC-80",     "retro-fake08/fake08_libretro.so",                       {255,  72, 118} },
     { "native",       "NATIVE",    "Native C Ports",      NULL,                                                    { 34, 184, 112} },
-    { "java",         "JAVA",      "Java ME (J2ME)",      "retro-j2me/nano_j2me_libretro.so",             {234, 128,  32} },
+    { "java",         "JAVA",      "Java ME (J2ME)",      "retro-j2me/nano_j2me_libretro.so",                      {234, 128,  32} },
+    { "n64",          "N64",       "Nintendo 64",         "retro-parallel-n64/parallel_n64_libretro.so",           { 44, 174,  92} },
+    { "nds",          "NDS",       "Nintendo DS",         "retro-melonds/melonds_libretro.so",                     { 92, 118, 224} },
+    { "dreamcast",    "DC",        "Sega Dreamcast",      "retro-flycast/flycast_libretro.so",                     {236, 126,  38} },
+    { "psp",          "PSP",       "PlayStation Portable","retro-ppsspp/ppsspp_libretro.so",                       { 68, 134, 214} },
+    { "sega32x",      "32X",       "Sega 32X / CD",       "retro-picodrive/picodrive_libretro.so",                 {182,  66, 148} },
 };
 
 /* ---------- Cached Rounded Font (Switch-like M PLUS Rounded 1c / Inter / DejaVu) ---------- */
@@ -1844,6 +1849,11 @@ static int valid_rom_ext(const char *name, int cidx) {
     if (!strcmp(cid, "atari7800"))    return !strcmp(ext, "a78") || !strcmp(ext, "bin");
     if (!strcmp(cid, "wonderswan"))   return !strcmp(ext, "ws") || !strcmp(ext, "wsc");
     if (!strcmp(cid, "arcade"))       return !strcmp(ext, "zip");
+    if (!strcmp(cid, "n64"))          return !strcmp(ext, "z64") || !strcmp(ext, "n64") || !strcmp(ext, "v64");
+    if (!strcmp(cid, "nds"))          return !strcmp(ext, "nds");
+    if (!strcmp(cid, "dreamcast"))    return !strcmp(ext, "chd") || !strcmp(ext, "cdi") || !strcmp(ext, "gdi") || !strcmp(ext, "cue");
+    if (!strcmp(cid, "psp"))          return !strcmp(ext, "iso") || !strcmp(ext, "cso") || !strcmp(ext, "chd") || !strcmp(ext, "pbp");
+    if (!strcmp(cid, "sega32x"))      return !strcmp(ext, "32x") || !strcmp(ext, "md") || !strcmp(ext, "bin") || !strcmp(ext, "gen") || !strcmp(ext, "smd") || !strcmp(ext, "chd") || !strcmp(ext, "cue");
     return 0;
 }
 
@@ -6908,6 +6918,15 @@ static void launch_game_path(const char *path, int cidx) {
         if (!strcmp(cid, "pico8") && ext && !strcasecmp(ext, ".tic"))
             rel = "retro-tic80/tic80_libretro.so";
         if (!find_core_path(rel, core_path, sizeof core_path)) {
+            /* Alternate core fallbacks for multi-core systems (N64, DS, PSP) */
+            if (!strcmp(cid, "n64"))
+                find_core_path("retro-mupen64plus-next/mupen64plus_next_libretro.so", core_path, sizeof core_path);
+            else if (!strcmp(cid, "nds"))
+                find_core_path("retro-desmume/desmume_libretro.so", core_path, sizeof core_path);
+            else if (!strcmp(cid, "psp"))
+                find_core_path("retro-ppsspp/ppsspp_xtreme_libretro.so", core_path, sizeof core_path);
+        }
+        if (!core_path[0]) {
             char msg[128];
             snprintf(msg, sizeof msg, "Install %s core from Manager Store", CONSOLES[cidx].label);
             show_notice_fb("Core Not Installed", msg, 2200);

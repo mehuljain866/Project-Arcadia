@@ -18,7 +18,7 @@ Write-Host ""
 foreach ($req in @("console.conf", "install-overlay.sh", "Project Arcadia.sh", "bin\arcadia-home", "bin\nano_j2me_libretro.so")) {
     if (-not (Test-Path -LiteralPath (Join-Path $here $req))) {
         Write-Host "ERROR: Missing required file: $req" -ForegroundColor Red
-        Write-Host "Extract the full Project-Arcadia-A33-Overlay-v2.1.6.zip before running install-a33.bat."
+        Write-Host "Extract the full Project-Arcadia-A33-Overlay-v2.2.zip before running install-a33.bat."
         exit 1
     }
 }

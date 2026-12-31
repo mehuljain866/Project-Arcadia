@@ -1,0 +1,140 @@
+name: Build HiChip E3100 v2.2 OS Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-v22-image:
+    name: Inject v2.2 mipsel binaries into nzroot.img
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tools & Zig 0.13.0
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq e2fsprogs gzip curl jq
+          curl -fsSL https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz -o /tmp/zig.tar.xz
+          tar -xJf /tmp/zig.tar.xz -C /tmp
+          echo "/tmp/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
+
+      - name: Cross-compile static musl mipsel v2.2 binaries
+        run: |
+          OUT=/tmp/v22-bins
+          mkdir -p "$OUT"
+          zig cc -target mipsel-linux-musl -static -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -o "$OUT/arcadia-home"
+          zig cc -target mipsel-linux-musl -static -O2 -s src/usb-display/arcadia_screen.c -o "$OUT/arcadia-screen"
+          zig cc -target mipsel-linux-musl -static -O2 -s src/task-manager/arcadia_taskmgr.c -lm -o "$OUT/arcadia-taskmgr"
+          zig cc -target mipsel-linux-musl -static -Os -s -Wall -Wextra -Werror src/n64-lab/n64_watchdog.c -o "$OUT/n64-watchdog"
+          python3 - "$OUT" <<'PY'
+          import os, struct, sys
+          out = sys.argv[1]
+          for fn in sorted(os.listdir(out)):
+              d = open(os.path.join(out, fn), "rb").read()
+              assert d[:4] == b"\x7fELF" and d[4] == 1 and d[5] == 1, f"{fn}: bad ELF32 LE"
+              em = struct.unpack_from("<H", d, 18)[0]
+              assert em == 8, f"{fn}: expected MIPS (8), got {em}"
+              print(f"[MIPS32 ELF OK] {fn}: {len(d):,} B")
+          PY
+
+      - name: Download & verify v2.1.5 nzroot.img.gz
+        run: |
+          curl -fsSL -o /tmp/nzroot-v215.img.gz "https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.5/nzroot.img.gz"
+          echo "3946142c18610578636f0e7c38a38ed602ed3dcef310647e677bb1bb57fe6ffa  /tmp/nzroot-v215.img.gz" | sha256sum -c -
+          gunzip -c /tmp/nzroot-v215.img.gz > /tmp/nzroot.img
+          rm -f /tmp/nzroot-v215.img.gz
+          ls -lh /tmp/nzroot.img
+
+      - name: Mount, inspect, inject v2.2 binaries, verify & repack
+        run: |
+          MNT=/tmp/nzroot-mnt
+          mkdir -p "$MNT" /tmp/v22-out
+          REPORT=/tmp/v22-out/inspect-v22.txt
+          sudo mount -o loop /tmp/nzroot.img "$MNT"
+          {
+            echo "=== BEFORE INJECTION ==="
+            sudo find "$MNT/usr/local/bin" "$MNT/usr/local/lib" "$MNT/opt" -maxdepth 3 2>/dev/null || true
+            echo "=== EXISTING ARCADIA/NZEUS BINARIES ==="
+            sudo find "$MNT" -maxdepth 5 \( -name "arcadia-*" -o -name "nzeus-home" -o -name "VERSION" -o -name "arcadia-version" \) 2>/dev/null || true
+          } | tee "$REPORT"
+
+          # Replace existing binaries in place wherever found (default /usr/local/bin)
+          for b in arcadia-home arcadia-screen arcadia-taskmgr; do
+            hits=$(sudo find "$MNT" -maxdepth 5 -type f -name "$b" 2>/dev/null || true)
+            if [ -n "$hits" ]; then
+              for h in $hits; do
+                echo "Updating existing: $h" | tee -a "$REPORT"
+                sudo cp "/tmp/v22-bins/$b" "$h"
+                sudo chmod 0755 "$h"
+                sudo chown 0:0 "$h"
+              done
+            else
+              echo "Installing new: $MNT/usr/local/bin/$b" | tee -a "$REPORT"
+              sudo mkdir -p "$MNT/usr/local/bin"
+              sudo cp "/tmp/v22-bins/$b" "$MNT/usr/local/bin/$b"
+              sudo chmod 0755 "$MNT/usr/local/bin/$b"
+              sudo chown 0:0 "$MNT/usr/local/bin/$b"
+            fi
+          done
+
+          # Install N64-only lightweight SELECT+START watchdog
+          sudo mkdir -p "$MNT/usr/local/bin"
+          sudo cp "/tmp/v22-bins/n64-watchdog" "$MNT/usr/local/bin/n64-watchdog"
+          sudo chmod 0755 "$MNT/usr/local/bin/n64-watchdog"
+          sudo chown 0:0 "$MNT/usr/local/bin/n64-watchdog"
+
+          # Update version markers cleanly
+          echo "2.2.0" | sudo tee "$MNT/etc/arcadia-version" >/dev/null
+          sudo chmod 0644 "$MNT/etc/arcadia-version"
+
+          # Ensure N64/DS/DC/PSP/32X core dirs exist if /usr/local/share/arcadia is present
+          sudo mkdir -p "$MNT/usr/local/share/arcadia"
+          echo "2.2.0" | sudo tee "$MNT/usr/local/share/arcadia/VERSION" >/dev/null
+
+          # Disk space check after injection
+          df -h "$MNT" | tee -a "$REPORT"
+
+          sync
+          sudo umount "$MNT"
+
+          # Filesystem integrity check (exit 0 = clean, 1 = corrected cleanly)
+          set +e
+          sudo e2fsck -fy /tmp/nzroot.img | tee -a "$REPORT"
+          fsck_rc=${PIPESTATUS[0]}
+          set -e
+          echo "e2fsck rc=$fsck_rc" | tee -a "$REPORT"
+          if [ "$fsck_rc" -gt 1 ]; then
+            echo "FATAL: e2fsck failed with rc=$fsck_rc"
+            exit 1
+          fi
+
+          # Compute extracted SHA-256 (format expected by update.ps1)
+          raw_sha=$(sha256sum /tmp/nzroot.img | awk '{print $1}')
+          raw_sz=$(stat -c%s /tmp/nzroot.img)
+          echo "${raw_sha}  nzroot.img" > /tmp/v22-out/nzroot.img.sha256
+          echo "RAW_SIZE=$raw_sz" | tee -a "$REPORT"
+          echo "RAW_SHA256=$raw_sha" | tee -a "$REPORT"
+
+          # Compress & verify gzip stream
+          gzip -6 -c /tmp/nzroot.img > /tmp/v22-out/nzroot.img.gz
+          gzip -t /tmp/v22-out/nzroot.img.gz
+          gz_sha=$(sha256sum /tmp/v22-out/nzroot.img.gz | awk '{print $1}')
+          gz_sz=$(stat -c%s /tmp/v22-out/nzroot.img.gz)
+          echo "GZ_SIZE=$gz_sz" | tee -a "$REPORT"
+          echo "GZ_SHA256=$gz_sha" | tee -a "$REPORT"
+
+          rm -f /tmp/nzroot.img
+          ls -lh /tmp/v22-out/
+
+      - name: Upload v2.2 OS image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hichip-v22-nzroot
+          path: /tmp/v22-out/*
+          retention-days: 7
