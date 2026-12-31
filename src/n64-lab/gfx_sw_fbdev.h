@@ -25,10 +25,19 @@ extern "C" {
 #define SW3D_TARGET_FPS           24
 #define SW3D_MAX_FRAMESKIP        2
 
+/* Fixed cached vertex arena capacity (no per-frame malloc/free on small MIPS L1/L2 caches) */
+#define SW3D_ARENA_CAP 4096
+
 typedef enum {
     SW3D_RES_320X240 = 0, /* Default: 320x240 (exact 2x upscale, half-scale RGB565 textures) */
     SW3D_RES_240X180 = 1  /* Turbo:   240x180 (7.1x fewer px, quarter-scale RGB565 textures) */
 } sw3d_res_t;
+
+typedef enum {
+    SW3D_AUDIO_ASYNC_11K = 0, /* Default: async approximate integer 11 kHz mono */
+    SW3D_AUDIO_ASYNC_8K  = 1, /* Ultra-light: async 8 kHz mono */
+    SW3D_AUDIO_OFF       = 2  /* Turbo (DaedalusX64 trick): skip RSP audio mixing completely */
+} sw3d_audio_mode_t;
 
 typedef struct {
     int32_t x, y;      /* screen-space pixels in [0..ctx->w, 0..ctx->h] */
@@ -49,6 +58,25 @@ typedef struct {
     sw3d_tex_t lo; /* Quarter-scale RGB565 for 240x180 (turbo) */
 } sw3d_tex_pair_t;
 
+/* Cache-friendly zero-malloc vertex arena (borrowed from low-end sm64-port PSP/3DS forks). */
+typedef struct {
+#if defined(__GNUC__) || defined(__clang__)
+    sw3d_vert_t verts[SW3D_ARENA_CAP] __attribute__((aligned(64)));
+#else
+    sw3d_vert_t verts[SW3D_ARENA_CAP];
+#endif
+    uint32_t used;
+} sw3d_vtx_arena_t;
+
+/* Minimal state-change cache to avoid redundant texture/state switches across triangles. */
+typedef struct {
+    const sw3d_tex_t *bound_tex;
+    int cull_backface;
+    sw3d_audio_mode_t audio_mode;
+    uint32_t state_hits;
+    uint32_t state_changes;
+} sw3d_state_t;
+
 typedef struct {
     uint16_t color[SW3D_MAX_W * SW3D_MAX_H]; /* 153.6 KB internal RGB565 color buffer */
     uint16_t zbuf[SW3D_MAX_W * SW3D_MAX_H];  /* 153.6 KB internal 16-bit depth buffer */
@@ -58,6 +86,7 @@ typedef struct {
     sw3d_res_t res;                          /* active internal resolution */
     int32_t w, h;                            /* active internal width/height (320x240 or 240x180) */
     uint16_t far_clip_z;                     /* draw-only clip threshold (default 50% => 32767) */
+    sw3d_state_t state;                      /* state-change tracking cache */
     uint32_t tris_submitted;
     uint32_t tris_clipped;
     uint32_t tris_culled;
@@ -87,19 +116,37 @@ static inline const sw3d_tex_t *sw3d_pick_tex(const sw3d_ctx_t *ctx, const sw3d_
     return (ctx->res == SW3D_RES_240X180 && pair->lo.pixels) ? &pair->lo : &pair->hi;
 }
 
+static inline void sw3d_arena_reset(sw3d_vtx_arena_t *a) { a->used = 0; }
+
+static inline sw3d_vert_t *sw3d_arena_alloc(sw3d_vtx_arena_t *a, uint32_t count) {
+    sw3d_vert_t *ptr;
+    if (count > SW3D_ARENA_CAP || a->used > SW3D_ARENA_CAP - count) return NULL;
+    ptr = &a->verts[a->used];
+    a->used += count;
+    return ptr;
+}
+
 void sw3d_init(sw3d_ctx_t *ctx);
 void sw3d_set_res(sw3d_ctx_t *ctx, sw3d_res_t res);
 sw3d_res_t sw3d_toggle_res(sw3d_ctx_t *ctx);
 void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct);
+void sw3d_set_audio_mode(sw3d_ctx_t *ctx, sw3d_audio_mode_t mode);
+void sw3d_bind_tex(sw3d_ctx_t *ctx, const sw3d_tex_t *tex, int cull_backface);
 void sw3d_clear(sw3d_ctx_t *ctx, uint16_t rgb565);
 
-/* Affine RGB565 triangle with 16-bit Z-buffer and draw-only far-clip (tex may be NULL for flat shade). */
+/* Affine RGB565 triangle: pure 32-bit incremental stepping + L1 texel prefetch + 16-bit Z-buffer. */
 void sw3d_draw_tri(sw3d_ctx_t *ctx,
                    const sw3d_vert_t *v0,
                    const sw3d_vert_t *v1,
                    const sw3d_vert_t *v2,
                    const sw3d_tex_t *tex,
                    int cull_backface);
+
+/* Uses currently bound state (texture + cull flag) from sw3d_bind_tex(). */
+void sw3d_draw_tri_state(sw3d_ctx_t *ctx,
+                         const sw3d_vert_t *v0,
+                         const sw3d_vert_t *v1,
+                         const sw3d_vert_t *v2);
 
 /* Nearest-neighbor upscale to native 640x480 (exact 2x fast path for 320x240, LUT for 240x180). */
 void sw3d_upscale_to_out(sw3d_ctx_t *ctx);
@@ -114,7 +161,6 @@ void sw3d_draw_rect_out(sw3d_ctx_t *ctx, int x, int y, int w, int h, uint16_t rg
 /* Fixed-timestep auto-frameskip helper with runtime-adjustable FPS cap. */
 void sw3d_fs_init(sw3d_frameskip_t *fs, int target_fps, int max_skip);
 void sw3d_fs_set_target_fps(sw3d_frameskip_t *fs, int target_fps);
-/* Returns 1 if this frame should be rendered, 0 if skipped to keep real-time game speed. */
 int sw3d_fs_should_draw(sw3d_frameskip_t *fs, uint32_t elapsed_us);
 
 /* Linux /dev/fb0 presenter (no-op returning -1 on non-Linux hosts). */

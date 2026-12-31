@@ -53,10 +53,13 @@ jobs:
           zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s src/usb-display/arcadia_screen.c -o "$OUT/a33-arcadia-screen"
           zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -static -O2 -s src/task-manager/arcadia_taskmgr.c -lm -o "$OUT/a33-arcadia-taskmgr"
 
-          # N64 LAB Phase 1 software Fast3D backend (host test + MIPS32 cross-compile check)
+          # N64 LAB Phase 1 software Fast3D backend + N64-only SELECT+START watchdog
           zig cc -std=c99 -Wall -Wextra -Werror -O3 src/n64-lab/gfx_sw_fbdev.c src/n64-lab/test_gfx_sw.c -o "$OUT/test_gfx_sw"
           "$OUT/test_gfx_sw"
           zig cc -target mipsel-linux-musl -std=c99 -Wall -Wextra -Werror -O3 -c src/n64-lab/gfx_sw_fbdev.c -o "$OUT/gfx_sw_mipsel.o"
+          zig cc -DN64WD_SELFTEST -Wall -Wextra -Werror -Os src/n64-lab/n64_watchdog.c -o "$OUT/test_n64_watchdog"
+          "$OUT/test_n64_watchdog"
+          zig cc -target mipsel-linux-musl -static -Os -s -Wall -Wextra -Werror src/n64-lab/n64_watchdog.c -o "$OUT/n64-watchdog-mipsel"
 
           python3 - "$OUT" <<'PY'
           import os, struct, sys

@@ -1,15 +1,21 @@
 /*
  * Project Arcadia — N64 LAB Phase 1 Software Fast3D Backend (gfx_sw_fbdev.c)
  *
- * Pure C99, zero external dependencies, integer inner loops for GPU-less MIPS32 (HiChip E3100).
- * Implements:
+ * Pure C99, zero external dependencies, MIPS 74Kc-friendly inner loops:
  *   - Default 320x240 internal RGB565 + 16-bit Z-buffer (exact 2x fast upscale to 640x480)
  *   - Runtime on-the-fly toggle to 240x180 turbo mode (7.1x fewer px) with dual-res texture pairs
- *   - Affine nearest-neighbor RGB565 texturing (no perspective divide per pixel)
+ *   - Pure 32-bit incremental edge/Z/U/V stepping (no 64-bit multiplies inside pixel loop!)
+ *   - L1 cache prefetch hints (__builtin_prefetch) ahead of upcoming texel rows
+ *   - State-change tracking cache + zero-malloc vertex arena (from low-end sm64-port forks)
  *   - Draw-only far-clip plane (default 50%; collision/logic unaffected)
  *   - Split-layer bold 1px-outlined 640x480 bitmap text (faster & sharper than non-integer UI scale)
  *   - Fixed-timestep auto-frameskip helper (default 24 FPS, dynamically adjustable 10..60 FPS)
+ *   - Audio mode switch: ASYNC_11K / ASYNC_8K / AUDIO_OFF (DaedalusX64 trick)
  *   - Optional Linux /dev/fb0 output
+ *
+ * Recommended MIPS 74Kc GCC build flags:
+ *   -O3 -march=74kc -mdspr2 -mno-check-zero-division -ffast-math -flto
+ *   (Fallback if toolchain lacks DSPR2: -O3 -march=mips32r2 -mtune=74kc -ffast-math -flto)
  */
 #include "gfx_sw_fbdev.h"
 
@@ -21,6 +27,12 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
+#define SW3D_PREFETCH(addr) __builtin_prefetch((addr), 0, 1)
+#else
+#define SW3D_PREFETCH(addr) ((void)(addr))
 #endif
 
 /* Compact 5x7 ASCII bitmap font (0x20..0x7F) rendered bold + 1px outlined on native 640x480. */
@@ -102,6 +114,7 @@ sw3d_res_t sw3d_toggle_res(sw3d_ctx_t *ctx) {
 void sw3d_init(sw3d_ctx_t *ctx) {
     memset(ctx, 0, sizeof(*ctx));
     ctx->fb_fd = -1;
+    ctx->state.audio_mode = SW3D_AUDIO_ASYNC_11K;
     sw3d_set_far_clip_pct(ctx, SW3D_DEFAULT_FAR_CLIP_PCT);
     sw3d_set_res(ctx, SW3D_RES_320X240);
 }
@@ -110,6 +123,21 @@ void sw3d_set_far_clip_pct(sw3d_ctx_t *ctx, int pct) {
     if (pct < 10) pct = 10;
     if (pct > 100) pct = 100;
     ctx->far_clip_z = (uint16_t)((65535u * (uint32_t)pct) / 100u);
+}
+
+void sw3d_set_audio_mode(sw3d_ctx_t *ctx, sw3d_audio_mode_t mode) {
+    if (mode > SW3D_AUDIO_OFF) mode = SW3D_AUDIO_ASYNC_11K;
+    ctx->state.audio_mode = mode;
+}
+
+void sw3d_bind_tex(sw3d_ctx_t *ctx, const sw3d_tex_t *tex, int cull_backface) {
+    if (ctx->state.bound_tex == tex && ctx->state.cull_backface == cull_backface) {
+        ctx->state.state_hits++;
+        return;
+    }
+    ctx->state.bound_tex = tex;
+    ctx->state.cull_backface = cull_backface;
+    ctx->state.state_changes++;
 }
 
 void sw3d_clear(sw3d_ctx_t *ctx, uint16_t rgb565) {
@@ -152,8 +180,12 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
     int32_t w0_dx, w1_dx, w2_dx;
     int32_t w0_dy, w1_dy, w2_dy;
     int32_t w0_row, w1_row, w2_row;
-    int64_t inv_area;
+    /* 16.16 fixed-point incremental Z/U/V gradients (eliminates 64-bit multiplies in pixel loop!) */
+    int32_t z_row, z_dx, z_dy;
+    int32_t u_row = 0, u_dx = 0, u_dy = 0;
+    int32_t vv_row = 0, vv_dx = 0, vv_dy = 0;
     uint16_t flat_col = v0->color;
+    int has_tex = (tex && tex->pixels);
     int drew_any = 0;
 
     ctx->tris_submitted++;
@@ -191,8 +223,7 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
     if (min_y < 0) min_y = 0;
     if (max_y >= ctx->h) max_y = ctx->h - 1;
 
-    /* Edge increments (pure integer add inside pixel loop).
-     * d/dx edge_fn(a, b, p) = b.y - a.y; d/dy edge_fn(a, b, p) = a.x - b.x */
+    /* d/dx edge_fn(a, b, p) = b.y - a.y; d/dy edge_fn(a, b, p) = a.x - b.x */
     w0_dx = v2->y - v1->y; w0_dy = v1->x - v2->x;
     w1_dx = v0->y - v2->y; w1_dy = v2->x - v0->x;
     w2_dx = v1->y - v0->y; w2_dy = v0->x - v1->x;
@@ -201,45 +232,79 @@ void sw3d_draw_tri(sw3d_ctx_t *ctx,
     w1_row = edge_fn(v2->x, v2->y, v0->x, v0->y, min_x, min_y);
     w2_row = edge_fn(v0->x, v0->y, v1->x, v1->y, min_x, min_y);
 
-    inv_area = ((int64_t)1 << 24) / (int64_t)area;
+    /* Compute per-triangle 16.16 Z and UV linear gradients ONCE per triangle (exact even for full-screen tris). */
+    z_row = (int32_t)((((int64_t)w0_row * v0->z + (int64_t)w1_row * v1->z + (int64_t)w2_row * v2->z) << 16) / (int64_t)area);
+    z_dx  = (int32_t)((((int64_t)w0_dx  * v0->z + (int64_t)w1_dx  * v1->z + (int64_t)w2_dx  * v2->z) << 16) / (int64_t)area);
+    z_dy  = (int32_t)((((int64_t)w0_dy  * v0->z + (int64_t)w1_dy  * v1->z + (int64_t)w2_dy  * v2->z) << 16) / (int64_t)area);
+
+    if (has_tex) {
+        /* v->u/v are already 8.8 fixed, so << 8 gives exact 16.16 texel coordinates. */
+        u_row  = (int32_t)((((int64_t)w0_row * v0->u + (int64_t)w1_row * v1->u + (int64_t)w2_row * v2->u) << 8) / (int64_t)area);
+        u_dx   = (int32_t)((((int64_t)w0_dx  * v0->u + (int64_t)w1_dx  * v1->u + (int64_t)w2_dx  * v2->u) << 8) / (int64_t)area);
+        u_dy   = (int32_t)((((int64_t)w0_dy  * v0->u + (int64_t)w1_dy  * v1->u + (int64_t)w2_dy  * v2->u) << 8) / (int64_t)area);
+        vv_row = (int32_t)((((int64_t)w0_row * v0->v + (int64_t)w1_row * v1->v + (int64_t)w2_row * v2->v) << 8) / (int64_t)area);
+        vv_dx  = (int32_t)((((int64_t)w0_dx  * v0->v + (int64_t)w1_dx  * v1->v + (int64_t)w2_dx  * v2->v) << 8) / (int64_t)area);
+        vv_dy  = (int32_t)((((int64_t)w0_dy  * v0->v + (int64_t)w1_dy  * v1->v + (int64_t)w2_dy  * v2->v) << 8) / (int64_t)area);
+        /* Hint MIPS 74Kc L1 cache for the texture base before scanline loop. */
+        SW3D_PREFETCH(tex->pixels);
+    }
 
     for (y = min_y; y <= max_y; y++) {
-        int32_t w0 = w0_row;
-        int32_t w1 = w1_row;
-        int32_t w2 = w2_row;
+        int32_t w0 = w0_row, w1 = w1_row, w2 = w2_row;
+        int32_t zp = z_row;
+        int32_t up = u_row, vp = vv_row;
         size_t row_off = (size_t)y * (size_t)ctx->w;
+        uint16_t *c_row = ctx->color + row_off;
+        uint16_t *z_row_ptr = ctx->zbuf + row_off;
 
-        for (x = min_x; x <= max_x; x++) {
-            if ((w0 | w1 | w2) >= 0) {
-                int64_t z64 = ((int64_t)w0 * v0->z + (int64_t)w1 * v1->z + (int64_t)w2 * v2->z) * inv_area;
-                int32_t zi = (int32_t)(z64 >> 24);
-                if (zi >= 0 && (uint32_t)zi <= ctx->far_clip_z) {
-                    size_t idx = row_off + (size_t)x;
-                    if ((uint16_t)zi < ctx->zbuf[idx]) {
-                        ctx->zbuf[idx] = (uint16_t)zi;
-                        if (tex && tex->pixels) {
-                            int64_t u64 = ((int64_t)w0 * v0->u + (int64_t)w1 * v1->u + (int64_t)w2 * v2->u) * inv_area;
-                            int64_t vv64 = ((int64_t)w0 * v0->v + (int64_t)w1 * v1->v + (int64_t)w2 * v2->v) * inv_area;
-                            uint32_t tx = ((uint32_t)(u64 >> 32)) & tex->mask;
-                            uint32_t ty = ((uint32_t)(vv64 >> 32)) & tex->mask;
-                            ctx->color[idx] = tex->pixels[(ty << tex->shift) | tx];
-                        } else {
-                            ctx->color[idx] = flat_col;
-                        }
+        if (has_tex) {
+            uint32_t mask = tex->mask;
+            uint8_t shift = tex->shift;
+            const uint16_t *tpx = tex->pixels;
+            /* Prefetch upcoming texture row into L1 to reduce miss stalls on 74Kc. */
+            SW3D_PREFETCH(tpx + ((((uint32_t)(vp >> 16)) & mask) << shift));
+            for (x = min_x; x <= max_x; x++) {
+                if ((w0 | w1 | w2) >= 0) {
+                    int32_t zi = zp >> 16;
+                    if (zi >= 0 && (uint32_t)zi <= ctx->far_clip_z && (uint16_t)zi < z_row_ptr[x]) {
+                        uint32_t tx = ((uint32_t)(up >> 16)) & mask;
+                        uint32_t ty = ((uint32_t)(vp >> 16)) & mask;
+                        z_row_ptr[x] = (uint16_t)zi;
+                        c_row[x] = tpx[(ty << shift) | tx];
                         drew_any = 1;
                     }
                 }
+                w0 += w0_dx; w1 += w1_dx; w2 += w2_dx;
+                zp += z_dx;  up += u_dx;  vp += vv_dx;
             }
-            w0 += w0_dx;
-            w1 += w1_dx;
-            w2 += w2_dx;
+            u_row += u_dy;
+            vv_row += vv_dy;
+        } else {
+            for (x = min_x; x <= max_x; x++) {
+                if ((w0 | w1 | w2) >= 0) {
+                    int32_t zi = zp >> 16;
+                    if (zi >= 0 && (uint32_t)zi <= ctx->far_clip_z && (uint16_t)zi < z_row_ptr[x]) {
+                        z_row_ptr[x] = (uint16_t)zi;
+                        c_row[x] = flat_col;
+                        drew_any = 1;
+                    }
+                }
+                w0 += w0_dx; w1 += w1_dx; w2 += w2_dx;
+                zp += z_dx;
+            }
         }
-        w0_row += w0_dy;
-        w1_row += w1_dy;
-        w2_row += w2_dy;
+        w0_row += w0_dy; w1_row += w1_dy; w2_row += w2_dy;
+        z_row += z_dy;
     }
 
     if (drew_any) ctx->tris_drawn++;
+}
+
+void sw3d_draw_tri_state(sw3d_ctx_t *ctx,
+                         const sw3d_vert_t *v0,
+                         const sw3d_vert_t *v1,
+                         const sw3d_vert_t *v2) {
+    sw3d_draw_tri(ctx, v0, v1, v2, ctx->state.bound_tex, ctx->state.cull_backface);
 }
 
 void sw3d_upscale_to_out(sw3d_ctx_t *ctx) {
@@ -250,6 +315,7 @@ void sw3d_upscale_to_out(sw3d_ctx_t *ctx) {
             const uint16_t *src = ctx->color + (size_t)y * SW3D_MAX_W;
             uint32_t *d0 = (uint32_t *)(ctx->out565 + (size_t)(y * 2) * SW3D_OUT_W);
             uint32_t *d1 = (uint32_t *)(ctx->out565 + (size_t)(y * 2 + 1) * SW3D_OUT_W);
+            if (y + 1 < SW3D_MAX_H) SW3D_PREFETCH(src + SW3D_MAX_W);
             for (x = 0; x < SW3D_MAX_W; x++) {
                 uint32_t p = src[x];
                 uint32_t pair = p | (p << 16);
@@ -291,7 +357,6 @@ void sw3d_draw_text_outlined(sw3d_ctx_t *ctx, int x, int y, int scale,
     if (!text) return;
     if (scale < 1) scale = 1;
 
-    /* Pass 1: 1px outline (in output pixels) around bold glyph strokes for high contrast */
     for (p = text; *p; p++) {
         unsigned char ch = (unsigned char)*p;
         int col, row;
@@ -310,7 +375,6 @@ void sw3d_draw_text_outlined(sw3d_ctx_t *ctx, int x, int y, int scale,
         cx += 6 * scale;
     }
 
-    /* Pass 2: crisp bold foreground strokes directly on native 640x480 */
     cx = x;
     cy = y;
     for (p = text; *p; p++) {

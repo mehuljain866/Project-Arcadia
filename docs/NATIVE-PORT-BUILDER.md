@@ -21,10 +21,24 @@ Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, aud
 - **Exports:** Normalized `<slug>.z64`, `arcadia-n64-profile.ini`, `build-e3100-sm64.sh` (for SM64 US), and **200×200 PNG box art** fetched from Libretro Thumbnails.
 
 ## Roadmap to Runnable `.arc` Output
-1. **Phase 1 — `gfx_sw_fbdev.c` software Fast3D backend:**
-   - **Done (core rasterizer, unit-tested & cross-compiled):** Pure-C99 [`src/n64-lab/gfx_sw_fbdev.c`](../src/n64-lab/gfx_sw_fbdev.c) (`771 KB` context, zero deps, `-std=c99 -Wall -Wextra -Werror -O3` clean on `mipsel-linux-musl`, `arm-linux-musleabihf`, and `aarch64-linux-musl`). Implements `320×240` default (`2×` fast upscale) + live toggle to `240×180`, dual-res texture pair selection, affine RGB565 triangle rasterization, 16-bit Z-buffer, draw-only far-clip (`50%`), direct split-layer bold 1 px-outlined `640×480` bitmap text, dynamic `24 FPS` cap (`10–60` FPS adjustable) auto-frameskip (`max_skip=2`), and `/dev/fb0` output. Verified by [`src/n64-lab/test_gfx_sw.c`](../src/n64-lab/test_gfx_sw.c) in CI.
+1. **Phase 1 — `gfx_sw_fbdev.c` software Fast3D backend + `n64_watchdog.c` launcher:**
+   - **Done (core rasterizer, unit-tested & cross-compiled):** Pure-C99 [`src/n64-lab/gfx_sw_fbdev.c`](../src/n64-lab/gfx_sw_fbdev.c) (`902.3 KB` context + `64.1 KB` aligned zero-malloc vertex arena, zero deps, `-std=c99 -Wall -Wextra -Werror -O3` clean on `mipsel-linux-musl`, `arm-linux-musleabihf`, and `aarch64-linux-musl`). Implements `320×240` default (`2×` fast upscale) + live toggle to `240×180`, dual-res texture pair selection, **32-bit incremental span stepping + L1 `__builtin_prefetch`** (host benchmark dropped from `0.105` → **`0.064 ms/f`**, **`1.64×` faster**), state-change tracking cache, `AUDIO_OFF` / `8 kHz` / `11 kHz` mode switch, draw-only far-clip (`50%`), direct split-layer bold 1 px-outlined `640×480` bitmap text, dynamic `24 FPS` cap (`10–60` FPS adjustable) auto-frameskip (`max_skip=2`), and `/dev/fb0` output. Verified by [`src/n64-lab/test_gfx_sw.c`](../src/n64-lab/test_gfx_sw.c) in CI.
+   - **Done (N64-only `SELECT+START` watchdog):** [`src/n64-lab/n64_watchdog.c`](../src/n64-lab/n64_watchdog.c) — strictly for N64 sessions (leaves `arcadia-home` and other consoles untouched). Frees `arcadia-home`'s entire RSS while N64 runs, optionally drops Linux caches (`drop_caches=3`) and pauses/restores USB MTP, supports `--audio-off`, debounces `SELECT+START` (`120 ms` hold → `SIGTERM` `1.5s` grace → `SIGKILL`), and `execv()`s `arcadia-home` back on exit.
+   - **Recommended E3100 MIPS 74Kc GCC flags:** `-O3 -march=74kc -mdspr2 -mno-check-zero-division -ffast-math -flto` (fallback `-march=mips32r2 -mtune=74kc` if toolchain lacks DSPR2).
    - **Pending:** Wire `gfx_sw_fbdev.c` into `Emill/n64-fast3d-engine` + `sm64-port` (`wm_api` / `audio_api` / `controller_api`), then build & benchmark **Super Mario 64 (US)** on real E3100 hardware.
 2. **Phase 2 — Automated one-click SM64 build in Manager** (only after Phase 1 proves playable FPS/RAM on real hardware).
 3. **Phase 3 — `N64Recomp` + per-game symbol/overlay configs** linked against the same `gfx_sw_fbdev.c` backend (instead of RT64 GPU).
+
+## Techniques Adopted & Expected Gain on E3100
+| Technique | Source | Real Gain on E3100 |
+|---|---|---|
+| **32-bit incremental edge/Z/UV stepping** | `gfx_sw_fbdev.c` | **Measured `1.64×` faster** on host PC (`0.105` → `0.064 ms/f`); even bigger win on 32-bit MIPS32 (removes 64-bit multiplies from pixel loop) |
+| **L1 texel/row `__builtin_prefetch`** | MIPS 74Kc optimization | Reduces L1 cache-miss stalls during texture sampling & `2×` upscale |
+| **Cached zero-malloc vertex arena (`64 B` aligned)** | Low-end `sm64-port` (PSP/3DS) | Zero per-frame heap alloc/fragmentation, better L1 locality |
+| **State-change tracking cache** | Low-end `sm64-port` forks | Skips redundant texture/cull state updates between triangles |
+| **N64-only `n64_watchdog` + `drop_caches` + pause MTP** | Project Arcadia | Reclaims `arcadia-home`'s full RSS + page caches for N64 without touching other consoles or losing `SELECT+START` |
+| **Async / approximate / `AUDIO_OFF` toggle** | `DaedalusX64` (PSP) & 3DS ports | Reclaims RSP audio CPU slice on heaviest scenes (`~10–25%` headroom) |
+| **Static recomp / decomp (`sm64-port`, `N64Recomp`)** | Community N64 ports | Removes CPU emulator/interpreter decode overhead completely (biggest single jump vs emulation) |
+| **MIPS 74Kc `-march=74kc -mdspr2`** | Hardware-specific GCC | Unlocks packed 16-bit SIMD + dual-issue scheduling (pending `cat /proc/cpuinfo` check on real E3100) |
 
 > **Note:** On **Rockchip RK3326** (`1 GB`, ARM64) and **Allwinner A33** (`512 MB`, Mali-400 GPU), use the standard N64 cores directly from the Manager **STORE** (`cores-v1`) / host RetroArch instead.

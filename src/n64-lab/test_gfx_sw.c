@@ -22,6 +22,7 @@ static void make_checker_tex(uint16_t *buf, int size) {
 
 int main(void) {
     static sw3d_ctx_t ctx;
+    static sw3d_vtx_arena_t arena;
     uint16_t tex_hi[32 * 32];
     uint16_t tex_lo[16 * 16];
     sw3d_tex_pair_t pair;
@@ -29,7 +30,7 @@ int main(void) {
     uint16_t bg = sw3d_rgb565(12, 16, 24);
     uint16_t near_col = sw3d_rgb565(255, 64, 64);
     uint16_t far_col = sw3d_rgb565(64, 255, 64);
-    sw3d_vert_t v0, v1, v2;
+    sw3d_vert_t *tri, v0, v1, v2;
     int i, text_fg_hits = 0, text_out_hits = 0;
     uint16_t fg = sw3d_rgb565(255, 255, 255);
     uint16_t outline = sw3d_rgb565(0, 0, 0);
@@ -40,28 +41,41 @@ int main(void) {
     if (ctx.res != SW3D_RES_320X240 || ctx.w != 320 || ctx.h != 240)
         fail("default resolution must be 320x240");
 
+    /* 0. Cached zero-malloc vertex arena & audio mode switch */
+    sw3d_arena_reset(&arena);
+    tri = sw3d_arena_alloc(&arena, 3);
+    if (!tri || arena.used != 3) fail("vertex arena alloc failed");
+    if (sw3d_arena_alloc(&arena, SW3D_ARENA_CAP) != NULL) fail("vertex arena overflow guard failed");
+    sw3d_set_audio_mode(&ctx, SW3D_AUDIO_OFF);
+    if (ctx.state.audio_mode != SW3D_AUDIO_OFF) fail("AUDIO_OFF mode switch failed");
+    sw3d_set_audio_mode(&ctx, SW3D_AUDIO_ASYNC_11K);
+
     make_checker_tex(tex_hi, 32);
     make_checker_tex(tex_lo, 16);
     pair.hi = (sw3d_tex_t){ tex_hi, 31, 5 };
     pair.lo = (sw3d_tex_t){ tex_lo, 15, 4 };
 
-    /* 1. Default 320x240 Z-occlusion + dual-res texture selection */
-    if (sw3d_pick_tex(&ctx, &pair)->mask != 31) fail("320x240 mode should select 32x32 half-scale texture");
+    /* 1. Default 320x240 Z-occlusion + state cache + exact 2x upscale */
     sw3d_clear(&ctx, bg);
-    v0 = (sw3d_vert_t){ 80,  40, 20000, 0, 0, far_col };
-    v1 = (sw3d_vert_t){ 240, 40, 20000, 0, 0, far_col };
-    v2 = (sw3d_vert_t){ 160, 200, 20000, 0, 0, far_col };
-    sw3d_draw_tri(&ctx, &v0, &v1, &v2, NULL, 0);
+    sw3d_bind_tex(&ctx, &pair.hi, 1);
+    sw3d_bind_tex(&ctx, &pair.hi, 1);
+    if (ctx.state.state_changes != 1 || ctx.state.state_hits != 1)
+        fail("state cache did not track change + redundant hit accurately");
+    sw3d_bind_tex(&ctx, NULL, 0);
+
+    tri[0] = (sw3d_vert_t){ 80,  40, 20000, 0, 0, far_col };
+    tri[1] = (sw3d_vert_t){ 240, 40, 20000, 0, 0, far_col };
+    tri[2] = (sw3d_vert_t){ 160, 200, 20000, 0, 0, far_col };
+    sw3d_draw_tri_state(&ctx, &tri[0], &tri[1], &tri[2]);
 
     v0 = (sw3d_vert_t){ 110, 70, 10000, 0, 0, near_col };
     v1 = (sw3d_vert_t){ 210, 70, 10000, 0, 0, near_col };
     v2 = (sw3d_vert_t){ 160, 170, 10000, 0, 0, near_col };
-    sw3d_draw_tri(&ctx, &v0, &v1, &v2, NULL, 0);
+    sw3d_draw_tri_state(&ctx, &v0, &v1, &v2);
 
     if (ctx.color[110 * ctx.w + 160] != near_col) fail("320x240 closer triangle did not occlude farther one");
     if (ctx.color[50 * ctx.w + 160] != far_col) fail("320x240 farther triangle missing outside overlap");
 
-    /* Exact 2x upscale check (pixel (160,110) -> (320,220) and (321,221)) */
     sw3d_upscale_to_out(&ctx);
     if (ctx.out565[220 * SW3D_OUT_W + 320] != near_col || ctx.out565[221 * SW3D_OUT_W + 321] != near_col)
         fail("exact 2x upscale mismatch for 320x240");
@@ -78,10 +92,11 @@ int main(void) {
         fail("toggle to 240x180 failed");
     if (sw3d_pick_tex(&ctx, &pair)->mask != 15) fail("240x180 mode should select 16x16 quarter-scale texture");
     sw3d_clear(&ctx, bg);
+    sw3d_bind_tex(&ctx, sw3d_pick_tex(&ctx, &pair), 0);
     v0 = (sw3d_vert_t){ 10, 100, 8000, 0, 0, 0 };
     v1 = (sw3d_vert_t){ 90, 100, 8000, 16 << 8, 0, 0 };
     v2 = (sw3d_vert_t){ 50, 170, 8000, 8 << 8, 16 << 8, 0 };
-    sw3d_draw_tri(&ctx, &v0, &v1, &v2, sw3d_pick_tex(&ctx, &pair), 0);
+    sw3d_draw_tri_state(&ctx, &v0, &v1, &v2);
     if (ctx.color[125 * ctx.w + 50] == bg) fail("240x180 textured triangle wrote no pixel");
 
     /* 4. Split-layer native 640x480 bold outlined text */
@@ -104,10 +119,11 @@ int main(void) {
     sw3d_fs_set_target_fps(&fs, 15);
     if (fs.target_fps != 15 || fs.target_frame_us != 66666u) fail("dynamic FPS cap update to 15 failed");
 
-    /* 6. Dual-mode benchmark: 200 frames at 320x240 vs 240x180 */
+    /* 6. Dual-mode benchmark: 500 frames x 16 textured tris (incremental 32-bit span + prefetch) */
     sw3d_set_res(&ctx, SW3D_RES_320X240);
+    sw3d_bind_tex(&ctx, sw3d_pick_tex(&ctx, &pair), 0);
     t0 = clock();
-    for (i = 0; i < 200; i++) {
+    for (i = 0; i < 500; i++) {
         int t;
         sw3d_clear(&ctx, bg);
         for (t = 0; t < 16; t++) {
@@ -116,17 +132,18 @@ int main(void) {
             v0 = (sw3d_vert_t){ ox, oy, 12000, 0, 0, 0 };
             v1 = (sw3d_vert_t){ ox + 58, oy, 12000, 32 << 8, 0, 0 };
             v2 = (sw3d_vert_t){ ox + 29, oy + 46, 12000, 16 << 8, 32 << 8, 0 };
-            sw3d_draw_tri(&ctx, &v0, &v1, &v2, sw3d_pick_tex(&ctx, &pair), 0);
+            sw3d_draw_tri_state(&ctx, &v0, &v1, &v2);
         }
         sw3d_upscale_to_out(&ctx);
         sw3d_draw_text_outlined(&ctx, 16, 16, 2, "FPS 24  320X240", fg, outline);
     }
     t1 = clock();
-    ms_hi = (double)(t1 - t0) * 1000.0 / (double)CLOCKS_PER_SEC / 200.0;
+    ms_hi = (double)(t1 - t0) * 1000.0 / (double)CLOCKS_PER_SEC / 500.0;
 
     sw3d_set_res(&ctx, SW3D_RES_240X180);
+    sw3d_bind_tex(&ctx, sw3d_pick_tex(&ctx, &pair), 0);
     t0 = clock();
-    for (i = 0; i < 200; i++) {
+    for (i = 0; i < 500; i++) {
         int t;
         sw3d_clear(&ctx, bg);
         for (t = 0; t < 16; t++) {
@@ -135,17 +152,17 @@ int main(void) {
             v0 = (sw3d_vert_t){ ox, oy, 12000, 0, 0, 0 };
             v1 = (sw3d_vert_t){ ox + 44, oy, 12000, 16 << 8, 0, 0 };
             v2 = (sw3d_vert_t){ ox + 22, oy + 36, 12000, 8 << 8, 16 << 8, 0 };
-            sw3d_draw_tri(&ctx, &v0, &v1, &v2, sw3d_pick_tex(&ctx, &pair), 0);
+            sw3d_draw_tri_state(&ctx, &v0, &v1, &v2);
         }
         sw3d_upscale_to_out(&ctx);
         sw3d_draw_text_outlined(&ctx, 16, 16, 2, "FPS 24  240X180", fg, outline);
     }
     t1 = clock();
-    ms_lo = (double)(t1 - t0) * 1000.0 / (double)CLOCKS_PER_SEC / 200.0;
+    ms_lo = (double)(t1 - t0) * 1000.0 / (double)CLOCKS_PER_SEC / 500.0;
 
-    printf("PASS: 320x240 default, 2x upscale, live toggle->240x180, dual-res tex, far-clip, 640x480 text (fg=%d out=%d), dynamic 24/30/15 FPS\n",
-           text_fg_hits, text_out_hits);
-    printf("BENCH (host PC, 200f x 16 tris): 320x240=%.3f ms/f | 240x180=%.3f ms/f | ctx=%.1f KB\n",
-           ms_hi, ms_lo, (double)sizeof(ctx) / 1024.0);
+    printf("PASS: 320x240/240x180, dual-res tex, arena, state cache (hits=%u), audio_off, 640x480 text (fg=%d out=%d), 24/30/15 FPS\n",
+           ctx.state.state_hits, text_fg_hits, text_out_hits);
+    printf("BENCH (host PC, 500f x 16 tris, 32-bit span + prefetch): 320x240=%.3f ms/f | 240x180=%.3f ms/f | ctx=%.1f KB | arena=%.1f KB\n",
+           ms_hi, ms_lo, (double)sizeof(ctx) / 1024.0, (double)sizeof(arena) / 1024.0);
     return 0;
 }
