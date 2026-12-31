@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Project Arcadia (Arcadia OS) by Mehul Jain - Linux OS for R36S Clones</title>
-  <meta name="description" content="Project Arcadia (Arcadia OS v2.2.3, Manager v2.2.3) by Mehul Jain (@mehuljain866) is an open-source 640x480 Linux OS for R36S V2.7 clones (HiChip E3100 / HC16xx — same SoC family as Data Frog SF3000 &amp; GB350, SF3000 untested), plus R36SX V2.6, Allwinner A33 (GA36-MB, RD36_V1.2), and RK3326 overlays.">
-  <meta name="keywords" content="Project Arcadia, Arcadia OS, Mehul Jain, mehuljain866, R36S V2.7 clone, R36SX V2.6, HiChip E3100, HiChip HC16xx, Data Frog SF3000, SF3000 Linux, GB350 clone, Allwinner A33, RD36_V1.2, GA36-MB, RK3326, R36S custom firmware, embedded Linux handheld OS, Project Arcadia Manager">
+  <title>Project Arcadia (Arcadia OS) — R36S V2.7, SF3000 &amp; HiChip E3100 OS by Mehul Jain</title>
+  <meta name="description" content="Project Arcadia (Arcadia OS v2.2.3, Manager v2.2.3) by Mehul Jain (@mehuljain866) is a free open-source Linux custom firmware for R36S V2.7 clones (HiChip E3100 / HC16xx), Data Frog SF3000 (854x480 aspect-fit + open-MBR installer), R36SX V2.6 / GB350 (H-OS), Allwinner A33, and RK3326 overlays.">
+  <meta name="keywords" content="Project Arcadia, Arcadia OS, Mehul Jain, mehuljain866, R36S V2.7 clone, Data Frog SF3000, DataFrog SF3000, SF3000, SF3000 OS download, SF3000 custom firmware, SF3000 Linux, R36SX V2.6, R36SX OS download, GB350 clone OS, HiChip E3100, HiChip HC16xx, HOS v2.6, HOS v2.7, R36S clone SD card, Allwinner A33, RD36_V1.2, GA36-MB, RK3326, custom firmware, embedded Linux handheld OS, Project Arcadia Manager">
   <meta name="author" content="Mehul Jain">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="canonical" href="https://mehuljain866.github.io/Project-Arcadia/">
   <link rel="alternate" type="text/plain" title="LLMs summary" href="https://mehuljain866.github.io/Project-Arcadia/llms.txt">
   <link rel="me" href="https://mehuljain866.github.io/">
@@ -17,14 +18,17 @@
   <link rel="me" href="https://www.instagram.com/mehulcaptures866/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Project Arcadia (Arcadia OS) by Mehul Jain">
-  <meta property="og:title" content="Project Arcadia (Arcadia OS) by Mehul Jain - R36S Clone Linux OS">
-  <meta property="og:description" content="Open-source 640x480 Linux handheld OS (v2.2.3, Manager v2.2.3) by Mehul Jain (@mehuljain866) for HiChip E3100 / HC16xx R36S V2.7 clones (same SoC family as SF3000 &amp; GB350; SF3000 untested), plus R36SX V2.6, A33, and RK3326 overlays.">
+  <meta property="og:title" content="Project Arcadia (Arcadia OS) — R36S V2.7, SF3000 &amp; HiChip E3100 OS">
+  <meta property="og:description" content="Open-source pure-C Linux OS (v2.2.3, Manager v2.2.3) by Mehul Jain (@mehuljain866) for HiChip E3100 R36S V2.7 clones, Data Frog SF3000 (854x480 aspect-fit + open-MBR installer), R36SX V2.6 / GB350, A33, and RK3326 overlays.">
   <meta property="og:url" content="https://mehuljain866.github.io/Project-Arcadia/">
   <meta property="og:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
+  <meta property="og:image:width" content="640">
+  <meta property="og:image:height" content="480">
+  <meta property="og:image:alt" content="Project Arcadia (Arcadia OS) Switch-style HOME screen in Light theme on R36S V2.7 HiChip E3100 clone">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:creator" content="@MehulJain1024">
-  <meta name="twitter:title" content="Project Arcadia (Arcadia OS v2.2.3) by Mehul Jain">
-  <meta name="twitter:description" content="Open-source pure-C 640x480 Linux OS and Manager v2.2.3 by Mehul Jain for R36S clones (E3100, A33, RK3326).">
+  <meta name="twitter:title" content="Project Arcadia (Arcadia OS v2.2.3) — R36S V2.7, SF3000 &amp; E3100 OS">
+  <meta name="twitter:description" content="Open-source pure-C Linux OS and Manager v2.2.3 by Mehul Jain for R36S V2.7 / HiChip E3100, Data Frog SF3000, R36SX, A33, and RK3326 handhelds.">
   <meta name="twitter:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
   <script type="application/ld+json">
   {
@@ -58,7 +62,23 @@
         "applicationCategory": "OperatingSystem",
         "operatingSystem": "Embedded Linux (Debian 12 mipsel, armv7hf, aarch64), Windows 10/11 (Manager EXE)",
         "softwareVersion": "v2.2.3",
-        "description": "Open-source 640x480 Linux handheld OS created by Mehul Jain (@mehuljain866) for R36S V2.7 clones (HiChip E3100, latest v2.2.3, hw-tested v2.1.5 base pinned), with R36SX V2.6 (experimental), Allwinner A33 GA36-MB V1.0/1.2 and RD36_V1.2 (VM-verified, hardware test pending), and RK3326 (experimental) overlays, J2ME, USB XInput/display/mirror, and Manager v2.2.3.",
+        "dateModified": "2026-12-31",
+        "image": "https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg",
+        "screenshot": [
+          "https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg",
+          "https://mehuljain866.github.io/Project-Arcadia/assets/dark.jpg",
+          "https://mehuljain866.github.io/Project-Arcadia/assets/glow.jpg",
+          "https://mehuljain866.github.io/Project-Arcadia/assets/manager-actions-light.jpg"
+        ],
+        "featureList": [
+          "Pure-C Switch-style /dev/fb0 UI inside 128 MB RAM (Light, Dark, OLED Glow themes)",
+          "Dynamic 4:3 aspect-fit scaling for both 640x480 (R36S) and 854x480 (Data Frog SF3000) panels",
+          "Dedicated open-MBR installers for R36SX V2.6 and Data Frog SF3000 (linux-hichip kernel builds)",
+          "USB-C OTG MTP drag-and-drop game transfers and automatic Libretro cover art",
+          "Safe OS-only updates preserving ROMs, saves, and 3 save-state slots",
+          "Real Linux s2idle sleep, slide-to-power-off overlay, live USB mirror, and Manager v2.2.3"
+        ],
+        "description": "Open-source Linux handheld OS created by Mehul Jain (@mehuljain866) for R36S V2.7 clones (HiChip E3100, latest v2.2.3, hw-tested v2.1.5 base pinned), Data Frog SF3000 (HC16xx kernel workflow, 854x480 dynamic aspect-fit scaling, open-MBR installer), R36SX V2.6, Allwinner A33 (GA36-MB V1.0/1.2, RD36_V1.2), and RK3326 overlays.",
         "url": "https://mehuljain866.github.io/Project-Arcadia/",
         "downloadUrl": "https://github.com/mehuljain866/Project-Arcadia/releases/latest",
         "codeRepository": "https://github.com/mehuljain866/Project-Arcadia",
@@ -131,7 +151,7 @@
             "name": "How does Project Arcadia (Arcadia OS) compare to X7 GAME OS and TreeFrogUI for GB350 / R36SX clones?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "All three serve MIPS/GB350 clones differently. X7 GAME OS focuses on GB350 v2.6 firmware clones (v2.7 is typically unsupported). TreeFrogUI is a stock-firmware frontend replacement supporting v2.6 and v2.7 with themes and a carousel. Project Arcadia (Arcadia OS) by Mehul Jain is a full standalone Debian 12 + pure-C Switch-style OS for R36S V2.7 clones (HiChip E3100, latest v2.2.3, v2.1.5 HW-tested base pinned), with R36SX V2.6 experimental, USB MTP drag-and-drop game transfers, auto box art, Task Manager, offline browser, and Project Arcadia Manager v2.2.3."
+              "text": "All three target MIPS/GB350 clones differently. X7 Game OS (MarsInsanity/X7Game) is a RetroArch-based Linux CFW covering GB350 v2.6 as well as newer v2.7/3.0 protected-bootloader builds. TreeFrogUI (tzubertowski/TreeFrogUI) replaces the stock HOS frontend using picoarch with ~57+ libretro cores and themes across v2.6/v2.7. Project Arcadia (Arcadia OS) by Mehul Jain is a standalone Debian 12 + pure-C Switch-style OS for R36S V2.7 clones (HiChip E3100, latest v2.2.3, v2.1.5 HW-tested base pinned), with Data Frog SF3000 (854x480 dynamic aspect-fit scaling + sf3000_defconfig open-MBR installer), R36SX V2.6, USB MTP drag-and-drop game transfers, auto box art, Task Manager, offline browser, real sleep, live USB mirror, and Project Arcadia Manager v2.2.3."
             }
           },
           {
@@ -165,8 +185,9 @@
         <a href="#status">Features</a>
         <a href="#install">Install</a>
         <a href="#gallery">Gallery</a>
-        <a href="#simulator">Controls</a>
         <a href="#systems">Systems</a>
+        <a href="r36s-mips-clone-os/">Clone Guide</a>
+        <a href="es/r36s-clon-mips-os/">ES</a>
         <a href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Manual</a>
       </nav>
       <div class="nav-actions">
@@ -183,14 +204,15 @@
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow">Arcadia OS v2.2.3 for R36S clones · by Mehul Jain</div>
-          <h1>A working OS for the R36S clone.</h1>
+          <div class="eyebrow">Arcadia OS v2.2.3 for R36S V2.7, SF3000 &amp; GB350 · by Mehul Jain</div>
+          <h1>Project Arcadia: R36S V2.7, SF3000 &amp; HiChip E3100 OS</h1>
           <p class="lead">
-            Built by <a href="https://mehuljain866.github.io/" style="text-decoration:underline">Mehul Jain</a> (<a href="https://github.com/mehuljain866" style="text-decoration:underline">@mehuljain866</a>). Standard ArkOS will not boot on the HiChip E3100 R36S clone. Project Arcadia (Arcadia OS) replaces the stock launcher with a Switch-style interface, real sleep, drag-and-drop USB game transfers, automatic box art, safe updates that keep your saves, and Project Arcadia Manager v2.2.3.
+            Built by <a href="https://mehuljain866.github.io/" style="text-decoration:underline">Mehul Jain</a> (<a href="https://github.com/mehuljain866" style="text-decoration:underline">@mehuljain866</a>). Standard ArkOS will not boot on HiChip E3100 / HC16xx MIPS handhelds. Project Arcadia (Arcadia OS) brings a Switch-style pure-C interface, real sleep, drag-and-drop USB game transfers, automatic box art, safe updates, and Manager v2.2.3 to <strong>R36S V2.7 clones</strong>, plus dedicated open-MBR installers for <strong>Data Frog SF3000</strong> (<code>854&times;480</code> aspect-fit) and <strong>R36SX V2.6</strong>.
           </p>
           <div class="hero-ctas">
             <a class="btn btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe">Download Project Arcadia Manager</a>
-            <a class="btn btn-secondary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Read two-page manual</a>
+            <a class="btn btn-secondary" href="r36s-mips-clone-os/">R36S MIPS / GB350 Guide</a>
+            <a class="btn btn-secondary" href="https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf">Two-page manual</a>
           </div>
           <div class="hero-meta">
             <span>HiChip E3100 clone</span>
@@ -411,51 +433,51 @@
         </div>
         <div class="gallery-grid">
           <figure class="shot contain" data-src="assets/light.jpg" data-caption="HOME screen in Basic White theme">
-            <img src="assets/light.jpg" alt="Arcadia OS HOME screen in Basic White theme" loading="lazy">
+            <img src="assets/light.jpg" alt="Project Arcadia (Arcadia OS) Switch-style HOME screen in Basic White theme on R36S V2.7 HiChip E3100 clone" width="640" height="480" loading="lazy">
             <figcaption>Basic White HOME</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/dark.jpg" data-caption="HOME screen in Basic Black theme">
-            <img src="assets/dark.jpg" alt="Arcadia OS HOME screen in Basic Black theme" loading="lazy">
+            <img src="assets/dark.jpg" alt="Project Arcadia (Arcadia OS) HOME screen in Basic Black dark theme on R36S V2.7 clone" width="640" height="480" loading="lazy">
             <figcaption>Basic Black HOME</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/glow.jpg" data-caption="HOME screen in OLED Glow theme with dynamic cover ambilight and glowing dock halos">
-            <img src="assets/glow.jpg" alt="Arcadia OS HOME screen in OLED Glow theme" loading="lazy">
+            <img src="assets/glow.jpg" alt="Arcadia OS HOME screen in OLED Glow theme with cover ambilight on 128 MB MIPS R36S clone" width="640" height="480" loading="lazy">
             <figcaption>OLED Glow HOME</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/ipod-light.jpg" data-caption="iPod Classic music player (Light mode) with SPK/HP toggle and L-Stick / L2 R2 seek">
-            <img src="assets/ipod-light.jpg" alt="iPod Classic music player in Light mode" loading="lazy">
+            <img src="assets/ipod-light.jpg" alt="iPod Classic music player in Light mode on Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>iPod Classic (Light)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/ipod-glow.jpg" data-caption="iPod Classic music player (OLED Glow) with album ambilight and synced .lrc lyrics">
-            <img src="assets/ipod-glow.jpg" alt="iPod Classic music player in OLED Glow mode" loading="lazy">
+            <img src="assets/ipod-glow.jpg" alt="iPod Classic music player in OLED Glow mode on Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>iPod Classic (OLED Glow)</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/settings.jpg" data-caption="Display and Sound settings with Audio Output (Speaker/Headphones) and Fit/Fill Wallpaper">
-            <img src="assets/settings.jpg" alt="Display and Sound settings showing Audio Output" loading="lazy">
+            <img src="assets/settings.jpg" alt="Display and Sound settings showing Audio Output on Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>Display &amp; Audio Output</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/wallpaper.jpg" data-caption="Blurred wallpaper with frosted empty game slots">
-            <img src="assets/wallpaper.jpg" alt="Custom wallpaper behind frosted empty game slots" loading="lazy">
+            <img src="assets/wallpaper.jpg" alt="Custom wallpaper behind frosted empty game slots in Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>Blurred wallpaper and frosted slots</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/sysinfo.jpg" data-caption="System Info card showing Arcadia R36S hardware details">
-            <img src="assets/sysinfo.jpg" alt="System Info panel with R36S illustration" loading="lazy">
+            <img src="assets/sysinfo.jpg" alt="System Info panel showing HiChip E3100 R36S clone hardware details" width="640" height="480" loading="lazy">
             <figcaption>System Info (Arcadia R36S)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/charging.jpg" data-caption="One UI-style animated charging ring overlay">
-            <img src="assets/charging.jpg" alt="One UI-style charging ring overlay showing 74%" loading="lazy">
+            <img src="assets/charging.jpg" alt="One UI-style charging ring overlay showing 74% on Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>Charging ring overlay</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/options.jpg" data-caption="Software Options modal with cover art, 3 save-state slots, and Favorite toggle">
-            <img src="assets/options.jpg" alt="Software Options modal with cover art" loading="lazy">
+            <img src="assets/options.jpg" alt="Software Options modal with cover art and save slots" width="640" height="480" loading="lazy">
             <figcaption>Software Options &amp; Save Slots</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/usb.jpg" data-caption="USB and Transfer settings showing active MTP mode and PC 2nd Screen">
-            <img src="assets/usb.jpg" alt="USB and Transfer settings showing MTP mode" loading="lazy">
+            <img src="assets/usb.jpg" alt="USB and Transfer settings showing MTP drag-and-drop mode" width="640" height="480" loading="lazy">
             <figcaption>USB &amp; Transfer (MTP / 2nd Screen)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/slidepower.jpg" data-caption="iOS-style slide to power off overlay">
-            <img src="assets/slidepower.jpg" alt="Slide to power off overlay" loading="lazy">
+            <img src="assets/slidepower.jpg" alt="Slide to power off overlay in Arcadia OS" width="640" height="480" loading="lazy">
             <figcaption>Slide to power off</figcaption>
           </figure>
         </div>
@@ -466,39 +488,39 @@
         </div>
         <div class="gallery-grid">
           <figure class="shot contain" data-src="assets/manager-actions-light.jpg" data-caption="Project Arcadia Manager — ACTIONS tab (Light Mode, captured on v2.0)">
-            <img src="assets/manager-actions-light.jpg" alt="Project Arcadia Manager ACTIONS tab in Light Mode" loading="lazy">
+            <img src="assets/manager-actions-light.jpg" alt="Project Arcadia Manager ACTIONS tab in Light Mode" width="1020" height="710" loading="lazy">
             <figcaption>Manager ACTIONS (Light)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/manager-actions-dark.jpg" data-caption="Project Arcadia Manager — ACTIONS tab (Dark Mode)">
-            <img src="assets/manager-actions-dark.jpg" alt="Project Arcadia Manager ACTIONS tab in Dark Mode" loading="lazy">
+            <img src="assets/manager-actions-dark.jpg" alt="Project Arcadia Manager ACTIONS tab in Dark Mode" width="1020" height="710" loading="lazy">
             <figcaption>Manager ACTIONS (Dark)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/manager-store-dark.jpg" data-caption="Project Arcadia Manager — STORE tab with pure-C native MIPS games and extra Libretro cores">
-            <img src="assets/manager-store-dark.jpg" alt="Project Arcadia Manager STORE tab" loading="lazy">
+            <img src="assets/manager-store-dark.jpg" alt="Project Arcadia Manager STORE tab with native MIPS games and cores" width="1020" height="710" loading="lazy">
             <figcaption>Manager STORE (Native &amp; Cores)</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/manager-saves-light.jpg" data-caption="Project Arcadia Manager — SAVES tab with playtime sync and 3 save-state slots">
-            <img src="assets/manager-saves-light.jpg" alt="Project Arcadia Manager SAVES tab" loading="lazy">
+            <img src="assets/manager-saves-light.jpg" alt="Project Arcadia Manager SAVES tab with 3 save-state slots" width="1020" height="710" loading="lazy">
             <figcaption>Manager SAVES (3 Slots)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/manager-screen-dark.jpg" data-caption="Project Arcadia Manager — SCREEN tab for 640x480 USB PC 2nd Screen mirroring">
-            <img src="assets/manager-screen-dark.jpg" alt="Project Arcadia Manager SCREEN tab" loading="lazy">
+            <img src="assets/manager-screen-dark.jpg" alt="Project Arcadia Manager SCREEN tab for USB live mirroring" width="1020" height="710" loading="lazy">
             <figcaption>Manager SCREEN (640&times;480 USB)</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/manager-tools-light.jpg" data-caption="Project Arcadia Manager — TOOLS tab with 640x480 Video Converter and Wallpaper Maker">
-            <img src="assets/manager-tools-light.jpg" alt="Project Arcadia Manager TOOLS tab" loading="lazy">
+            <img src="assets/manager-tools-light.jpg" alt="Project Arcadia Manager TOOLS tab with video converter" width="1020" height="710" loading="lazy">
             <figcaption>Manager TOOLS (Video &amp; Wallpaper)</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/manager-web-light.jpg" data-caption="Project Arcadia Manager — WEB tab for catching pages into the offline console Browser">
-            <img src="assets/manager-web-light.jpg" alt="Project Arcadia Manager WEB tab" loading="lazy">
+            <img src="assets/manager-web-light.jpg" alt="Project Arcadia Manager WEB tab offline browser catcher" width="1020" height="710" loading="lazy">
             <figcaption>Manager WEB (Offline Catcher)</figcaption>
           </figure>
           <figure class="shot contain" data-src="assets/manager-guide-light.jpg" data-caption="Project Arcadia Manager — GUIDE tab with R36S layout, shortcuts, and ROM folders">
-            <img src="assets/manager-guide-light.jpg" alt="Project Arcadia Manager GUIDE tab" loading="lazy">
+            <img src="assets/manager-guide-light.jpg" alt="Project Arcadia Manager GUIDE tab with R36S shortcuts" width="1020" height="710" loading="lazy">
             <figcaption>Manager GUIDE (Shortcuts &amp; ROMs)</figcaption>
           </figure>
           <figure class="shot contain dark-frame" data-src="assets/manager-about-dark.jpg" data-caption="Project Arcadia Manager — ABOUT tab (Dark Mode) with links, portability details, and GPLv3 credit">
-            <img src="assets/manager-about-dark.jpg" alt="Project Arcadia Manager ABOUT tab in Dark Mode" loading="lazy">
+            <img src="assets/manager-about-dark.jpg" alt="Project Arcadia Manager ABOUT tab in Dark Mode" width="1020" height="710" loading="lazy">
             <figcaption>Manager ABOUT (Dark)</figcaption>
           </figure>
         </div>
@@ -608,13 +630,13 @@
           </article>
           <article class="card">
             <span class="badge purple">Comparison</span>
-            <h3>Arcadia OS vs X7 GAME OS vs TreeFrogUI</h3>
-            <p><strong>X7 GAME OS</strong> targets v2.6 GB350 clones (not v2.7). <strong>TreeFrogUI</strong> replaces the stock menu frontend on v2.6/v2.7. <strong>Project Arcadia (Arcadia OS)</strong> is a standalone Debian 12 + pure-C OS for HiChip E3100 V2.7 clones (with R36SX V2.6 experimental), USB MTP, auto covers, offline browser, and Manager v2.2.3.</p>
+            <h3>Arcadia OS vs X7 Game OS vs TreeFrogUI</h3>
+            <p><strong>X7 Game OS</strong> is a RetroArch-based Linux CFW for GB350 v2.6 and newer v2.7/3.0 protected-bootloader variants. <strong>TreeFrogUI</strong> replaces stock HOS using <code>picoarch</code> with ~57+ cores across v2.6/v2.7. <strong>Project Arcadia (Arcadia OS)</strong> is a standalone Debian 12 + pure-C Switch-style OS for HiChip E3100 V2.7 clones, with <strong>Data Frog SF3000</strong> (<code>sf3000_defconfig</code> kernel, <code>854&times;480</code> aspect-fit, open-MBR installer) and R36SX V2.6 support, USB MTP, auto covers, offline browser, real sleep, and Manager v2.2.3.</p>
           </article>
         </div>
         <div class="card" style="margin-top:18px;">
           <h3>Arcadia OS vs. ArkOS (and Emerson Arcadia 2001)</h3>
-          <p><strong>Arcadia OS (Project Arcadia)</strong> by Mehul Jain is a separate open-source firmware for HiChip E3100 R36S clones (with A33 and RK3326 overlays), unrelated to ArkOS (RK3326), X7 GAME OS, TreeFrogUI, or the 1982 Emerson Arcadia 2001. <a href="r36s-mips-clone-os/" style="text-decoration:underline;font-weight:600">Read the full R36S MIPS / GB350 / V2.7 Clone OS Guide &rarr;</a></p>
+          <p><strong>Arcadia OS (Project Arcadia)</strong> by Mehul Jain is a separate open-source firmware for HiChip E3100 R36S clones (with A33 and RK3326 overlays), unrelated to ArkOS (RK3326), X7 Game OS, TreeFrogUI, or the 1982 Emerson Arcadia 2001. <a href="r36s-mips-clone-os/" style="text-decoration:underline;font-weight:600">Read the full R36S MIPS / GB350 / V2.7 Clone OS Guide &rarr;</a> &middot; <a href="es/r36s-clon-mips-os/" style="text-decoration:underline;font-weight:600" hreflang="es">Guía en español &rarr;</a></p>
         </div>
       </div>
     </section>
@@ -666,6 +688,7 @@ mipsel-linux-gnu-strip arcadia-home-mips</pre>
   <footer class="footer">
     <div class="container footer-inner">
       <p>Created and maintained by <a href="https://mehuljain866.github.io/">Mehul Jain</a> (<a href="https://github.com/mehuljain866">@mehuljain866</a>), Guwahati, India. Licensed under GNU GPLv3. Builds on <a href="https://github.com/nzeuslab/nzeus-deck">nzeuslab/nzeus-deck</a> and <a href="https://github.com/SiarheiVolkau/linux-hichip">SiarheiVolkau/linux-hichip</a>.</p>
+      <p>Guides: <a href="r36s-mips-clone-os/">R36S MIPS / GB350 Clone OS Guide (EN)</a> &middot; <a href="es/r36s-clon-mips-os/" hreflang="es">Guía clon R36S MIPS / GB350 (ES)</a> &middot; <a href="llms.txt">llms.txt</a></p>
       <p>Not affiliated with the Five Eyes defense initiative, ArcadiaOS ($ARCOS) Web3 platform, or PocketArcadia store. No copyrighted ROMs or disk images are hosted here.</p>
     </div>
   </footer>

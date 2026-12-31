@@ -4,13 +4,16 @@ Project Arcadia (Arcadia OS) is an open-source operating system created and main
 
 Portfolio: https://mehuljain866.github.io/
 Website: https://mehuljain866.github.io/Project-Arcadia/
+Guide (EN): https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/
+Guide (ES): https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/
 Repository: https://github.com/mehuljain866/Project-Arcadia
 Author: Mehul Jain (@mehuljain866, LinkedIn: https://www.linkedin.com/in/mehul-jain-9ba9a1361/)
 License: GNU GPLv3 (upstream bases: nzeuslab/nzeus-deck and SiarheiVolkau/linux-hichip)
 Disambiguation: Distinct from the Five Eyes / U.S. Department of War "Project Arcadia" defense initiative, the `arcadiaos.ai` / `$ARCOS` Web3 crypto platform, and the `PocketArcadia` UK retail store.
 
 ## Hardware Compatibility Matrix
-- **R36S V2.7 clone** (`E3100 / mipsel / 128 MB`): Full OS, HW-TESTED v2.1.5.
+- **R36S V2.7 clone** (`E3100 / mipsel / 128 MB`): Full OS, Latest v2.2.3 (HW-TESTED v2.1.5 base pinned).
+- **Data Frog SF3000** (`HC16xx / C3100 / E3100 / mipsel / 128 MB class`): Dedicated `linux-hichip` SF3000 kernel workflow (`sf3000_defconfig` + `gc9503x-dsi-480x854` `rotation=90`), dynamic `4:3` aspect-fit scaling in `arcadia-home` for `854x480` panels, and open-MBR spare-card installer (`ports/r36s-hichip/install-sf3000.bat`). Experimental — never flash V2.7's ChaCha20-wrapped `advapi32.dll` or scramble sector 0.
 - **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), EXPERIMENTAL.
 - **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, VM-VERIFIED (hardware test pending).
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, EXPERIMENTAL (hardware test pending).

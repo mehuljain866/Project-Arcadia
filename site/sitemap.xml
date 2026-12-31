@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://mehuljain866.github.io/Project-Arcadia/</loc>
     <lastmod>2026-12-31</lastmod>
@@ -8,20 +9,20 @@
   </url>
   <url>
     <loc>https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/"/>
     <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://mehuljain866.github.io/Project-Arcadia/llms.txt</loc>
+    <loc>https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/"/>
     <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://mehuljain866.github.io/Project-Arcadia/llms-full.txt</loc>
-    <lastmod>2026-12-31</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
   </url>
 </urlset>

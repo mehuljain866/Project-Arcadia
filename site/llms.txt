@@ -2,7 +2,7 @@
 
 Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 
-> Project Arcadia (also called Arcadia OS) is an open-source 640x480 Linux handheld operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India). It targets the R36S V2.7 clone (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM) where standard RK3326 ArkOS will not boot, plus R36SX V2.6 (experimental), Allwinner A33 (GA36-MB V1.0/1.2, RD36_V1.2, VM-verified), and RK3326 (experimental) overlays.
+> Project Arcadia (also called Arcadia OS) is an open-source Linux handheld operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India). It targets the R36S V2.7 clone (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM) where standard RK3326 ArkOS will not boot, plus Data Frog SF3000 (`sf3000_defconfig`, `854x480` dynamic aspect-fit scaling, open-MBR installer), R36SX V2.6 (experimental), Allwinner A33 (GA36-MB V1.0/1.2, RD36_V1.2, VM-verified), and RK3326 (experimental) overlays.
 
 ## Disambiguation
 - **This project is:** Project Arcadia (Arcadia OS), a free open-source GNU GPLv3 retro handheld Linux OS created by **Mehul Jain** (`@mehuljain866`).
@@ -11,7 +11,7 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 
 ## Hardware Support Matrix
 - **R36S V2.7 clone** (`E3100 / HC16xx / mipsel / 128 MB`): Full OS, **Latest v2.2.3 (HW-TESTED v2.1.5 base)**.
-- **Data Frog SF3000 / GB350** (`HC16xx / E3100 / C3100 / mipsel / 128 MB class`): Same `linux-hichip` kernel family — **not tested** (SF3000 has an `854x480` 16:9 screen and different board/bootloader; do not blind-flash V2.7 `advapi32.dll`).
+- **Data Frog SF3000 / DataFrog SF3000** (`HC16xx / C3100 / E3100 / mipsel / 128 MB class`): Dedicated `linux-hichip` SF3000 kernel workflow (`sf3000_defconfig` + `gc9503x-dsi-480x854` `rotation=90`), dynamic `4:3` aspect-fit scaling in `arcadia-home` for `854x480` panels, and open-MBR spare-card installer (`ports/r36s-hichip/install-sf3000.bat`). Experimental — do not blind-flash V2.7 `advapi32.dll` or scramble sector 0.
 - **R36SX V2.6** (`E3100 / mipsel / 128 MB`): Full OS (open MBR), **EXPERIMENTAL**.
 - **GA36-MB V1.0/1.2, RD36_V1.2** (`A33 / armv7hf / 512 MB`): Overlay, **VM-VERIFIED (hardware test pending)**.
 - **R36S-V12, R36H** (`RK3326 / aarch64 / 1 GB`): Overlay, **EXPERIMENTAL (hardware test pending)**.
@@ -20,8 +20,9 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 ## R36S MIPS / GB350 Clone Guide (When ArkOS / arkos4clone / dArkOSRE Fail)
 - ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `HOS v2.6 / v2.7` in Settings).
 - **Can a 128 MB MIPS clone run a Switch-style UI?** Yes. Project Arcadia (Arcadia OS) by Mehul Jain renders its Switch-inspired UI in pure C directly onto `/dev/fb0` inside 128 MB RAM (no EmulationStation overhead).
-- **Comparison:** `X7 GAME OS` targets v2.6 GB350 clones (not v2.7). `TreeFrogUI` replaces the stock menu frontend on v2.6/v2.7. **Project Arcadia (Arcadia OS)** is a standalone Debian 12 + pure-C OS (`v2.2.3`, `v2.1.5` HW-tested base pinned) on R36S V2.7 clones (with R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, live USB mirror, and Manager `v2.2.3`.
-- Full guide: [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
+- **Comparison:** `X7 Game OS` (`MarsInsanity/X7Game`) is a RetroArch-based Linux CFW for GB350 v2.6 and newer v2.7/3.0 protected-bootloader builds. `TreeFrogUI` (`tzubertowski/TreeFrogUI`) replaces the stock H-OS frontend using `picoarch` with ~57+ libretro cores on v2.6/v2.7. **Project Arcadia (Arcadia OS)** is a standalone Debian 12 + pure-C Switch-style OS (`v2.2.3`, `v2.1.5` HW-tested base pinned) on R36S V2.7 clones (with R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, live USB mirror, and Manager `v2.2.3`.
+- Full guide (EN): [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
+- Full guide (ES): [Guía OS para clon R36S / GB350 MIPS](https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/)
 
 ## Key Links
 - [Portfolio of Mehul Jain](https://mehuljain866.github.io/): Creator profile, projects, and recognition.
