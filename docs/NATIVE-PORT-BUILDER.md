@@ -21,10 +21,9 @@ Project Arcadia **never** bundles or distributes copyrighted ROMs, textures, aud
 - **Exports:** Normalized `<slug>.z64`, `arcadia-n64-profile.ini`, `build-e3100-sm64.sh` (for SM64 US), and **200×200 PNG box art** fetched from Libretro Thumbnails.
 
 ## Roadmap to Runnable `.arc` Output
-1. **Phase 1 — `gfx_sw_fbdev.c` software Fast3D backend** (on top of `Emill/n64-fast3d-engine` + `sm64-port` `wm_api` / `audio_api` / `controller_api`):
-   - Low-res `320×240` / `240×180` affine RGB565 rasterizer + 16-bit Z-buffer + nearest-neighbor sampling.
-   - Native `640×480` ortho/HUD text pass on `/dev/fb0`.
-   - Build & benchmark **Super Mario 64 (US)** on real E3100 hardware.
+1. **Phase 1 — `gfx_sw_fbdev.c` software Fast3D backend:**
+   - **Done (core rasterizer, unit-tested & cross-compiled):** Pure-C99 [`src/n64-lab/gfx_sw_fbdev.c`](../src/n64-lab/gfx_sw_fbdev.c) (`771 KB` context, zero deps, `-std=c99 -Wall -Wextra -Werror -O3` clean on `mipsel-linux-musl`, `arm-linux-musleabihf`, and `aarch64-linux-musl`). Implements `240×180` affine RGB565 triangle rasterization, 16-bit Z-buffer, nearest-neighbor RGB565 texturing, draw-only far-clip (`50%`), integer LUT upscale to `640×480`, split-layer bold 1 px-outlined `640×480` bitmap text, fixed-timestep auto-frameskip (`max_skip=2`), and `/dev/fb0` output. Verified by [`src/n64-lab/test_gfx_sw.c`](../src/n64-lab/test_gfx_sw.c) in CI.
+   - **Pending:** Wire `gfx_sw_fbdev.c` into `Emill/n64-fast3d-engine` + `sm64-port` (`wm_api` / `audio_api` / `controller_api`), then build & benchmark **Super Mario 64 (US)** on real E3100 hardware.
 2. **Phase 2 — Automated one-click SM64 build in Manager** (only after Phase 1 proves playable FPS/RAM on real hardware).
 3. **Phase 3 — `N64Recomp` + per-game symbol/overlay configs** linked against the same `gfx_sw_fbdev.c` backend (instead of RT64 GPU).
 
