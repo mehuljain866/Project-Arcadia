@@ -26,10 +26,13 @@
   - `ArcadiaCard.psm1` still refuses to install V2.7's ChaCha20-wrapped `advapi32.dll` onto a plain V2.6 card. Do **not** mix `X7Game`'s `kernel.uImage` with Arcadia's `nzroot.img` (different root partition layout).
 
 ## SF3000 / GB350 Compatibility Note
-- **Same SoC family:** The **Data Frog SF3000** (`HC16xx` / `C3100` / `E3100`, MIPS 74K-class, 128 MB real RAM despite some marketing claiming "2 GB") and **GB350** share the same HiChip `HC16xx` architecture — in fact, Project Arcadia's upstream kernel ([`SiarheiVolkau/linux-hichip`](https://github.com/SiarheiVolkau/linux-hichip)) originally targeted the SF3000.
-- **Not directly tested / do not blind-flash V2.7 files:**
-  - **Display mismatch:** SF3000 uses a 4.5" **`854×480`** (16:9) IPS panel; `arcadia-home` currently targets a fixed **`640×480`** (4:3) framebuffer layout.
-  - **Different board / boot files:** SF3000 and GB350 use different board init, button wiring, and bootloaders than R36S V2.7's ChaCha20-wrapped `advapi32.dll` and XOR-scrambled sector 0. Do **not** run V2.7 boot-sector scrambling on SF3000/GB350 cards.
+- **Same SoC family:** The **Data Frog SF3000** (`HC16xx` / `C3100` / `E3100`, MIPS 74K-class) and **GB350** share the same HiChip `HC16xx` architecture — in fact, Project Arcadia's upstream kernel ([`SiarheiVolkau/linux-hichip`](https://github.com/SiarheiVolkau/linux-hichip)) originally targeted the SF3000.
+- **Dynamic scaling in `arcadia-home`:** Added aspect-locked `4:3` fit/centering for non-`640×480` panels (so `854×480` SF3000 centers cleanly at 1:1 with black sidebars, zero overhead on native `640×480`).
+- **Experimental SF3000 kernel & installer (NOT yet hardware-tested):**
+  - `.github/workflows/build-sf3000-kernel.yml` builds a plain unwrapped `vmlinux.uImage` + `avp.uImage` directly from upstream `SiarheiVolkau/linux-hichip` (`sf3000_defconfig` + `sf3000.dts`, `gc9503x-dsi-480x854` `rotation=90`, `CONFIG_PAGE_SIZE_4KB=y`, `CONFIG_DRM_FBDEV_EMULATION=y`) with `nzeus-deck`'s `fatroot` initramfs.
+  - Install onto a **spare blank FAT32 SD card** using [`install-sf3000.bat`](install-sf3000.bat) / [`install-sf3000.ps1`](install-sf3000.ps1) (reads your stock `cubegm/Bubbles.scr` read-only, leaves MBR unscrambled, writes `nzeus/sf3000-card`).
+  - **Do not** flash R36S V2.7's ChaCha20-wrapped `advapi32.dll` or scramble sector 0 on SF3000/GB350 cards.
+  - **GB350 note:** GB350 panel/button/bootloader wiring is not independently verified yet — treat SF3000 kernel as experimental and test on a spare card only.
 
 ## Vulkan & Streaming Notes (Honest Limits)
 - **Vulkan:** Not supported (no GPU hardware on HiChip E3100; pure software `/dev/fb0` rendering).

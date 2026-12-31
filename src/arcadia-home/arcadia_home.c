@@ -6983,43 +6983,106 @@ static void write_ppm(const char *path) {
 
 static uint32_t g_fb32_buf[SCR_W * SCR_H];
 static int g_fb_vsync_ok = 1;
+static int g_scale_w = 0, g_scale_h = 0, g_scale_ox = 0, g_scale_oy = 0, g_scale_dw = 0, g_scale_dh = 0;
+static int g_scale_cleared = 0;
+static uint16_t g_fb_xmap[1920];
+static uint16_t g_fb_ymap[1080];
+
+static void fb_ensure_scale_lut(void) {
+    if (g_scale_w == g_fb_w && g_scale_h == g_fb_h) return;
+    g_scale_w = g_fb_w;
+    g_scale_h = g_fb_h;
+    g_scale_cleared = 0;
+    int fw = g_fb_w > 1920 ? 1920 : g_fb_w;
+    int fh = g_fb_h > 1080 ? 1080 : g_fb_h;
+    if (fw <= 0 || fh <= 0) { g_scale_dw = g_scale_dh = 0; return; }
+    /* Aspect-locked 4:3 fit centered inside the actual panel (1:1 crisp on 854x480 SF3000!) */
+    if ((long)fw * SCR_H >= (long)fh * SCR_W) {
+        g_scale_dh = fh;
+        g_scale_dw = (int)(((long)fh * SCR_W) / SCR_H);
+    } else {
+        g_scale_dw = fw;
+        g_scale_dh = (int)(((long)fw * SCR_H) / SCR_W);
+    }
+    if (g_scale_dw > fw) g_scale_dw = fw;
+    if (g_scale_dh > fh) g_scale_dh = fh;
+    g_scale_ox = (fw - g_scale_dw) / 2;
+    g_scale_oy = (fh - g_scale_dh) / 2;
+    for (int x = 0; x < g_scale_dw; x++)
+        g_fb_xmap[x] = (uint16_t)(((long)x * SCR_W) / g_scale_dw);
+    for (int y = 0; y < g_scale_dh; y++)
+        g_fb_ymap[y] = (uint16_t)(((long)y * SCR_H) / g_scale_dh);
+}
 
 static void present_fb(void) {
     if (!g_fb_ready || !g_fb_map) return;
-    int cw = g_fb_w < SCR_W ? g_fb_w : SCR_W;
-    int ch = g_fb_h < SCR_H ? g_fb_h : SCR_H;
     if (g_fb_vsync_ok) {
         int zero = 0;
         if (ioctl(g_fbfd, FBIO_WAITFORVSYNC, &zero) != 0) g_fb_vsync_ok = 0;
     }
-    if (g_fb_bpp == 32) {
-        /* Convert into RAM backbuffer first, then memcpy to /dev/fb0 in one tight burst (prevents tearing!) */
-        for (int y = 0; y < ch; y++) {
-            uint32_t *dst = g_fb32_buf + y * SCR_W;
-            const uint8_t *src = g_fb + y * SCR_W * 4;
-            for (int x = 0; x < cw; x++)
-                dst[x] = 0xFF000000u | ((uint32_t)src[x*4] << 16) | ((uint32_t)src[x*4+1] << 8) | src[x*4+2];
+
+    /* Fast path: native 640x480 (zero scaling overhead) */
+    if (g_fb_w == SCR_W && g_fb_h == SCR_H) {
+        if (g_fb_bpp == 32) {
+            for (int y = 0; y < SCR_H; y++) {
+                uint32_t *dst = g_fb32_buf + y * SCR_W;
+                const uint8_t *src = g_fb + y * SCR_W * 4;
+                for (int x = 0; x < SCR_W; x++)
+                    dst[x] = 0xFF000000u | ((uint32_t)src[x*4] << 16) | ((uint32_t)src[x*4+1] << 8) | src[x*4+2];
+            }
+            if (g_fb_stride == SCR_W * 4) {
+                memcpy(g_fb_map, g_fb32_buf, (size_t)SCR_W * (size_t)SCR_H * 4);
+            } else {
+                for (int y = 0; y < SCR_H; y++)
+                    memcpy(g_fb_map + y * g_fb_stride, g_fb32_buf + y * SCR_W, (size_t)SCR_W * 4);
+            }
+        } else if (g_fb_bpp == 16) {
+            for (int y = 0; y < SCR_H; y++) {
+                uint16_t *dst = g_fb16 + y * SCR_W;
+                const uint32_t *src = (const uint32_t *)(g_fb + y * SCR_W * 4);
+                for (int x = 0; x < SCR_W; x++) {
+                    uint32_t p = src[x];
+                    dst[x] = (uint16_t)(((p & 0xF8u) << 8) | ((p & 0xFC00u) >> 5) | ((p & 0xF80000u) >> 19));
+                }
+                if (g_fb_stride == SCR_W * 2) continue;
+                memcpy(g_fb_map + y * g_fb_stride, dst, (size_t)SCR_W * 2);
+            }
+            if (g_fb_stride == SCR_W * 2) {
+                memcpy(g_fb_map, g_fb16, (size_t)SCR_W * (size_t)SCR_H * 2);
+            }
         }
-        if (g_fb_stride == SCR_W * 4 && cw == SCR_W && ch == SCR_H) {
-            memcpy(g_fb_map, g_fb32_buf, (size_t)SCR_W * (size_t)SCR_H * 4);
-        } else {
-            for (int y = 0; y < ch; y++)
-                memcpy(g_fb_map + y * g_fb_stride, g_fb32_buf + y * SCR_W, (size_t)cw * 4);
+        return;
+    }
+
+    /* Dynamic aspect-fit scaling/centering path (e.g. 854x480 SF3000, 480x320, 720x720, 1280x720) */
+    fb_ensure_scale_lut();
+    if (g_scale_dw <= 0 || g_scale_dh <= 0) return;
+    if (!g_scale_cleared) {
+        size_t clear_bytes = (size_t)(g_fb_h > 1080 ? 1080 : g_fb_h) * (size_t)g_fb_stride;
+        memset(g_fb_map, 0, clear_bytes);
+        g_scale_cleared = 1;
+    }
+    if (g_fb_bpp == 32) {
+        static uint32_t row32[1920];
+        for (int y = 0; y < g_scale_dh; y++) {
+            const uint8_t *src = g_fb + (size_t)g_fb_ymap[y] * SCR_W * 4;
+            for (int x = 0; x < g_scale_dw; x++) {
+                int sx = g_fb_xmap[x] * 4;
+                row32[x] = 0xFF000000u | ((uint32_t)src[sx] << 16) | ((uint32_t)src[sx + 1] << 8) | src[sx + 2];
+            }
+            uint8_t *dp = g_fb_map + (size_t)(g_scale_oy + y) * g_fb_stride + (size_t)g_scale_ox * 4;
+            memcpy(dp, row32, (size_t)g_scale_dw * 4);
         }
     } else if (g_fb_bpp == 16) {
-        /* Fast packed RGB565 convert + single row memcpy */
-        for (int y = 0; y < ch; y++) {
-            uint16_t *dst = g_fb16 + y * SCR_W;
-            const uint32_t *src = (const uint32_t *)(g_fb + y * SCR_W * 4);
-            for (int x = 0; x < cw; x++) {
-                uint32_t p = src[x];
-                dst[x] = (uint16_t)(((p & 0xF8u) << 8) | ((p & 0xFC00u) >> 5) | ((p & 0xF80000u) >> 19));
+        static uint16_t row16[1920];
+        for (int y = 0; y < g_scale_dh; y++) {
+            const uint32_t *src = (const uint32_t *)(g_fb + (size_t)g_fb_ymap[y] * SCR_W * 4);
+            for (int x = 0; x < g_scale_dw; x++) {
+                uint32_t p = src[g_fb_xmap[x]];
+                row16[x] = (uint16_t)(((p & 0xF8u) << 8) | ((p & 0xFC00u) >> 5) | ((p & 0xF80000u) >> 19));
             }
-            if (g_fb_stride == SCR_W * 2) continue;
-            memcpy(g_fb_map + y * g_fb_stride, dst, (size_t)cw * 2);
-        }
-        if (g_fb_stride == SCR_W * 2 && cw == SCR_W && ch == SCR_H) {
-            memcpy(g_fb_map, g_fb16, (size_t)SCR_W * (size_t)SCR_H * 2);
+            uint8_t *dp = g_fb_map + (size_t)(g_scale_oy + y) * g_fb_stride + (size_t)g_scale_ox * 2;
+            memcpy(dp, row16, (size_t)g_scale_dw * 2);
         }
     }
 }

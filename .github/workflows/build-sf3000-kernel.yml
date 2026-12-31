@@ -1,0 +1,227 @@
+name: Build Data Frog SF3000 Plain Kernel (uImage)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-sf3000-uimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Install MIPS cross-toolchain & kernel build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mipsel-linux-gnu \
+            binutils-mipsel-linux-gnu \
+            libc6-dev-mipsel-cross \
+            qemu-user \
+            device-tree-compiler \
+            bc bison flex make patch perl python3 \
+            libssl-dev libelf-dev libncurses-dev \
+            xz-utils bzip2 gzip cpio curl git rsync \
+            file autoconf automake pkg-config
+
+      - name: Checkout nzeus-deck (fatroot initramfs & AVP stand-in helper)
+        uses: actions/checkout@v4
+        with:
+          repository: nzeuslab/nzeus-deck
+          ref: main
+          path: nzeus-deck
+
+      - name: Clone SiarheiVolkau/linux-hichip (hc16xx-7.2 pinned)
+        run: |
+          PIN=8703c9b72f858454dc2600f5c231ad0adce6f11a
+          mkdir -p "$RUNNER_TEMP/linux-hichip"
+          git -C "$RUNNER_TEMP/linux-hichip" init -q
+          git -C "$RUNNER_TEMP/linux-hichip" remote add origin https://github.com/SiarheiVolkau/linux-hichip.git
+          git -C "$RUNNER_TEMP/linux-hichip" fetch --depth=1 origin "$PIN"
+          git -C "$RUNNER_TEMP/linux-hichip" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/linux-hichip" rev-parse HEAD
+
+      - name: Build fatroot initramfs (BusyBox + nz-fatroot + static e2fsck)
+        env:
+          NZ_DOWNLOADS_DIR: ${{ runner.temp }}/downloads
+        run: |
+          mkdir -p "$RUNNER_TEMP/work" "$RUNNER_TEMP/downloads"
+          bash nzeus-deck/ports/r36s-hichip/fatroot/build-initramfs.sh "$RUNNER_TEMP/work/initramfs"
+
+      - name: Build SF3000 kernel ELF & DTB (4KB pages + DRM fbdev + fatroot)
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/linux-hichip"
+          O="$RUNNER_TEMP/work/build"
+          INITLIST="$RUNNER_TEMP/work/initramfs/initramfs.list"
+          mkdir -p "$O"
+
+          # Override bootargs in a copy of sf3000.dts so fatroot /init mounts nzroot.img & nzdata.img
+          cp "$S/arch/mips/boot/dts/hichip/sf3000.dts" "$RUNNER_TEMP/work/sf3000-arcadia.dts"
+          python3 - "$RUNNER_TEMP/work/sf3000-arcadia.dts" <<'PY'
+          import re, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          txt = p.read_text()
+          new_args = 'bootargs = "console=ttyS0,115200 console=tty0 earlycon rdinit=/init ro panic=0 clk_ignore_unused";'
+          patched, n = re.subn(r'bootargs\s*=\s*"[^"]*";', new_args, txt, count=1)
+          assert n == 1, "Could not find chosen.bootargs in sf3000.dts"
+          # Ensure relative #include "hc16xx.dtsi" resolves when compiled from work/
+          p.write_text(patched)
+          PY
+
+          make -C "$S" O="$O" ARCH=mips CROSS_COMPILE=mipsel-linux-gnu- RUSTC=false sf3000_defconfig
+
+          # Ensure compatibility with Debian 12 / Arcadia 4KB-aligned mipsel userspace, /dev/fb0 & initramfs
+          "$S/scripts/config" --file "$O/.config" \
+            --enable PAGE_SIZE_4KB \
+            --disable PAGE_SIZE_16KB \
+            --disable PAGE_SIZE_64KB \
+            --enable DRM_FBDEV_EMULATION \
+            --enable FRAMEBUFFER_CONSOLE \
+            --enable BLK_DEV_INITRD \
+            --set-str INITRAMFS_SOURCE "$INITLIST" \
+            --enable INITRAMFS_COMPRESSION_GZIP \
+            --set-str LOCALVERSION "-arcadia-sf3000"
+
+          make -C "$S" O="$O" ARCH=mips CROSS_COMPILE=mipsel-linux-gnu- RUSTC=false olddefconfig
+
+          echo "=== Key SF3000 Kconfig values ==="
+          grep -E 'CONFIG_(PAGE_SIZE_4KB|PAGE_SIZE_16KB|DRM_FBDEV_EMULATION|FRAMEBUFFER_CONSOLE|DRM_PANEL_NONAME_GC9503X|BLK_DEV_INITRD|INITRAMFS_SOURCE|KEYBOARD_GPIO_SERIALIZER|MMC_DW|USB_MUSB_HC16XX)=' "$O/.config"
+
+          export KBUILD_BUILD_USER=arcadia KBUILD_BUILD_HOST=project-arcadia
+          export KBUILD_BUILD_TIMESTAMP='2026-12-31 00:00:00 UTC'
+          make -C "$S" O="$O" ARCH=mips CROSS_COMPILE=mipsel-linux-gnu- RUSTC=false -j4 vmlinux
+
+          # Compile patched SF3000 DTB with upstream include dirs
+          cpp -nostdinc -I"$S/arch/mips/boot/dts/hichip" -I"$S/include" -undef -x assembler-with-cpp \
+            "$RUNNER_TEMP/work/sf3000-arcadia.dts" "$RUNNER_TEMP/work/sf3000-arcadia.pre.dts"
+          dtc -q -I dts -O dtb -o "$RUNNER_TEMP/work/sf3000.dtb" "$RUNNER_TEMP/work/sf3000-arcadia.pre.dts"
+          ls -lh "$O/vmlinux" "$RUNNER_TEMP/work/sf3000.dtb"
+
+      - name: Package PLAIN unwrapped SF3000 vmlinux.uImage + avp.uImage
+        run: |
+          python3 - <<'PY'
+          import gzip, hashlib, json, struct, subprocess, sys, tempfile, zlib
+          from pathlib import Path
+
+          sys.path.insert(0, "nzeus-deck/ports/r36s-hichip/kernel-public")
+          sys.path.insert(0, "nzeus-deck/ports/r36s-hichip/boot-analysis")
+          import package as pkg
+          from image_codec import check_uimage
+
+          LOAD = 0x80100000
+          SHIM = 0x81000000
+
+          elfpath = Path("${{ runner.temp }}/work/build/vmlinux")
+          dtbpath = Path("${{ runner.temp }}/work/sf3000.dtb")
+          out = Path("${{ runner.temp }}/out-sf3000")
+          out.mkdir(parents=True, exist_ok=True)
+
+          elf = elfpath.read_bytes()
+          h = struct.unpack_from("<HHIIIIIHHHHHH", elf, 16)
+          assert elf[:7] == b"\x7fELF\x01\x01\x01" and h[1] == 8, "not a little-endian MIPS ELF"
+          loads = [s for s in (struct.unpack_from("<8I", elf, h[4] + i * h[8]) for i in range(h[9])) if s[0] == 1]
+          assert len(loads) == 1, f"expected 1 PT_LOAD segment, got {len(loads)}"
+          _, offset, address, physical, size, memsize, _, _ = loads[0]
+          assert address == physical == LOAD, f"unexpected load addr: {hex(address)} / {hex(physical)}"
+          raw = elf[offset:offset + size]
+
+          nm_out = subprocess.check_output(["mipsel-linux-gnu-nm", "-n", str(elfpath)], text=True)
+          symbols = {p[2]: int(p[0], 16) & 0xFFFFFFFF for line in nm_out.splitlines() if len(p := line.split()) == 3}
+          assert symbols["kernel_entry"] == h[3], "kernel_entry mismatch"
+          assert symbols["__appended_dtb"] == address + size, "__appended_dtb mismatch"
+
+          dtb = dtbpath.read_bytes()
+          bootargs = subprocess.check_output(["fdtget", "-t", "s", str(dtbpath), "/chosen", "bootargs"], text=True).split()
+          assert symbols["__appended_dtb"] + len(dtb) <= symbols["__bss_start"], "DTB overflows into BSS"
+
+          with tempfile.TemporaryDirectory() as t:
+              tmp = Path(t)
+              # Minimal jump-only shim at 0x81000000 -> kernel_entry (preserves UART0 115200 & firmware args)
+              entry_hi = hex(h[3] >> 16)
+              entry_lo = hex(h[3] & 0xFFFF)
+              (tmp / "entry.S").write_text(
+                  ".set mips32r2\n.set noreorder\n.set noat\n.section .text\n.global _start\n_start:\n"
+                  f"    lui $t9, {entry_hi}\n    ori $t9, $t9, {entry_lo}\n    jr $t9\n    nop\n"
+              )
+              (tmp / "entry.ld").write_text(
+                  "ENTRY(_start)\nSECTIONS { . = 0x81000000; .text : { *(.text) } "
+                  "/DISCARD/ : { *(.reginfo) *(.MIPS.abiflags) *(.pdr) *(.gnu.attributes) } }\n"
+              )
+              subprocess.check_call(["mipsel-linux-gnu-as", "-mips32r2", "-EL", "-o", str(tmp / "entry.o"), str(tmp / "entry.S")])
+              subprocess.check_call(["mipsel-linux-gnu-ld", "-EL", "-T", str(tmp / "entry.ld"), "-o", str(tmp / "entry.elf"), str(tmp / "entry.o")])
+              subprocess.check_call(["mipsel-linux-gnu-objcopy", "-O", "binary", str(tmp / "entry.elf"), str(tmp / "entry.bin")])
+              stub = (tmp / "entry.bin").read_bytes()
+              assert len(stub) < 4096 and address + memsize < SHIM and len(raw + dtb) < 0xF00000
+              payload_raw = (raw + dtb).ljust(0xF00000, b"\0") + stub
+              assert 0x100000 + len(payload_raw) < 0x1DA0000
+              payload = gzip.compress(payload_raw, compresslevel=9, mtime=0)
+              header = bytearray(struct.pack(
+                  ">7I4B32s", 0x27051956, 0, 0, len(payload), address, SHIM,
+                  zlib.crc32(payload), 5, 5, 2, 1, b"Arcadia SF3000 kernel"
+              ))
+              struct.pack_into(">I", header, 4, zlib.crc32(header))
+              kplain = bytes(header) + payload
+              aplain = pkg.avp_stand_in(tmp)
+
+          check_uimage(kplain)
+          check_uimage(aplain)
+
+          def uinfo(buf):
+              magic, hcrc, ts, sz, load, entry, dcrc, os_id, arch, kind, comp, name = struct.unpack_from(">7I4B32s", buf, 0)
+              hdr = bytearray(buf[:64])
+              hdr[4:8] = b"\x00\x00\x00\x00"
+              assert magic == 0x27051956
+              assert zlib.crc32(hdr) == hcrc
+              assert zlib.crc32(buf[64:64 + sz]) == dcrc
+              return dict(
+                  bytes=len(buf),
+                  sha256=hashlib.sha256(buf).hexdigest(),
+                  magic=hex(magic),
+                  payload_bytes=sz,
+                  load=hex(load),
+                  entry=hex(entry),
+                  arch=arch,
+                  kind=kind,
+                  comp=comp,
+                  hcrc_ok=True,
+                  dcrc_ok=True,
+                  name=name.split(b"\x00")[0].decode("ascii", "ignore"),
+              )
+
+          (out / "vmlinux.uImage").write_bytes(kplain)
+          (out / "avp.uImage").write_bytes(aplain)
+          (out / "sf3000.dtb").write_bytes(dtb)
+
+          sums = [
+              f"{hashlib.sha256(kplain).hexdigest()}  vmlinux.uImage",
+              f"{hashlib.sha256(aplain).hexdigest()}  avp.uImage",
+              f"{hashlib.sha256(dtb).hexdigest()}  sf3000.dtb",
+          ]
+          (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+
+          report = dict(
+              target="Data Frog SF3000 (HiChip HC16xx, GC9503X 480x854 DSI rot90, plain uImage, open FAT32 MBR)",
+              status="EXPERIMENTAL_CI_BUILT_CRC_VERIFIED_AWAITING_HARDWARE_TEST",
+              pinned_linux_hichip="8703c9b72f858454dc2600f5c231ad0adce6f11a",
+              page_size="4KB",
+              bootargs=" ".join(bootargs),
+              elf_sha256=hashlib.sha256(elf).hexdigest(),
+              vmlinux_uImage=uinfo(kplain),
+              avp_uImage=uinfo(aplain),
+              dtb_sha256=hashlib.sha256(dtb).hexdigest(),
+              dtb_bytes=len(dtb),
+          )
+          (out / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload SF3000 plain uImage artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sf3000-plain-uimage
+          path: ${{ runner.temp }}/out-sf3000/*
+          retention-days: 30
