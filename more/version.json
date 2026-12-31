@@ -1,11 +1,11 @@
 {
-    "app_version": "2.2.1",
+    "app_version": "2.2.3",
     "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256": "2f4621c4640e45c10b1da7b2552862ac1016267a2bdc7c307390f7fd4b7e5cc8",
-    "app_size": 309760,
+    "app_sha256": "aca28cf78f0f44bc4952c4cb2cfdd01c116c7ce971c276264c86edf52910a02d",
+    "app_size": 329728,
     "os_tag": "v2.2",
-    "os_version": "2.2.0",
-    "os_sha256": "4782013b0d12d8f71afa4c364ae8ef30a41f063fb7b93228902ddb4f6efc8d03",
-    "os_size_gz": 515007570,
-    "notes": "v2.2.1: Video/audio lag fixes — switched Converter & Cinema FFmpeg from AAC 44.1 kHz to MP3 22 kHz 64k + MPEG-4 -bf 0 -g 48, fixed inaccurate UI labels, tuned nzeus-video & arcadia-home MPlayer fallback (-nocache -sws 4 -autosync 10 -mc 0.2), updated build-hichip-v22.yml to inject nzeus-video."
+    "os_version": "2.2.3",
+    "os_sha256": "6a440aa232f5db3d3571df26b0ba4a4df777097da73b05a8facf961476df3ce7",
+    "os_size_gz": 515115017,
+    "notes": "v2.2.3: Live Console->PC USB mirror (arcadia-mirror :7475 + SharpCanvas fullscreen), Write-Progress bars across all installer/update/backup/repair/log scripts, aligned README/SOURCE/version.json, embedded ArcadiaDevices.json, plus all v2.2.2 Arcadia video/search/loop/cover fixes."
 }
