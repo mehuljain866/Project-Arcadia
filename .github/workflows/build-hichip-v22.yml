@@ -89,6 +89,14 @@ jobs:
           sudo chmod 0755 "$MNT/usr/local/bin/n64-watchdog"
           sudo chown 0:0 "$MNT/usr/local/bin/n64-watchdog"
 
+          # Update tuned nzeus-video player script (LF line endings, -nocache, -sws 4, tighter A/V sync)
+          if [ -d "$MNT/usr/local/lib/nzeus/deck-bin" ]; then
+            echo "Updating existing: $MNT/usr/local/lib/nzeus/deck-bin/nzeus-video" | tee -a "$REPORT"
+            sudo cp "src/system/nzeus-video" "$MNT/usr/local/lib/nzeus/deck-bin/nzeus-video"
+            sudo chmod 0755 "$MNT/usr/local/lib/nzeus/deck-bin/nzeus-video"
+            sudo chown 0:0 "$MNT/usr/local/lib/nzeus/deck-bin/nzeus-video"
+          fi
+
           # Update version markers cleanly
           echo "2.2.0" | sudo tee "$MNT/etc/arcadia-version" >/dev/null
           sudo chmod 0644 "$MNT/etc/arcadia-version"

@@ -3286,7 +3286,7 @@ static int play_video_file(const char *path) {
     char *argv_nz[] = { "/usr/local/lib/nzeus/deck-bin/nzeus-video", (char *)path, NULL };
     char *argv_mpv[] = { "/usr/bin/mpv", "--vo=drm", "--ao=alsa", "--really-quiet", "--", (char *)path, NULL };
     char *argv_ffp[] = { "/usr/bin/ffplay", "-fs", "-autoexit", "-loglevel", "quiet", (char *)path, NULL };
-    char *argv_mpl[] = { "/usr/bin/mplayer", "-vo", "fbdev2", "-zoom", "-xy", "640", "-really-quiet", (char *)path, NULL };
+    char *argv_mpl[] = { "/usr/bin/mplayer", "-nocache", "-vo", "fbdev2", "-zoom", "-xy", "640", "-sws", "4", "-framedrop", "-autosync", "10", "-mc", "0.2", "-lavdopts", "skiploopfilter=all:fast:threads=1", "-really-quiet", (char *)path, NULL };
     char **argv = NULL;
 
     if (access("/usr/local/lib/nzeus/deck-bin/nzeus-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {

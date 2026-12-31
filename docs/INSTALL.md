@@ -28,15 +28,15 @@ Pick the chip inside your handheld. **Never mix files across processors.**
 
 ### Already running Project Arcadia? (One-click update)
 
-1. Download **[`Project.Arcadia.Manager.exe` (`v2.2.0`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)** (or run **`update.bat`**).
+1. Download **[`Project.Arcadia.Manager.exe` (`v2.2.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)** (or run **`update.bat`**).
 2. Plug in your Arcadia SD card and click **Update OS (Keep Data)**.
 3. It downloads `nzroot.img.gz` from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5), verifies SHA-256 (`5340410bafad556c29a01bf30c7170a6fcf3b08a1ebd77bb500ba00f0c73aad3`), updates only `nzroot.img`, and keeps all ROMs, covers, saves, music, and photos intact.
 
 ### First-time install (stock card or blank spare SD card)
 
-1. **Easiest (one-click inside Manager):** Open **[`Project.Arcadia.Manager.exe` (`v2.2.0`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)**, select **HiChip E3100**, and click **Install / Reinstall OS** (or **New Blank SD Card**). It offers a full read-only `.img` SD backup first, then automatically downloads `Arcadia-OS.zip`, `nzroot.img.gz` (`v2.2`, SHA-256 verified), and `nzdata.img` (`v2.0`) straight from GitHub.
+1. **Easiest (one-click inside Manager):** Open **[`Project.Arcadia.Manager.exe` (`v2.2.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe)**, select **HiChip E3100**, and click **Install / Reinstall OS** (or **New Blank SD Card**). It offers a full read-only `.img` SD backup first, then automatically downloads `Arcadia-OS.zip`, `nzroot.img.gz` (`v2.2`, SHA-256 verified), and `nzdata.img` (`v2.0`) straight from GitHub.
 2. **Manual alternative:** Download these 3 files:
-   - **[`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.2/Arcadia-OS.zip)** from `v2.2` *(includes `Project.Arcadia.Manager.exe` `v2.2.0`, all 10 `.bat` scripts, `more\installer\*`, `card\cubegm\*`, `Arcadia-OS-Guide.pdf`)*
+   - **[`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.2/Arcadia-OS.zip)** from `v2.2` *(includes `Project.Arcadia.Manager.exe` `v2.2.1`, all 10 `.bat` scripts, `more\installer\*`, `card\cubegm\*`, `Arcadia-OS-Guide.pdf`)*
    - **[`nzroot.img.gz`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.5/nzroot.img.gz)** from `v2.1.5` *(extract to `nzroot.img`)*
    - **[`nzdata.img`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.0/nzdata.img)** from `v2.0` *(needed once for first-time installs)*
 2. Extract `Arcadia-OS.zip` to a folder on Windows 10/11.
@@ -134,7 +134,7 @@ Not sure which chip is in your handheld?
 
 ## Troubleshooting
 
-- **Windows Defender / SmartScreen warning on `Project.Arcadia.Manager.exe`:** Unsigned open-source hobby binary. Verify SHA-256 against the [`v2.2` release notes](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.2) (`3a275ce5e261ee6926c86850e60b8dbdccaa19160f7ce324d79db12fd5ca1d8d`).
+- **Windows Defender / SmartScreen warning on `Project.Arcadia.Manager.exe`:** Unsigned open-source hobby binary. Verify SHA-256 against the [`v2.2` release notes](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.2) (`2f4621c4640e45c10b1da7b2552862ac1016267a2bdc7c307390f7fd4b7e5cc8`).
 - **HiChip card stuck unreadable after unplugging:** Plug it back in, close any Explorer windows, and run `CLOSE-CARD.bat` (or `FIX-CARD.bat` if Windows reports read-only/corrupt).
 - **A33/RK3326 USB controller / PC 2nd screen modes:** Require `CONFIG_USB_CONFIGFS_F_FS` and a UDC controller in your base OS kernel; MTP requires `umtprd`.
 - **Full printable button diagram:** [Arcadia-OS-Guide.pdf](../Arcadia-OS-Guide.pdf).

@@ -34,11 +34,11 @@ if [ -w "$FB" ]; then
     dd if=/dev/zero of="$FB" bs=64k count=20 >/dev/null 2>&1 || true
 fi
 
-HOME="$PROFILE" "$MP" -quiet -noconsolecontrols -nolirc -input file="$fifo" \
+HOME="$PROFILE" "$MP" -quiet -nocache -noconsolecontrols -nolirc -input file="$fifo" \
     -vo fbdev2:"$FB" -ao alsa \
-    -vf dsize=640:480:0,scale=0:0,expand=640:480 -sws 0 \
-    -framedrop -autosync 30 -mc 1.0 \
-    -lavdopts skiploopfilter=all:fast \
+    -vf dsize=640:480:0,scale=0:0,expand=640:480 -sws 4 \
+    -framedrop -autosync 10 -mc 0.2 \
+    -lavdopts skiploopfilter=all:fast:threads=1 \
     -mixer-channel Master -volstep 10 -osdlevel 1 \
     "$file" > "$LOG" 2>&1 < /dev/null &
 player=$!

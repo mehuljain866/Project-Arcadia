@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
-[assembly: AssemblyInformationalVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyFileVersion("2.2.1.0")]
+[assembly: AssemblyInformationalVersion("2.2.1.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -2525,7 +2525,7 @@ namespace ProjectArcadiaManager
 
             Label vHint = new Label
             {
-                Text = "Drop any MP4, MKV, AVI, MOV, or WebM here, or click Pick Video.\r\nConverts to crisp 640x480 H.264 baseline @ 30fps so it plays smoothly on the R36S clone.",
+                Text = "Drop any MP4, MKV, AVI, MOV, or WebM here, or click Pick Video.\r\nConverts to fast 480x360 MPEG-4 @ 24fps + MP3 22kHz so it plays smoothly on single-core MIPS.",
                 Location = new Point(16, 42), Size = new Size(368, 52), Font = new Font("Segoe UI", 8.6f, FontStyle.Regular)
             };
             _vidFfmpegLbl = new Label { Location = new Point(16, 102), Size = new Size(368, 22), Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), Text = "FFmpeg: checking..." };
@@ -2725,15 +2725,15 @@ namespace ProjectArcadiaManager
             bool sendToDev = _vidSendChk.Checked;
             _vidConvBtn.Enabled = false;
             _vidConvBtn.Text = "CONVERTING...";
-            _vidStatusLbl.Text = "Converting to 640x480 H.264 baseline... please wait.";
+            _vidStatusLbl.Text = "Converting to 480x360 MPEG-4 @ 24fps + MP3 22kHz... please wait.";
 
             Task.Run(() =>
             {
                 try
                 {
                     string args = "-y -i \"" + src + "\" -vf \"scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2,fps=24\" " +
-                                  "-c:v mpeg4 -q:v 6 -maxrate 650k -bufsize 1200k -pix_fmt yuv420p " +
-                                  "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + outPath + "\"";
+                                  "-c:v mpeg4 -q:v 6 -maxrate 550k -bufsize 1100k -bf 0 -g 48 -pix_fmt yuv420p " +
+                                  "-c:a libmp3lame -b:a 64k -ar 22050 -ac 2 -movflags +faststart \"" + outPath + "\"";
                     ProcessStartInfo psi = new ProcessStartInfo(_ffmpegPath, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
                     using (Process pr = Process.Start(psi))
                     {
@@ -3541,7 +3541,7 @@ namespace ProjectArcadiaManager
             _cinStatusLbl = new Label
             {
                 Location = new Point(16, 316), Size = new Size(420, 118), Font = new Font("Segoe UI", 8.3f),
-                Text = "Compresses to 640x480 H.264 baseline (700k) + AAC 96k.\r\n" +
+                Text = "Compresses to fast 480x360 MPEG-4 @ 24fps (550k) + MP3 64k 22kHz.\r\n" +
                        "Saved strictly under games\\cinema\\ (never appears in Media > Videos).\r\n" +
                        "No SD card plugged in? Staged in cinema-queue\\ until you click SYNC."
             };
@@ -3845,7 +3845,7 @@ namespace ProjectArcadiaManager
                     }
                     if (!downloaded) throw new Exception("Could not download video from this link (try adding a Referer header if protected).");
 
-                    Invoke((Action)(() => { _cinStatusLbl.Text = "Compressing to R36S 640x480 H.264 baseline (700k)..."; }));
+                    Invoke((Action)(() => { _cinStatusLbl.Text = "Compressing to 480x360 MPEG-4 @ 24fps + MP3 22kHz..."; }));
 
                     // Determine destination: directly to SD\nzeus\games\cinema\ if plugged in, ELSE PC temp queue\cinema-queue\
                     bool directSd = !string.IsNullOrEmpty(_detectedSdRoot);
@@ -3855,8 +3855,8 @@ namespace ProjectArcadiaManager
 
                     string finalMp4 = Path.Combine(destDir, fileStem + ".mp4");
                     string cArgs = "-y -i \"" + rawFile + "\" -vf \"scale=480:360:force_original_aspect_ratio=decrease,pad=480:360:(ow-iw)/2:(oh-ih)/2,fps=24\" " +
-                                   "-c:v mpeg4 -q:v 6 -maxrate 650k -bufsize 1200k -pix_fmt yuv420p " +
-                                   "-c:a aac -b:a 96k -ar 44100 -ac 2 -movflags +faststart \"" + finalMp4 + "\"";
+                                   "-c:v mpeg4 -q:v 6 -maxrate 550k -bufsize 1100k -bf 0 -g 48 -pix_fmt yuv420p " +
+                                   "-c:a libmp3lame -b:a 64k -ar 22050 -ac 2 -movflags +faststart \"" + finalMp4 + "\"";
                     var cpsi = new ProcessStartInfo(_ffmpegPath, cArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
                     using (var pr = Process.Start(cpsi))
                     {

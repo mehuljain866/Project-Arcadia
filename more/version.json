@@ -1,11 +1,11 @@
 {
-    "app_version": "2.2.0",
+    "app_version": "2.2.1",
     "app_url": "https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe",
-    "app_sha256": "3a275ce5e261ee6926c86850e60b8dbdccaa19160f7ce324d79db12fd5ca1d8d",
+    "app_sha256": "2f4621c4640e45c10b1da7b2552862ac1016267a2bdc7c307390f7fd4b7e5cc8",
     "app_size": 309760,
     "os_tag": "v2.2",
     "os_version": "2.2.0",
     "os_sha256": "4782013b0d12d8f71afa4c364ae8ef30a41f063fb7b93228902ddb4f6efc8d03",
     "os_size_gz": 515007570,
-    "notes": "v2.2.0: Rebuilt HiChip nzroot.img (adds N64/NDS/Dreamcast/PSP/32X to CONSOLES[], fork/execv video security fix, USB-only arcadia-screen + 3s timeout, arcadia-taskmgr, n64-watchdog); rebuilt A33 & RK3326 v2.2 overlays; Manager v2.2.0 now checks updates up to the 3rd decimal (e.g. 2.1.7 -> 2.1.8 -> 2.2.0) and skips 4th-decimal noise."
+    "notes": "v2.2.1: Video/audio lag fixes — switched Converter & Cinema FFmpeg from AAC 44.1 kHz to MP3 22 kHz 64k + MPEG-4 -bf 0 -g 48, fixed inaccurate UI labels, tuned nzeus-video & arcadia-home MPlayer fallback (-nocache -sws 4 -autosync 10 -mc 0.2), updated build-hichip-v22.yml to inject nzeus-video."
 }
