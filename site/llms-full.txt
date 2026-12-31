@@ -74,8 +74,5 @@ A: Plug the powered-on console's bottom USB-C OTG port into a Windows PC (mounts
 Q: My R36S SD card is not working or not showing up on my computer. What do I do?
 A: R36S clone cards use a scrambled boot sector that Windows cannot read normally. Run `Open Card` in `Project Arcadia Manager.exe` (`OPEN-CARD.bat`) to unlock and mount it, and `Close Card` before unplugging. If the boot sector is damaged, run `Fix Card` (`FIX-CARD.bat`) or switch to a USB card reader instead of a built-in laptop SD slot.
 
-Q: Is Arcadia OS the same as ArkOS or Emerson Arcadia 2001?
-A: No. ArkOS is for RK3326 handhelds and Emerson Arcadia 2001 is a 1982 console. Arcadia OS (Project Arcadia) is a distinct open-source OS for the HiChip E3100 R36S V2.7 clone.
-
 Q: How do I update Arcadia OS without losing saves or games?
 A: Run `update.bat` or click "Update OS (Keep Data)" in `Project Arcadia Manager.exe`. It only replaces `nzroot.img` and leaves `nzdata.img` (saves and save states), ROMs, covers, videos, photos, and screenshots untouched.

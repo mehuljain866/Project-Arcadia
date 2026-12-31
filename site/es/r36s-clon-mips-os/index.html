@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Guía OS para clon R36S, SF3000 y GB350 MIPS (128 MB RAM) — Project Arcadia</title>
-  <meta name="description" content="ArkOS, arkos4clone y dArkOSRE no arrancan en consolas MIPS de 128 MB RAM (GB350, Data Frog SF3000, R36SX, R36S V2.7, H-OS). Comparativa entre Project Arcadia (Arcadia OS, con soporte SF3000 854x480 e instalador MBR abierto), X7 Game OS y TreeFrogUI.">
-  <meta name="keywords" content="clon R36S sistema operativo, SF3000, SF3000 custom firmware, Data Frog SF3000, DataFrog SF3000, Data Frog SF3000 Linux, GB350 clon OS, R36S V2.7 firmware, R36SX firmware, HiChip E3100, H-OS v2.6, HOS v2.7, ArkOS no arranca clon R36S, arkos4clone no funciona, interfaz Switch R36S clon, tarjeta SD R36S no aparece Windows, Project Arcadia, Arcadia OS, X7 Game OS, TreeFrogUI, Mehul Jain">
+  <meta name="description" content="ArkOS, arkos4clone y dArkOSRE no arrancan en consolas MIPS de 128 MB RAM (GB350, Data Frog SF3000, R36SX, R36S V2.7, H-OS). Guía completa de Project Arcadia (Arcadia OS), matriz de placas compatibles, N64 LAB y solución de tarjeta SD en Windows.">
+  <meta name="keywords" content="clon R36S sistema operativo, SF3000, SF3000 custom firmware, Data Frog SF3000, DataFrog SF3000, Data Frog SF3000 Linux, GB350 clon OS, R36S V2.7 firmware, R36SX firmware, HiChip E3100, H-OS v2.6, HOS v2.7, ArkOS no arranca clon R36S, arkos4clone no funciona, interfaz Switch R36S clon, tarjeta SD R36S no aparece Windows, Project Arcadia, Arcadia OS, Mehul Jain">
   <meta name="author" content="Mehul Jain">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <link rel="icon" type="image/svg+xml" href="../../favicon.svg">
@@ -23,7 +23,7 @@
   <meta property="og:locale:alternate" content="en_US">
   <meta property="og:site_name" content="Project Arcadia (Arcadia OS) by Mehul Jain">
   <meta property="og:title" content="Guía OS para clon R36S / GB350 MIPS (128 MB RAM, V2.7 y R36SX)">
-  <meta property="og:description" content="Por qué ArkOS y arkos4clone fallan en clones MIPS de 128 MB, cómo tener una interfaz estilo Switch con Project Arcadia (Arcadia OS) y comparativa con X7 Game OS y TreeFrogUI.">
+  <meta property="og:description" content="Guía de Project Arcadia (Arcadia OS) para clones MIPS de 128 MB: R36S V2.7, Data Frog SF3000 (854x480 e instalador MBR abierto), R36SX V2.6, N64 LAB y solución para la tarjeta SD en Windows.">
   <meta property="og:url" content="https://mehuljain866.github.io/Project-Arcadia/es/r36s-clon-mips-os/">
   <meta property="og:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
   <meta property="og:image:width" content="640">
@@ -32,7 +32,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:creator" content="@MehulJain1024">
   <meta name="twitter:title" content="Guía OS para clon R36S / GB350 MIPS — Project Arcadia">
-  <meta name="twitter:description" content="Comparativa de Project Arcadia (Arcadia OS), X7 Game OS y TreeFrogUI para clones R36S V2.7, R36SX y GB350 de 128 MB RAM.">
+  <meta name="twitter:description" content="Guía de Project Arcadia (Arcadia OS) para R36S V2.7, Data Frog SF3000, R36SX V2.6 y GB350 de 128 MB RAM.">
   <meta name="twitter:image" content="https://mehuljain866.github.io/Project-Arcadia/assets/light.jpg">
   <script type="application/ld+json">
   {
@@ -41,7 +41,7 @@
       {
         "@type": "Article",
         "headline": "Guía OS para clon R36S / GB350 MIPS (128 MB RAM, V2.7 y R36SX)",
-        "description": "Qué sistema operativo instalar cuando ArkOS, arkos4clone y dArkOSRE no arrancan en un clon R36S MIPS de 128 MB RAM (GB350, R36SX, R36S V2.7), comparando Project Arcadia (Arcadia OS), X7 Game OS y TreeFrogUI.",
+        "description": "Cómo identificar un clon R36S MIPS de 128 MB RAM (GB350, R36SX, R36S V2.7, Data Frog SF3000) e instalar Project Arcadia (Arcadia OS) con interfaz estilo Switch, USB MTP y N64 LAB.",
         "inLanguage": "es",
         "datePublished": "2026-12-31",
         "dateModified": "2026-12-31",
@@ -82,9 +82,10 @@
       <a class="brand" href="../../"><span>&larr; Project Arcadia</span></a>
       <nav class="nav-links" aria-label="Enlaces de la guía">
         <a href="#identificar">Identificar</a>
-        <a href="#comparativa">Comparativa</a>
+        <a href="#placas">Placas</a>
         <a href="#capturas">Capturas</a>
         <a href="#sd">Tarjeta SD</a>
+        <a href="../../n64-lab/">N64 Lab</a>
         <a href="../../r36s-mips-clone-os/" hreflang="en">English</a>
       </nav>
       <div class="nav-actions">
@@ -99,7 +100,7 @@
         <div class="eyebrow">Guía clon R36S / GB350 / V2.7 · por Mehul Jain</div>
         <h1>¿Qué sistema operativo funciona en un clon R36S MIPS de 128 MB RAM?</h1>
         <p class="lead">
-          Si <strong>ArkOS</strong>, <strong>arkos4clone</strong> o <strong>dArkOSRE</strong> te dejan la pantalla negra porque tu consola es un clon con chip <strong>HiChip E3100 MIPS</strong> (vendido como <strong>GB350</strong>, <strong>R36SX</strong> o <strong>R36S V2.7</strong> con sistema de fábrica <strong>H-OS / HOS</strong>), aquí tienes una comparativa clara de las opciones que sí arrancan — incluida una <strong>interfaz estilo Switch</strong> en 128 MB de RAM.
+          Si el firmware para RK3326 te deja la pantalla negra porque tu consola usa un chip <strong>HiChip E3100 / HC16xx MIPS</strong> (vendida como <strong>GB350</strong>, <strong>Data Frog SF3000</strong>, <strong>R36SX</strong> o <strong>R36S V2.7</strong> con sistema de fábrica <strong>H-OS / HOS</strong>), aquí tienes cómo identificarla e instalar <strong>Project Arcadia (Arcadia OS)</strong> con interfaz <strong>estilo Switch</strong> en 128 MB de RAM.
         </p>
         <div class="hero-ctas">
           <a class="btn btn-primary" href="https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe">Descargar Manager v2.2.3</a>
@@ -135,51 +136,58 @@
       </div>
     </section>
 
-    <section class="section" id="comparativa">
+    <section class="section" id="placas">
       <div class="container">
         <div class="sec-head">
-          <h2>2. Project Arcadia vs X7 Game OS vs TreeFrogUI</h2>
-          <p>Resumen neutral de los tres proyectos comunitarios más usados en clones GB350, R36SX y R36S V2.7.</p>
+          <h2>2. Placas compatibles con Project Arcadia</h2>
+          <p>Matriz exacta de soporte para Project Arcadia (Arcadia OS v2.2.3, Manager v2.2.3).</p>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Opción</th>
-                <th>Tipo</th>
-                <th>Placas compatibles</th>
-                <th>¿Interfaz estilo Switch?</th>
-                <th>Lo más destacado</th>
+                <th>Consola / Placa</th>
+                <th>SoC / RAM / Pantalla</th>
+                <th>Bootloader / Instalador</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>Project Arcadia (Arcadia OS)</strong><br><small>de Mehul Jain</small></td>
-                <td>OS independiente Debian 12 + C puro (<code>/dev/fb0</code>)</td>
-                <td><strong>R36S V2.7 clon</strong> (E3100, v2.2.3, base HW-tested v2.1.5)<br><strong>Data Frog SF3000</strong> (<code>sf3000_defconfig</code> + escalado <code>854&times;480</code> + instalador MBR abierto)<br><strong>R36SX V2.6</strong> (MBR abierto, experimental)<br>A33 (VM) y RK3326 (experimental)</td>
-                <td><strong>Sí</strong> (Claro, Oscuro y OLED Glow)</td>
-                <td>Transferencia USB-C OTG MTP, carátulas automáticas, actualizaciones que conservan partidas, suspensión real, navegador offline y Manager v2.2.3</td>
+                <td><strong>R36S V2.7 clon</strong><br><small><code>HC16E3100V20</code></small></td>
+                <td>HiChip E3100 (MIPS 74Kc)<br>128 MB · 640&times;480</td>
+                <td>Bootloader ChaCha20 · <code>Project Arcadia Manager.exe</code></td>
+                <td><strong>Última v2.2.3</strong><br>(base HW-tested v2.1.5)</td>
               </tr>
               <tr>
-                <td><strong>X7 Game OS</strong><br><small>MarsInsanity/X7Game</small></td>
-                <td>CFW Linux basado en RetroArch</td>
-                <td>Clones GB350 / SF3000 en <strong>v2.6</strong> y compilaciones nuevas para <strong>v2.7 / 3.0</strong> (bootloader protegido)</td>
-                <td>No (menú propio sobre RetroArch)</td>
-                <td>Arranque rápido, atajos de RetroArch y ajustes de PS1</td>
+                <td><strong>Data Frog SF3000</strong><br><small><code>HC16xx / C3100 / E3100</code></small></td>
+                <td>HiChip HC16xx (MIPS 74K)<br>128 MB · 854&times;480</td>
+                <td>MBR abierto · <code>sf3000_defconfig</code> + <code>install-sf3000.bat</code> (escalado 4:3)</td>
+                <td><strong>Experimental</strong><br>(se buscan testers)</td>
               </tr>
               <tr>
-                <td><strong>TreeFrogUI</strong><br><small>tzubertowski/TreeFrogUI</small></td>
-                <td>Reemplazo del menú sobre H-OS (<code>picoarch</code>)</td>
-                <td>R36SX / GB350 / SF3000 (v2.6 y v2.7)</td>
-                <td>Carrusel + temas</td>
-                <td>~57+ cores de libretro, instalador de escritorio y mejoras en GBA/fast-forward</td>
+                <td><strong>R36SX V2.6</strong><br><small><code>HC16E3100</code></small></td>
+                <td>HiChip E3100 (MIPS 74Kc)<br>128 MB · 640&times;480</td>
+                <td>MBR abierto · uImage plano + <code>install-v26.bat</code></td>
+                <td><strong>Experimental</strong><br>(verificado en CI)</td>
               </tr>
               <tr>
-                <td><strong>arkos4clone / dArkOSRE</strong></td>
-                <td>Forks de ArkOS</td>
-                <td>Solo ARM64 <strong>RK3326</strong> (1 GB RAM)</td>
-                <td>Con tema de ES (solo ARM)</td>
-                <td><strong>No arrancan</strong> en clones MIPS E3100 de 128 MB RAM</td>
+                <td><strong>GA36-MB V1.0/1.2, RD36_V1.2</strong></td>
+                <td>Allwinner A33 (<code>armv7hf</code>)<br>512 MB · 640&times;480</td>
+                <td>Paquete overlay</td>
+                <td><strong>Verificado en VM</strong><br>(prueba física pendiente)</td>
+              </tr>
+              <tr>
+                <td><strong>R36S-V12, R36H</strong></td>
+                <td>Rockchip RK3326 (<code>aarch64</code>)<br>1 GB · 640&times;480</td>
+                <td>Paquete overlay</td>
+                <td><strong>Experimental</strong><br>(prueba física pendiente)</td>
+              </tr>
+              <tr>
+                <td><strong>Consolas RK3566</strong></td>
+                <td>Rockchip RK3566 (<code>aarch64</code>)<br>1&ndash;2 GB</td>
+                <td>Overlay futuro</td>
+                <td><strong>Planificado</strong></td>
               </tr>
             </tbody>
           </table>

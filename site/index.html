@@ -72,6 +72,7 @@
         ],
         "featureList": [
           "Pure-C Switch-style /dev/fb0 UI inside 128 MB RAM (Light, Dark, OLED Glow themes)",
+          "N64 LAB: client-side ROM prep, pure-C99 software Fast3D rasterizer, and SM64 recomp pipeline",
           "Dynamic 4:3 aspect-fit scaling for both 640x480 (R36S) and 854x480 (Data Frog SF3000) panels",
           "Dedicated open-MBR installers for R36SX V2.6 and Data Frog SF3000 (linux-hichip kernel builds)",
           "USB-C OTG MTP drag-and-drop game transfers and automatic Libretro cover art",
@@ -148,18 +149,10 @@
           },
           {
             "@type": "Question",
-            "name": "How does Project Arcadia (Arcadia OS) compare to X7 GAME OS and TreeFrogUI for GB350 / R36SX clones?",
+            "name": "Does Project Arcadia support N64 via N64 LAB on the HiChip E3100?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "All three target MIPS/GB350 clones differently. X7 Game OS (MarsInsanity/X7Game) is a RetroArch-based Linux CFW covering GB350 v2.6 as well as newer v2.7/3.0 protected-bootloader builds. TreeFrogUI (tzubertowski/TreeFrogUI) replaces the stock HOS frontend using picoarch with ~57+ libretro cores and themes across v2.6/v2.7. Project Arcadia (Arcadia OS) by Mehul Jain is a standalone Debian 12 + pure-C Switch-style OS for R36S V2.7 clones (HiChip E3100, latest v2.2.3, v2.1.5 HW-tested base pinned), with Data Frog SF3000 (854x480 dynamic aspect-fit scaling + sf3000_defconfig open-MBR installer), R36SX V2.6, USB MTP drag-and-drop game transfers, auto box art, Task Manager, offline browser, real sleep, live USB mirror, and Project Arcadia Manager v2.2.3."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "What is the difference between Arcadia OS and ArkOS?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "ArkOS targets RK3326 R36S handhelds using EmulationStation. Arcadia OS (Project Arcadia) by Mehul Jain is a separate open-source operating system frontend written in pure C for the HiChip E3100 R36S V2.7 clone (with additional A33 and RK3326 overlays), designed for 128 MB RAM and a single-core MIPS CPU."
+              "text": "Project Arcadia includes N64 LAB — a 100% client-side Windows ROM prep tool in Manager (normalizing .z64/.v64/.n64/.zip, verifying SHA-1 for Super Mario 64 USA, and generating locked E3100 profiles) paired with a CI unit-tested pure-C99 software Fast3D rasterizer (gfx_sw_fbdev.c and gfx_sw_api.c) and n64_watchdog.c for native static recomp/decomp (sm64-port / N64Recomp). Final sm64-port integration, ALSA/evdev hooks, and physical E3100 FPS/RAM benchmarks are still pending."
             }
           }
         ]
@@ -293,13 +286,15 @@
       <div class="marquee-track">
         <span>BUILT FOR R36S V2.7 CLONES</span><i>★</i>
         <span>SWITCH-STYLE LIGHT &amp; DARK UI</span><i>★</i>
+        <span>N64 LAB FAST3D + RECOMP</span><i>★</i>
         <span>UPDATES KEEP YOUR SAVES</span><i>★</i>
         <span>USB &amp; SD GAME TRANSFER</span><i>★</i>
         <span>AUTOMATIC BOX ART</span><i>★</i>
         <span>REAL SLEEP &amp; POWER MENU</span><i>★</i>
         <span>GBA, SNES, NES, MD &amp; PS1</span><i>★</i>
-        <span>BUILT FOR R36S V2.7 CLONES</span><i>★</i>
+        <span>BUILT FOR R36S V2.7 &amp; SF3000</span><i>★</i>
         <span>SWITCH-STYLE LIGHT &amp; DARK UI</span><i>★</i>
+        <span>N64 LAB FAST3D + RECOMP</span><i>★</i>
         <span>UPDATES KEEP YOUR SAVES</span><i>★</i>
         <span>USB &amp; SD GAME TRANSFER</span><i>★</i>
         <span>AUTOMATIC BOX ART</span><i>★</i>
@@ -345,6 +340,11 @@
             <span class="badge red">Library</span>
             <h3>15+ systems, iPod UI &amp; PC tools</h3>
             <p>Play GBA, GBC, GB, NES, SNES, MD, PS1, Store cores, and native C ports. Includes an iPod Classic music player, 3 save-state slots, offline Browser, USB HID Controller/Stream Deck, and 640&times;480 PC 2nd Screen.</p>
+          </article>
+          <article class="card">
+            <span class="badge cyan">Main Feature</span>
+            <h3>N64 LAB (Fast3D + Recomp)</h3>
+            <p>Client-side ROM prep in Manager paired with a pure-C99 software Fast3D rasterizer (<code>gfx_sw_fbdev.c</code>), split-layer native <code>640&times;480</code> HUD text, dual-res RGB565 textures, and <code>n64_watchdog.c</code> for native <code>sm64-port</code> / <code>N64Recomp</code> builds on E3100. Hardware integration pending. <a href="n64-lab/" style="text-decoration:underline;font-weight:700">Explore N64 LAB &rarr;</a></p>
           </article>
         </div>
       </div>
@@ -629,14 +629,14 @@
             <p>Yes. EmulationStation and muOS need ARM + 512 MB to 1 GB RAM, so <strong>Arcadia OS</strong> renders a pure-C Switch-style interface directly on <code>/dev/fb0</code> with Light, Dark, and OLED Glow themes, automatic cover art, real sleep, and safe OS-only updates inside 128 MB RAM.</p>
           </article>
           <article class="card">
-            <span class="badge purple">Comparison</span>
-            <h3>Arcadia OS vs X7 Game OS vs TreeFrogUI</h3>
-            <p><strong>X7 Game OS</strong> is a RetroArch-based Linux CFW for GB350 v2.6 and newer v2.7/3.0 protected-bootloader variants. <strong>TreeFrogUI</strong> replaces stock HOS using <code>picoarch</code> with ~57+ cores across v2.6/v2.7. <strong>Project Arcadia (Arcadia OS)</strong> is a standalone Debian 12 + pure-C Switch-style OS for HiChip E3100 V2.7 clones, with <strong>Data Frog SF3000</strong> (<code>sf3000_defconfig</code> kernel, <code>854&times;480</code> aspect-fit, open-MBR installer) and R36SX V2.6 support, USB MTP, auto covers, offline browser, real sleep, and Manager v2.2.3.</p>
+            <span class="badge purple">SF3000 &amp; R36SX</span>
+            <h3>Dedicated open-MBR installers</h3>
+            <p>Alongside R36S V2.7 (HiChip E3100, latest v2.2.3, HW-tested v2.1.5 base), Project Arcadia ships dedicated open-MBR spare-card installers for <strong>Data Frog SF3000</strong> (<code>sf3000_defconfig</code>, dynamic <code>854&times;480</code> aspect-fit) and <strong>R36SX V2.6</strong>, plus A33 (VM-verified) and RK3326 overlays.</p>
           </article>
         </div>
         <div class="card" style="margin-top:18px;">
-          <h3>Arcadia OS vs. ArkOS (and Emerson Arcadia 2001)</h3>
-          <p><strong>Arcadia OS (Project Arcadia)</strong> by Mehul Jain is a separate open-source firmware for HiChip E3100 R36S clones (with A33 and RK3326 overlays), unrelated to ArkOS (RK3326), X7 Game OS, TreeFrogUI, or the 1982 Emerson Arcadia 2001. <a href="r36s-mips-clone-os/" style="text-decoration:underline;font-weight:600">Read the full R36S MIPS / GB350 / V2.7 Clone OS Guide &rarr;</a> &middot; <a href="es/r36s-clon-mips-os/" style="text-decoration:underline;font-weight:600" hreflang="es">Guía en español &rarr;</a></p>
+          <h3>Full Hardware Guides &amp; Documentation</h3>
+          <p><strong>Project Arcadia (Arcadia OS)</strong> by Mehul Jain is an independent open-source OS for HiChip E3100 / HC16xx MIPS handhelds (with A33 and RK3326 overlays). It is unrelated to the 1982 Emerson Arcadia 2001, the Five Eyes defense program, or ArcadiaOS crypto. <a href="r36s-mips-clone-os/" style="text-decoration:underline;font-weight:600">Read the R36S / GB350 / SF3000 Clone Guide &rarr;</a> &middot; <a href="es/r36s-clon-mips-os/" style="text-decoration:underline;font-weight:600" hreflang="es">Guía en español &rarr;</a> &middot; <a href="n64-lab/" style="text-decoration:underline;font-weight:600">N64 LAB Deep Dive &rarr;</a></p>
         </div>
       </div>
     </section>
@@ -660,9 +660,9 @@
             <p><strong>Jetpack Run</strong>, <strong>Hill Drive</strong>, <strong>Sky Bounce</strong>, and <strong>Slither Arena</strong> are drafted and MIPS compile-verified with synthesized kernel-ALSA chiptune SFX, ready for Store packaging later.</p>
           </article>
           <article class="card">
-            <span class="badge red">Research</span>
-            <h3>N64 LAB (Fast3D + Recomp)</h3>
-            <p>Normal N64 emulation dies on E3100, so N64 LAB pairs a client-side ROM prep tool with a pure-C99 software Fast3D rasterizer (<code>gfx_sw_fbdev.c</code>) and <code>sm64-port</code> / <code>N64Recomp</code> pipeline. Real E3100 hardware test pending. <a href="n64-lab/" style="text-decoration:underline;font-weight:700">Read N64 LAB deep dive &rarr;</a></p>
+            <span class="badge red">Hardware Testing</span>
+            <h3>SF3000, A33 &amp; RK3326 validation</h3>
+            <p>Collecting physical boot logs and button/panel verification for Data Frog SF3000 (<code>install-sf3000.bat</code>), R36SX V2.6 (<code>install-v26.bat</code>), Allwinner A33 (GA36-MB / RD36_V1.2), and RK3326 overlays.</p>
           </article>
         </div>
       </div>
