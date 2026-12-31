@@ -1,4 +1,4 @@
-# Project Arcadia (Arcadia OS v2.1.6, Manager v2.1.7.4) by Mehul Jain — Full Documentation
+# Project Arcadia (Arcadia OS v2.2.3, Manager v2.2.3) by Mehul Jain — Full Documentation
 
 Project Arcadia (Arcadia OS) is an open-source operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India) for the R36S V2.7 clone handheld (HiChip E3100 / HC16E3100V20, single-core MIPS 74Kc at 900 MHz, 128 MB RAM, 640x480 IPS display, no 3D GPU), where standard RK3326 ArkOS will not boot.
 
@@ -26,7 +26,7 @@ Disambiguation: Distinct from the Five Eyes / U.S. Department of War "Project Ar
 - 15+ systems (GBA, GBC, GB, NES, SNES, MD, SMS, GG, PS1, plus Store cores and native C ports), iPod Classic music player (L-Stick/L2/R2 seek, `.lrc` lyrics, cover art, `X` Speaker/Headphones toggle), 3 save-state slots, offline Browser, USB HID Controller / Stream Deck, 640x480 PC 2nd Screen mirroring, hardware-tuned video playback (`src/system/nzeus-video`), and PNG screenshots.
 
 ## Installation and Updating
-1. Easiest option: Download `Project Arcadia Manager.exe` (116 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe.
+1. Easiest option: Download `Project Arcadia Manager.exe` (322 KB, portable Windows 10/11 GUI with light and dark modes) from https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project.Arcadia.Manager.exe.
 2. Updating an existing Arcadia OS card: Click **Update OS (Keep Data)** in Project Arcadia Manager or run `tools\update.bat`. It checks the installed version, downloads and verifies `nzroot.img.gz`, and keeps all games, saves, videos, and photos.
 3. Full install / blank SD card: Download `nzroot.img.gz` (extract to `nzroot.img`) and `nzdata.img` from https://github.com/mehuljain866/Project-Arcadia/releases/latest into `card\nzeus\`, then click **Install / Reinstall OS** or **New Blank SD Card**.
 

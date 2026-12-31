@@ -1,6 +1,6 @@
 # Project Arcadia (Arcadia OS) by Mehul Jain
 
-Current project version: v2.1.6. Current Windows Manager version: v2.1.7.4.
+Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 
 > Project Arcadia (also called Arcadia OS) is an open-source 640x480 Linux handheld operating system created and maintained by Mehul Jain (@mehuljain866, Guwahati, India). It targets the R36S V2.7 clone (HiChip E3100, single-core MIPS 74Kc, 128 MB RAM) where standard RK3326 ArkOS will not boot, plus R36SX V2.6 (experimental), Allwinner A33 (GA36-MB V1.0/1.2, RD36_V1.2, VM-verified), and RK3326 (experimental) overlays.
 
@@ -19,14 +19,14 @@ Current project version: v2.1.6. Current Windows Manager version: v2.1.7.4.
 ## R36S MIPS / GB350 Clone Guide (When ArkOS / arkos4clone / dArkOSRE Fail)
 - ArkOS, arkos4clone, and dArkOSRE require ARM64 RK3326 with 1 GB RAM and cannot boot on MIPS-based **GB350 / SF3000 / R36SX / R36S V2.7 clones** (HiChip E3100, 128 MB RAM, often showing `"Please insert TF card"` without an SD card or `HOS v2.6 / v2.7` in Settings).
 - **Can a 128 MB MIPS clone run a Switch-style UI?** Yes. Project Arcadia (Arcadia OS) by Mehul Jain renders its Switch-inspired UI in pure C directly onto `/dev/fb0` inside 128 MB RAM (no EmulationStation overhead).
-- **Comparison:** `X7 GAME OS` targets v2.6 GB350 clones (not v2.7). `TreeFrogUI` replaces the stock menu frontend on v2.6/v2.7. **Project Arcadia (Arcadia OS)** is a standalone Debian 12 + pure-C OS hardware-tested at `v2.1.5` on R36S V2.7 clones (with R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, and Manager `v2.1.7.4`.
+- **Comparison:** `X7 GAME OS` targets v2.6 GB350 clones (not v2.7). `TreeFrogUI` replaces the stock menu frontend on v2.6/v2.7. **Project Arcadia (Arcadia OS)** is a standalone Debian 12 + pure-C OS (`v2.2.3`, `v2.1.5` HW-tested base pinned) on R36S V2.7 clones (with R36SX V2.6 experimental), featuring USB MTP game transfers, auto box art, offline browser, real sleep, live USB mirror, and Manager `v2.2.3`.
 - Full guide: [R36S MIPS / GB350 Clone OS Guide](https://mehuljain866.github.io/Project-Arcadia/r36s-mips-clone-os/)
 
 ## Key Links
 - [Portfolio of Mehul Jain](https://mehuljain866.github.io/): Creator profile, projects, and recognition.
 - [GitHub Repository](https://github.com/mehuljain866/Project-Arcadia): Source code, scripts, manual, and portable tools.
 - [GitHub Pages Website](https://mehuljain866.github.io/Project-Arcadia/): Project overview, interactive game transfer workflow, shortcut simulator, and screenshots.
-- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.1.7.4), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
+- [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.2.3), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
 - [Two-Page PDF Manual](https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf): Printable vertical R36S button diagram and shortcut sheet.
 - [Full AI Context](https://mehuljain866.github.io/Project-Arcadia/llms-full.txt): Detailed specifications, installation steps, controls, and FAQs.
 
