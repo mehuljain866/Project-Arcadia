@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("2.2.1.0")]
-[assembly: AssemblyFileVersion("2.2.1.0")]
-[assembly: AssemblyInformationalVersion("2.2.1.0")]
+[assembly: AssemblyVersion("2.2.2.0")]
+[assembly: AssemblyFileVersion("2.2.2.0")]
+[assembly: AssemblyInformationalVersion("2.2.2.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -456,6 +456,10 @@ namespace ProjectArcadiaManager
         private NeoButton[] _actionBtns;
         private NeoButton[] _accentBtns;
         private RichTextBox _logBox, _guideKeysBox, _guideStepsBox, _guideSysBox, _aboutBox;
+        private Panel _logProgPanel;
+        private ProgressBar _logProgBar;
+        private Label _logProgLbl;
+        private volatile bool _logScriptRunning;
 
         // Store state
         private string _storeFilter = "all";
@@ -1256,6 +1260,20 @@ namespace ProjectArcadiaManager
                 Font = new Font("Consolas", 8.8f, FontStyle.Regular)
             };
             _cardLog.Controls.Add(_logBox);
+            _logProgPanel = new Panel { Dock = DockStyle.Bottom, Height = 26, Padding = new Padding(0, 6, 0, 0), Visible = false };
+            _logProgBar = new ProgressBar { Dock = DockStyle.Fill, Minimum = 0, Maximum = 100, Value = 0, Style = ProgressBarStyle.Continuous };
+            _logProgLbl = new Label
+            {
+                Dock = DockStyle.Right,
+                Width = 310,
+                Padding = new Padding(10, 0, 0, 0),
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 8.0f, FontStyle.Bold),
+                Text = "Idle"
+            };
+            _logProgPanel.Controls.Add(_logProgBar);
+            _logProgPanel.Controls.Add(_logProgLbl);
+            _cardLog.Controls.Add(_logProgPanel);
 
             // Live App + OS Update Banner (works WITHOUT plugging in the SD card!)
             _updBanner = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(6, 6, 6, 2) };
@@ -2747,10 +2765,11 @@ namespace ProjectArcadiaManager
                     {
                         if (!string.IsNullOrEmpty(_detectedSdRoot))
                         {
-                            string vidDir = Path.Combine(Path.GetDirectoryName(_detectedSdRoot), "videos");
+                            string sdRoot = Path.GetDirectoryName(Path.GetDirectoryName(_detectedSdRoot));
+                            string vidDir = Path.Combine(sdRoot, "arcadia", "videos");
                             Directory.CreateDirectory(vidDir);
                             File.Copy(outPath, Path.Combine(vidDir, outName), true);
-                            doneMsg = "Converted & copied to SD:\\nzeus\\videos\\" + outName;
+                            doneMsg = "Converted & copied to SD:\\arcadia\\videos\\" + outName;
                         }
                         else if (_detectedMtp)
                         {
@@ -5955,6 +5974,11 @@ namespace ProjectArcadiaManager
                 r.BackColor = _th.LogBg;
                 r.ForeColor = _th.Text;
             }
+            if (_logProgPanel != null)
+            {
+                _logProgPanel.BackColor = _th.Card;
+                _logProgLbl.ForeColor = _th.Text;
+            }
 
             if (_devBar != null)
             {
@@ -6634,7 +6658,7 @@ namespace ProjectArcadiaManager
             DownloadScriptWithFallback(RawInstallerBase + "ArcadiaCard.psm1", psmPath);
             Log("Fetching " + scriptName + "...");
             DownloadScriptWithFallback(RawInstallerBase + scriptName, scrPath);
-            if (scriptName == "close-card.ps1")
+            if (scriptName == "close-card.ps1" || scriptName == "sync-covers-usb.ps1")
             {
                 Log("Fetching fetch-covers.ps1...");
                 DownloadScriptWithFallback(RawInstallerBase + "fetch-covers.ps1", Path.Combine(tempDir, "fetch-covers.ps1"));
@@ -6694,6 +6718,17 @@ namespace ProjectArcadiaManager
                 MessageBox.Show(msg, "Blocked — Wrong Target Device", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            bool streamInline = !elevate && scriptName == "sync-covers-usb.ps1";
+            if (streamInline)
+            {
+                if (_logScriptRunning)
+                {
+                    Log("Cover sync is already running — wait for the progress bar to finish.");
+                    return;
+                }
+                _logScriptRunning = true;
+                SetLogProgress(0, 100, "Preparing cover sync...", true);
+            }
             Task.Run(() =>
             {
                 try
@@ -6701,6 +6736,78 @@ namespace ProjectArcadiaManager
                     string scriptDir = ResolveScriptDir(scriptName);
                     string scriptPath = Path.Combine(scriptDir, scriptName);
                     Log("Launching " + scriptName + (elevate ? " (Admin prompt)..." : "..."));
+
+                    if (streamInline)
+                    {
+                        bool sawDone = false;
+                        int total = 0;
+                        ProcessStartInfo spsi = new ProcessStartInfo
+                        {
+                            FileName = "powershell.exe",
+                            Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+                            WorkingDirectory = _exeDir,
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            CreateNoWindow = true
+                        };
+                        using (Process proc = new Process())
+                        {
+                            proc.StartInfo = spsi;
+                            proc.OutputDataReceived += (s, ea) =>
+                            {
+                                string line = ea.Data;
+                                if (string.IsNullOrWhiteSpace(line)) return;
+                                Log(line.TrimEnd());
+                                Match mFound = Regex.Match(line, @"Found\s+(\d+)\s+missing cover", RegexOptions.IgnoreCase);
+                                if (mFound.Success)
+                                {
+                                    int n;
+                                    if (int.TryParse(mFound.Groups[1].Value, out n))
+                                    {
+                                        total = n;
+                                        if (n == 0) SetLogProgress(1, 1, "All covers already cached");
+                                        else SetLogProgress(0, n, "0 / " + n + " (0%)");
+                                    }
+                                    return;
+                                }
+                                Match mStep = Regex.Match(line, @"\[(?:OK|--)\s+(\d+)/(\d+)\]");
+                                if (mStep.Success)
+                                {
+                                    int d, t;
+                                    if (int.TryParse(mStep.Groups[1].Value, out d) && int.TryParse(mStep.Groups[2].Value, out t) && t > 0)
+                                    {
+                                        total = t;
+                                        int pct = (d * 100) / t;
+                                        SetLogProgress(d, t, d + " / " + t + " (" + pct + "%)");
+                                    }
+                                    return;
+                                }
+                                Match mDone = Regex.Match(line, @"\[Arcadia Covers\]\s*Done:\s*(.+)", RegexOptions.IgnoreCase);
+                                if (mDone.Success)
+                                {
+                                    sawDone = true;
+                                    SetLogProgress(100, 100, "Done — " + mDone.Groups[1].Value.Trim());
+                                }
+                            };
+                            proc.ErrorDataReceived += (s, ea) =>
+                            {
+                                if (!string.IsNullOrWhiteSpace(ea.Data)) Log("[ERR] " + ea.Data.TrimEnd());
+                            };
+                            proc.Start();
+                            proc.BeginOutputReadLine();
+                            proc.BeginErrorReadLine();
+                            proc.WaitForExit();
+                            if (!sawDone)
+                            {
+                                if (proc.ExitCode == 0)
+                                    SetLogProgress(Math.Max(1, total), Math.Max(1, total), "Done");
+                                else
+                                    SetLogProgress(0, 1, "Stopped (exit " + proc.ExitCode + ")");
+                            }
+                        }
+                        return;
+                    }
 
                     ProcessStartInfo psi = new ProcessStartInfo
                     {
@@ -6715,12 +6822,18 @@ namespace ProjectArcadiaManager
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
+                    if (streamInline) SetLogProgress(0, 1, "Cancelled");
                     Log("Cancelled or administrator permission declined.");
                 }
                 catch (Exception ex)
                 {
+                    if (streamInline) SetLogProgress(0, 1, "Error: " + ex.Message);
                     Log("Error: " + ex.Message);
                     SafeUi(() => MessageBox.Show("Could not launch " + scriptName + ":\n\n" + ex.Message, "Script Launch Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
+                }
+                finally
+                {
+                    if (streamInline) _logScriptRunning = false;
                 }
             });
         }
@@ -6743,6 +6856,28 @@ namespace ProjectArcadiaManager
         {
             Log("Opening " + url);
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+
+        private void SetLogProgress(int value, int max, string status, bool marquee = false)
+        {
+            SafeUi(() =>
+            {
+                if (_logProgPanel == null) return;
+                if (!_logProgPanel.Visible) _logProgPanel.Visible = true;
+                if (marquee)
+                {
+                    _logProgBar.Style = ProgressBarStyle.Marquee;
+                    _logProgBar.MarqueeAnimationSpeed = 30;
+                }
+                else
+                {
+                    _logProgBar.Style = ProgressBarStyle.Continuous;
+                    int safeMax = Math.Max(1, max);
+                    _logProgBar.Maximum = safeMax;
+                    _logProgBar.Value = Math.Max(0, Math.Min(safeMax, value));
+                }
+                if (status != null) _logProgLbl.Text = status;
+            });
         }
 
         private void Log(string line)

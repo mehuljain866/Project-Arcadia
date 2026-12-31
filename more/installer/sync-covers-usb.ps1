@@ -71,7 +71,8 @@ function Save-SquareCover([byte[]]$bytes, [string]$outPath) {
     $bmp.Dispose()
 }
 
-Write-Host "[Arcadia Covers] Syncing covers over USB with '$($dev.Name)'..."
+Write-Host "[Arcadia Covers] Scanning '$($dev.Name)' over USB for missing covers..."
+$jobs = New-Object System.Collections.Generic.List[object]
 foreach ($sysItem in $romsFolder.GetFolder.Items()) {
     $sys = $sysItem.Name.ToLower()
     if (-not $map.ContainsKey($sys)) { continue }
@@ -94,52 +95,76 @@ foreach ($sysItem in $romsFolder.GetFolder.Items()) {
             $skipped++
             continue
         }
-        $safe = $stem -replace '[&\*/:`"<>?\\|]', '_'
-        $candidates = New-Object System.Collections.Generic.List[string]
-        $candidates.Add($safe)
-        $noNum = ($safe -replace '^\d+\s*-\s*', '' -replace '^\[[^\]]+\][_\s-]*', '').Trim()
-        $noNumSp = ($noNum -replace '_', ' ' -replace '\s+', ' ').Trim()
-        if ($noNum -ne $safe) { $candidates.Add($noNum) }
-        if ($noNumSp -and $noNumSp -ne $noNum) {
-            $ti = (Get-Culture).TextInfo.ToTitleCase($noNumSp.ToLower())
-            $candidates.Add($noNumSp)
-            $candidates.Add("$ti (USA)")
-            $candidates.Add("$ti (USA, Europe)")
-            $candidates.Add("$ti (Europe)")
-            $candidates.Add("$ti (Japan)")
-        }
-        $clean = ($noNum -replace '\s*\([^)]*\)\s*', ' ' -replace '\s+', ' ').Trim()
-        if ($clean -and $clean -ne $noNum) {
-            $candidates.Add("$clean (USA)")
-            $candidates.Add("$clean (USA, Europe)")
-            $candidates.Add("$clean (USA, Australia)")
-        }
-
-        $ok = $false
-        foreach ($cand in ($candidates | Select-Object -Unique)) {
-            $enc = [Uri]::EscapeDataString($cand)
-            $url = "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/Named_Boxarts/$enc.png"
-            try {
-                $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
-                if ($resp.StatusCode -eq 200 -and $resp.Content.Length -gt 1024) {
-                    $localPng = Join-Path $tmpDir $pngName
-                    Save-SquareCover -bytes $resp.Content -outPath $localPng
-                    $sysCoverItem.GetFolder.CopyHere($localPng, 16)
-                    Start-Sleep -Milliseconds 350
-                    $existing[$pngName.ToLower()] = $true
-                    Write-Host "  [OK] $sys/$stem"
-                    $downloaded++
-                    $ok = $true
-                    break
-                }
-            } catch { }
-        }
-        if (-not $ok) {
-            Write-Host "  [--] No cover found: $sys/$stem"
-            $missing++
-        }
+        $jobs.Add([PSCustomObject]@{ Sys = $sys; Repo = $repo; Stem = $stem; PngName = $pngName; SysCoverItem = $sysCoverItem; Existing = $existing })
     }
 }
+
+$total = $jobs.Count
+Write-Host "[Arcadia Covers] Found $total missing cover(s) ($skipped already cached)."
+if ($total -eq 0) {
+    Write-Host ""
+    Write-Host "[Arcadia Covers] Done: 0 downloaded, $skipped already cached, 0 missing."
+    exit 0
+}
+
+$showUiProg = $false
+try { $showUiProg = -not [Console]::IsOutputRedirected } catch {}
+$done = 0
+foreach ($job in $jobs) {
+    $sys = $job.Sys; $repo = $job.Repo; $stem = $job.Stem; $pngName = $job.PngName
+    $sysCoverItem = $job.SysCoverItem; $existing = $job.Existing
+    $safe = $stem -replace '[&\*/:`"<>?\\|]', '_'
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $candidates.Add($safe)
+    $noNum = ($safe -replace '^\d+\s*-\s*', '' -replace '^\[[^\]]+\][_\s-]*', '').Trim()
+    $noNumSp = ($noNum -replace '_', ' ' -replace '\s+', ' ').Trim()
+    if ($noNum -ne $safe) { $candidates.Add($noNum) }
+    if ($noNumSp -and $noNumSp -ne $noNum) {
+        $ti = (Get-Culture).TextInfo.ToTitleCase($noNumSp.ToLower())
+        $candidates.Add($noNumSp)
+        $candidates.Add("$ti (USA)")
+        $candidates.Add("$ti (USA, Europe)")
+        $candidates.Add("$ti (Europe)")
+        $candidates.Add("$ti (Japan)")
+    }
+    $clean = ($noNum -replace '\s*\([^)]*\)\s*', ' ' -replace '\s+', ' ').Trim()
+    if ($clean -and $clean -ne $noNum) {
+        $candidates.Add("$clean (USA)")
+        $candidates.Add("$clean (USA, Europe)")
+        $candidates.Add("$clean (USA, Australia)")
+    }
+
+    $ok = $false
+    foreach ($cand in ($candidates | Select-Object -Unique)) {
+        $enc = [Uri]::EscapeDataString($cand)
+        $url = "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/Named_Boxarts/$enc.png"
+        try {
+            $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+            if ($resp.StatusCode -eq 200 -and $resp.Content.Length -gt 1024) {
+                $localPng = Join-Path $tmpDir $pngName
+                Save-SquareCover -bytes $resp.Content -outPath $localPng
+                $sysCoverItem.GetFolder.CopyHere($localPng, 16)
+                Start-Sleep -Milliseconds 350
+                $existing[$pngName.ToLower()] = $true
+                $downloaded++
+                $ok = $true
+                break
+            }
+        } catch { }
+    }
+    $done++
+    if ($ok) {
+        Write-Host "  [OK $done/$total] $sys/$stem"
+    } else {
+        Write-Host "  [-- $done/$total] No cover: $sys/$stem"
+        $missing++
+    }
+    if ($showUiProg -and $total -gt 0) {
+        $pct = [int](($done * 100) / $total)
+        Write-Progress -Activity "Arcadia Covers (USB)" -Status "$done / $total ($pct%) - $sys/$stem" -PercentComplete $pct
+    }
+}
+if ($showUiProg) { Write-Progress -Activity "Arcadia Covers (USB)" -Completed }
 Remove-Item $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ""
 Write-Host "[Arcadia Covers] Done: $downloaded downloaded, $skipped already cached, $missing missing."

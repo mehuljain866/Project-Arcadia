@@ -1,17 +1,20 @@
 #!/bin/sh
-# nzeus-video FILE - Fast MPlayer wrapper for Project Arcadia (R36S V2.7 / HiChip E3100)
+# arcadia-video FILE - Fast MPlayer wrapper for Project Arcadia (R36S V2.7 / HiChip E3100)
+# (Also installed at legacy path /usr/local/lib/nzeus/deck-bin/nzeus-video for compatibility.)
 #
 # Tuned for single-core MIPS 74Kc @ 900 MHz, 128 MB RAM, no GPU:
-#   - NO -cache fork (saves RAM & avoids SD stall on startup)
-#   - NO double MPlayer -identify launch (starts instantly!)
-#   - NO -hardframedrop / skipframe=nonref (stops frames from freezing to black!)
-#   - Uses proven nzeus-deck -vo fbdev2 single-step fast scaling (-sws 0) + -framedrop
+#   - Uses lightweight C arcadia-video-ctl (zero Python overhead; smooth hold-to-FWD/REW)
+#   - Continue Watching: honors ARCADIA_VIDEO_RESUME (-ss) & writes final timestamp
+#     to ARCADIA_VIDEO_POS_FILE parsed from MPlayer log on exit (0% CPU during playback!)
+#   - -nocache, -sws 4 (nearest neighbor), tighter A/V sync (-autosync 10 -mc 0.2)
 NZ_BIN="${NZ_BIN:-$(cd "$(dirname "$0")" && pwd)}"
 NZ_ROOT="${NZ_ROOT:-${NZ_DECK_DIR:-/tmp/nzeus-data/nzeus}}"
 MP="${NZ_MPLAYER:-/usr/bin/mplayer}"
 FB="${NZ_FB:-/dev/fb0}"
 TMPD="${NZ_VIDEO_TMP:-/tmp}"
 LOG="$TMPD/nzeus-video.log"
+POS_OUT="${ARCADIA_VIDEO_POS_FILE:-}"
+RESUME_SEC="${ARCADIA_VIDEO_RESUME:-0}"
 file="$1"
 test -x "$MP" || { echo "error MPlayer is not installed"; exit 3; }
 test -f "$file" || { echo "error no such video: $file"; exit 5; }
@@ -24,7 +27,13 @@ rm -f "$fifo"
 mkfifo -m 600 "$fifo" || exit 4
 
 bridge=""
-if [ -f "$NZ_BIN/nzeus-video-input.py" ] && command -v python3 >/dev/null 2>&1; then
+if [ -x /usr/local/bin/arcadia-video-ctl ]; then
+    /usr/local/bin/arcadia-video-ctl "$fifo" > "$TMPD/nzeus-video-input.log" 2>&1 &
+    bridge=$!
+elif [ -x "$NZ_BIN/arcadia-video-ctl" ]; then
+    "$NZ_BIN/arcadia-video-ctl" "$fifo" > "$TMPD/nzeus-video-input.log" 2>&1 &
+    bridge=$!
+elif [ -f "$NZ_BIN/nzeus-video-input.py" ] && command -v python3 >/dev/null 2>&1; then
     python3 "$NZ_BIN/nzeus-video-input.py" "$fifo" > "$TMPD/nzeus-video-input.log" 2>&1 &
     bridge=$!
 fi
@@ -34,13 +43,20 @@ if [ -w "$FB" ]; then
     dd if=/dev/zero of="$FB" bs=64k count=20 >/dev/null 2>&1 || true
 fi
 
+ss_opt=""
+case "$RESUME_SEC" in
+    ''|*[!0-9]*) ;;
+    *) if [ "$RESUME_SEC" -gt 5 ]; then ss_opt="-ss $RESUME_SEC"; fi ;;
+esac
+
+# shellcheck disable=SC2086
 HOME="$PROFILE" "$MP" -quiet -nocache -noconsolecontrols -nolirc -input file="$fifo" \
     -vo fbdev2:"$FB" -ao alsa \
     -vf dsize=640:480:0,scale=0:0,expand=640:480 -sws 4 \
     -framedrop -autosync 10 -mc 0.2 \
     -lavdopts skiploopfilter=all:fast:threads=1 \
     -mixer-channel Master -volstep 10 -osdlevel 1 \
-    "$file" > "$LOG" 2>&1 < /dev/null &
+    $ss_opt "$file" > "$LOG" 2>&1 < /dev/null &
 player=$!
 
 if [ -n "$bridge" ]; then
@@ -62,5 +78,20 @@ if [ -n "$bridge" ]; then
     stopped=$?
 fi
 rm -f "$fifo"
+
+# Save final playback position (seconds) for Continue Watching with zero runtime overhead
+if [ -n "$POS_OUT" ] && [ -f "$LOG" ]; then
+    if grep -q "Exiting... (End of file)" "$LOG" 2>/dev/null; then
+        echo "0" > "$POS_OUT"
+    else
+        last_pos=$(tr '\r' '\n' < "$LOG" | grep -oE '(V|A):[[:space:]]*[0-9]+(\.[0-9]+)?' | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
+        if [ -n "$last_pos" ] && [ "$last_pos" -gt 5 ]; then
+            echo "$last_pos" > "$POS_OUT"
+        else
+            echo "0" > "$POS_OUT"
+        fi
+    fi
+fi
+
 [ $stopped = 0 ] || grep -q "Starting playback" "$LOG" || { echo "error could not play $file"; exit 4; }
 exit 0

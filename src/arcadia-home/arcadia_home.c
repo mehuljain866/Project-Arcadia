@@ -550,7 +550,13 @@ enum ScreenMode {
     SCR_CONFIRM,
     SCR_INFO,
     SCR_SLOTS,
+    SCR_SEARCH,
 };
+static int g_loop_games = 0; /* Wrap after last game on Home (toggle in Settings -> Theme) */
+static int g_sel_chord_used = 0;
+static char g_search_query[48] = "";
+static int g_search_row = 0;
+static int g_search_col = 0;
 static int g_screen = SCR_HOME;
 static int g_prev_screen = SCR_HOME;
 static int g_opt_sel = 0;
@@ -920,6 +926,9 @@ static int g_file_scroll = 0;
 /* Media browser state */
 static int g_media_tab = 0; /* 0 = Videos, 1 = Music */
 static char g_media_paths[MAX_MEDIA][256];
+static dev_t g_media_devs[MAX_MEDIA];
+static ino_t g_media_inos[MAX_MEDIA];
+static char g_media_real[MAX_MEDIA][256];
 static int g_media_count = 0;
 static int g_media_sel = 0;
 static int g_media_scroll = 0;
@@ -1433,10 +1442,13 @@ static int hw_read_volume(void) {
     return p;
 }
 
+static void music_sync_volume(int pct);
+
 static int hw_apply_volume(int pct) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     g_volume = pct;
+    music_sync_volume(pct); /* Guarantees live Vol+/Vol- inside Music Player even if ALSA mixer ignores it */
     int fd = open("/dev/snd/controlC0", O_RDWR | O_CLOEXEC);
     if (fd < 0) return -1;
     static const char *const k_mixers[] = {
@@ -1580,6 +1592,7 @@ static void load_config(void) {
         else if (!strncmp(line, "volume=", 7)) g_volume = atoi(line + 7);
         else if (!strncmp(line, "speaker=", 8)) g_speaker_on = atoi(line + 8);
         else if (!strncmp(line, "swap_lr_music=", 14)) g_swap_lr_music = atoi(line + 14) ? 1 : 0;
+        else if (!strncmp(line, "loop_games=", 11)) g_loop_games = atoi(line + 11) ? 1 : 0;
         else if (!strncmp(line, "tz=", 3)) g_tz_offset = atoi(line + 3);
         else if (!strncmp(line, "screen_off=", 11)) g_screen_off_sec = atoi(line + 11);
         else if (!strncmp(line, "sleep_off=", 10)) g_sleep_off_min = atoi(line + 10);
@@ -1609,8 +1622,8 @@ static void save_config(void) {
     mkdir("/data/arcadia", 0755);
     FILE *f = fopen(CONFIG_PATH, "w");
     if (!f) return;
-    fprintf(f, "dark=%d\nglow=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\nswap_lr_music=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_fit=%d\nwp_col=%d\nwallpaper=%s\n",
-            g_dark, g_theme_glow, g_brightness, g_volume, g_speaker_on, g_swap_lr_music, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_fit, g_wallpaper_color_idx, g_wallpaper_path);
+    fprintf(f, "dark=%d\nglow=%d\nbrightness=%d\nvolume=%d\nspeaker=%d\nswap_lr_music=%d\nloop_games=%d\ntz=%d\nscreen_off=%d\nsleep_off=%d\nshow_clock=%d\nwp_mode=%d\nwp_fit=%d\nwp_col=%d\nwallpaper=%s\n",
+            g_dark, g_theme_glow, g_brightness, g_volume, g_speaker_on, g_swap_lr_music, g_loop_games, g_tz_offset, g_screen_off_sec, g_sleep_off_min, g_show_clock, g_wallpaper_mode, g_wallpaper_fit, g_wallpaper_color_idx, g_wallpaper_path);
     fclose(f);
 }
 
@@ -2667,6 +2680,25 @@ static int lrc_current_index(void) {
     return cur;
 }
 
+static void music_sync_volume(int pct) {
+    if (g_music_pid <= 0 || g_music_cmd_fd < 0) return;
+    char vcmd[32];
+    int n = snprintf(vcmd, sizeof vcmd, "volume %d 1\n", pct);
+    if (n > 0) { ssize_t w = write(g_music_cmd_fd, vcmd, (size_t)n); (void)w; }
+}
+
+static int str_contains_ci(const char *hay, const char *needle) {
+    if (!needle || !needle[0]) return 1;
+    if (!hay) return 0;
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t k = 0;
+        while (k < nlen && p[k] && tolower((unsigned char)p[k]) == tolower((unsigned char)needle[k])) k++;
+        if (k == nlen) return 1;
+    }
+    return 0;
+}
+
 static void fmt_mmss(float sec, char *out, size_t sz) {
     if (sec < 0.0f) sec = 0.0f;
     int s = (int)(sec + 0.5f);
@@ -2683,10 +2715,18 @@ static int is_audio_ext(const char *name) {
 
 static void rebuild_filter(void) {
     g_filtered_count = 0;
+    int searching = (g_search_query[0] != '\0');
     for (int pass = 0; pass < 3; pass++) {
         for (int i = 0; i < g_game_count; i++) {
-            if (g_console_filter == -1 && !g_games[i].fav) continue;
-            if (g_console_filter > 0 && g_games[i].console_idx != g_console_filter) continue;
+            if (searching) {
+                if (!str_contains_ci(g_games[i].title, g_search_query) &&
+                    !str_contains_ci(g_games[i].stem, g_search_query) &&
+                    !str_contains_ci(CONSOLES[g_games[i].console_idx].label, g_search_query))
+                    continue;
+            } else {
+                if (g_console_filter == -1 && !g_games[i].fav) continue;
+                if (g_console_filter > 0 && g_games[i].console_idx != g_console_filter) continue;
+            }
             int is_last = (g_last_game_path[0] && !strcmp(g_games[i].path, g_last_game_path));
             if (pass == 0 && !g_games[i].fav) continue;
             if (pass == 1 && (g_games[i].fav || !is_last)) continue;
@@ -3242,11 +3282,66 @@ static void load_files_dir(const char *dir) {
                                 sizeof(FileItem), cmp_file_item);
 }
 
-static int media_path_exists(const char *path) {
+static int media_path_exists(const char *path, const struct stat *st, const char *resolved) {
     for (int i = 0; i < g_media_count; i++) {
         if (!strcasecmp(g_media_paths[i], path)) return 1;
+        if (resolved && resolved[0] && g_media_real[i][0] && !strcmp(g_media_real[i], resolved)) return 1;
+        if (st && st->st_ino != 0 && g_media_inos[i] == st->st_ino && g_media_devs[i] == st->st_dev) return 1;
     }
     return 0;
+}
+
+static const char *vid_resume_db_path(void) {
+    if (access("/data/arcadia", W_OK) == 0) return "/data/arcadia/video-resume.txt";
+    if (access("/data/nzeus/deck/nzeus", W_OK) == 0) return "/data/nzeus/deck/nzeus/video-resume.txt";
+    if (access("/sdcard/arcadia", W_OK) == 0) return "/sdcard/arcadia/video-resume.txt";
+    return "/tmp/arcadia-video-resume.txt";
+}
+
+static int vid_resume_get(const char *path) {
+    if (!path || !path[0]) return 0;
+    FILE *f = fopen(vid_resume_db_path(), "r");
+    if (!f) return 0;
+    char line[384];
+    int sec = 0;
+    while (fgets(line, sizeof line, f)) {
+        char *tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab = '\0';
+        char *p = tab + 1;
+        char *nl = strpbrk(p, "\r\n");
+        if (nl) *nl = '\0';
+        if (!strcmp(p, path)) { sec = atoi(line); break; }
+    }
+    fclose(f);
+    return sec > 5 ? sec : 0;
+}
+
+static void vid_resume_set(const char *path, int sec) {
+    if (!path || !path[0]) return;
+    const char *db = vid_resume_db_path();
+    char tmp[128];
+    snprintf(tmp, sizeof tmp, "%s.tmp", db);
+    FILE *in = fopen(db, "r");
+    FILE *out = fopen(tmp, "w");
+    if (!out) { if (in) fclose(in); return; }
+    if (in) {
+        char line[384];
+        while (fgets(line, sizeof line, in)) {
+            char *tab = strchr(line, '\t');
+            if (!tab) continue;
+            char *p = tab + 1;
+            char *nl = strpbrk(p, "\r\n");
+            if (nl) *nl = '\0';
+            if (!strcmp(p, path)) continue;
+            *tab = '\0';
+            fprintf(out, "%s\t%s\n", line, p);
+        }
+        fclose(in);
+    }
+    if (sec > 5) fprintf(out, "%d\t%s\n", sec, path);
+    fclose(out);
+    rename(tmp, db);
 }
 
 static int cmp_media_path(const void *a, const void *b) {
@@ -3263,16 +3358,22 @@ static void scan_media_dir_depth(const char *dir, int want_video, int depth) {
         if (de->d_name[0] == '.') continue;
         char full[256];
         snprintf(full, sizeof full, "%s/%s", dir, de->d_name);
-        if (depth > 0) {
-            struct stat st;
-            if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
-                scan_media_dir_depth(full, want_video, depth - 1);
-                continue;
-            }
+        struct stat st;
+        int has_st = (stat(full, &st) == 0);
+        if (depth > 0 && has_st && S_ISDIR(st.st_mode)) {
+            scan_media_dir_depth(full, want_video, depth - 1);
+            continue;
         }
         if (want_video ? !is_video_ext(de->d_name) : !is_audio_ext(de->d_name)) continue;
-        if (!media_path_exists(full) && g_media_count < MAX_MEDIA)
-            snprintf(g_media_paths[g_media_count++], 256, "%s", full);
+        char resolved[256] = "";
+        if (!realpath(full, resolved)) resolved[0] = '\0';
+        if (!media_path_exists(full, has_st ? &st : NULL, resolved) && g_media_count < MAX_MEDIA) {
+            int k = g_media_count++;
+            snprintf(g_media_paths[k], 256, "%s", full);
+            g_media_devs[k] = has_st ? st.st_dev : 0;
+            g_media_inos[k] = has_st ? st.st_ino : 0;
+            snprintf(g_media_real[k], 256, "%s", resolved);
+        }
     }
     closedir(d);
 }
@@ -3283,13 +3384,22 @@ static void scan_media_dir(const char *dir, int want_video) {
 
 static int play_video_file(const char *path) {
     if (!path || !path[0]) return 0;
+    const char *pos_file = "/tmp/arcadia-video-pos.txt";
+    unlink(pos_file);
+    int resume_sec = vid_resume_get(path);
+    char resume_str[24];
+    snprintf(resume_str, sizeof resume_str, "%d", resume_sec);
+
+    char *argv_arc[] = { "/usr/local/bin/arcadia-video", (char *)path, NULL };
     char *argv_nz[] = { "/usr/local/lib/nzeus/deck-bin/nzeus-video", (char *)path, NULL };
     char *argv_mpv[] = { "/usr/bin/mpv", "--vo=drm", "--ao=alsa", "--really-quiet", "--", (char *)path, NULL };
     char *argv_ffp[] = { "/usr/bin/ffplay", "-fs", "-autoexit", "-loglevel", "quiet", (char *)path, NULL };
     char *argv_mpl[] = { "/usr/bin/mplayer", "-nocache", "-vo", "fbdev2", "-zoom", "-xy", "640", "-sws", "4", "-framedrop", "-autosync", "10", "-mc", "0.2", "-lavdopts", "skiploopfilter=all:fast:threads=1", "-really-quiet", (char *)path, NULL };
     char **argv = NULL;
 
-    if (access("/usr/local/lib/nzeus/deck-bin/nzeus-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {
+    if (access("/usr/local/bin/arcadia-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {
+        argv = argv_arc;
+    } else if (access("/usr/local/lib/nzeus/deck-bin/nzeus-video", X_OK) == 0 && access("/usr/bin/mplayer", X_OK) == 0) {
         argv = argv_nz;
     } else if (access("/usr/bin/mpv", X_OK) == 0) {
         argv = argv_mpv;
@@ -3304,11 +3414,23 @@ static int play_video_file(const char *path) {
     pid_t pid = fork();
     if (pid < 0) return 0;
     if (pid == 0) {
+        setenv("ARCADIA_VIDEO_RESUME", resume_str, 1);
+        setenv("ARCADIA_VIDEO_POS_FILE", pos_file, 1);
         execv(argv[0], argv);
         _exit(127);
     }
     int status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+
+    FILE *pf = fopen(pos_file, "r");
+    if (pf) {
+        char pbuf[32] = "";
+        if (fgets(pbuf, sizeof pbuf, pf)) {
+            vid_resume_set(path, atoi(pbuf));
+        }
+        fclose(pf);
+        unlink(pos_file);
+    }
     return 1;
 }
 
@@ -3321,6 +3443,7 @@ static void load_media_tab(int tab) {
                      access("/usr/bin/mpv", X_OK) == 0 ||
                      access("/usr/bin/ffplay", X_OK) == 0);
     if (tab == 0) {
+        scan_media_dir_depth("/sdcard/arcadia/videos", 1, 1);
         scan_media_dir_depth("/sdcard/videos", 1, 1);
         scan_media_dir_depth("/sdcard/nzeus/videos", 1, 1);
         scan_media_dir_depth("/storage/videos", 1, 1);
@@ -3675,6 +3798,14 @@ static void draw_top_bar(const Theme *th) {
         draw_text_sz(448, top_cy - 8, clk, 1, th->text, 255);
     }
 
+    /* Search magnifying glass beside USB/Wi-Fi icon (tap SELECT on Home to search all games) */
+    {
+        int sx = 486, sy = top_cy;
+        Color sc = g_search_query[0] ? th->accent : th->muted;
+        stroke_rrect(sx - 7, sy - 8, 12, 12, 6, 2, sc, 255);
+        draw_line_aa((float)(sx + 3), (float)(sy + 2), (float)(sx + 8), (float)(sy + 7), 2.0f, sc, 255);
+    }
+
     if (g_has_wifi) {
         int wx = 516;
         fill_circle(wx, top_cy + 5, 2, th->text, 255);
@@ -3954,7 +4085,7 @@ static void render_slots_modal(const Theme *th) {
 /* ---------- Full-Screen Split-Pane Switch System Settings ---------- */
 static int settings_row_count(int cat) {
     switch (cat) {
-        case SET_THEME:   return 4; /* Basic White, Basic Black, OLED Glow, Ambient Glow toggle */
+        case SET_THEME:   return 5; /* Basic White, Basic Black, OLED Glow, Ambient Glow, Loop Game Row */
         case SET_DISPLAY: return 6; /* Brightness, Volume, Speaker, Screen Off, Sleep Auto-Off, Wallpaper */
         case SET_TIME:    return 7; /* Day, Month, Year, Hour, Min, TZ, Show Clock */
         case SET_USB:     return 4; /* MTP, USB Host/PC, PC 2nd Screen, Bluetooth Controller */
@@ -4023,14 +4154,21 @@ static void render_settings(const Theme *th) {
                 draw_line_aa((float)(px + pw - 27), (float)(ry + 33), (float)(px + pw - 21), (float)(ry + 25), 1.2f, (Color){255,255,255}, 255);
             }
         }
-        int ry = 324;
+        int ry = 320;
         int sel = (g_set_in_pane && g_set_row == 3);
-        fill_rrect(px, ry, pw, 50, 6, th->circle, 255);
-        if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 54, 7, 3, pulse, 255);
-        draw_text_sz(px + 16, ry + 16, "Cover & Dock Ambient Glow", 1, th->text, 255);
+        fill_rrect(px, ry, pw, 44, 6, th->circle, 255);
+        if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 48, 7, 3, pulse, 255);
+        draw_text_sz(px + 16, ry + 13, "Cover & Dock Ambient Glow", 1, th->text, 255);
         const char *gst = (g_theme_glow || g_dark == 2) ? "ON" : "OFF";
-        draw_text_sz(px + pw - 18 - text_width_sz(gst, 1), ry + 16, gst, 1, (g_theme_glow || g_dark == 2) ? th->accent : th->muted, 255);
-        draw_text_sz(px, 388, "OLED Glow adds dynamic cover and dock ambient halos.", 0, th->muted, 255);
+        draw_text_sz(px + pw - 18 - text_width_sz(gst, 1), ry + 13, gst, 1, (g_theme_glow || g_dark == 2) ? th->accent : th->muted, 255);
+
+        int ry2 = 372;
+        int sel2 = (g_set_in_pane && g_set_row == 4);
+        fill_rrect(px, ry2, pw, 44, 6, th->circle, 255);
+        if (sel2) stroke_rrect(px - 2, ry2 - 2, pw + 4, 48, 7, 3, pulse, 255);
+        draw_text_sz(px + 16, ry2 + 13, "Loop Game Row (Wrap)", 1, th->text, 255);
+        const char *lst = g_loop_games ? "ON" : "OFF";
+        draw_text_sz(px + pw - 18 - text_width_sz(lst, 1), ry2 + 13, lst, 1, g_loop_games ? th->accent : th->muted, 255);
     } else if (g_set_cat == SET_DISPLAY) {
         char buf[64];
         for (int i = 0; i < 6; i++) {
@@ -5460,6 +5598,14 @@ static void render_cinema(const Theme *th) {
             if (sel) stroke_rrect(22, ry, SCR_W - 44, eh, 8, 2, white, 255);
             char el[110]; snprintf(el, sizeof el, "%d. %s", ep->episode, ep->title);
             draw_text_sz(36, ry + 7, el, 0, white, 255);
+            int rsec = vid_resume_get(ep->path);
+            if (rsec > 5) {
+                char rb[32], rfmt[16];
+                fmt_mmss((float)rsec, rfmt, sizeof rfmt);
+                snprintf(rb, sizeof rb, "Resume %s", rfmt);
+                int rw = text_width_sz(rb, 0);
+                draw_text_sz(SCR_W - 110 - rw, ry + 7, rb, 0, (Color){10, 185, 230}, 255);
+            }
             if (ep->duration[0]) {
                 int dw = text_width_sz(ep->duration, 0);
                 draw_text_sz(SCR_W - 38 - dw, ry + 7, ep->duration, 0, muted, 255);
@@ -6453,7 +6599,14 @@ static void render_media(const Theme *th) {
                 }
                 draw_text_clipped(58, ry + 9, base, 1, th->text, 255, SCR_W - 108);
             } else {
-                draw_text_clipped(38, ry + 9, base, 1, th->text, 255, SCR_W - 88);
+                int rsec = (g_media_tab == 0) ? vid_resume_get(g_media_paths[idx]) : 0;
+                draw_text_clipped(38, ry + 9, base, 1, th->text, 255, rsec > 5 ? SCR_W - 210 : SCR_W - 88);
+                if (rsec > 5) {
+                    char rb[32], rfmt[16];
+                    fmt_mmss((float)rsec, rfmt, sizeof rfmt);
+                    snprintf(rb, sizeof rb, "Resume %s", rfmt);
+                    draw_text_sz(SCR_W - 44 - text_width_sz(rb, 0), ry + 11, rb, 0, th->accent, 255);
+                }
             }
         }
     }
@@ -6736,6 +6889,45 @@ static void render_charging_overlay(void) {
     draw_text_centered_sz(cx, cy + 88, "Charging", 0, (Color){120, 225, 195}, (uint8_t)(fade * 255.0f), 160);
 }
 
+static const char *const k_osk_rows[4] = {
+    "ABCDEFGHIJ",
+    "KLMNOPQRST",
+    "UVWXYZ0123",
+    "456789 _<>"
+};
+
+static void render_search(const Theme *th) {
+    render_home(th);
+    fill_rect(0, 0, SCR_W, SCR_H, (Color){0, 0, 0}, 165);
+    int mw = 540, mh = 324, mx = (SCR_W - mw) / 2, my = (SCR_H - mh) / 2;
+    fill_rrect(mx, my, mw, mh, 14, th->modal_bg, 255);
+    stroke_rrect(mx, my, mw, mh, 14, 2, th->accent, 255);
+    draw_text_sz(mx + 22, my + 16, "Search All Games", 2, th->text, 255);
+    char mcnt[40];
+    snprintf(mcnt, sizeof mcnt, "%d match%s", g_filtered_count, g_filtered_count == 1 ? "" : "es");
+    draw_text_sz(mx + mw - 24 - text_width_sz(mcnt, 0), my + 22, mcnt, 0, th->accent, 255);
+    fill_rrect(mx + 20, my + 54, mw - 40, 38, 8, th->chip_bg, 255);
+    stroke_rrect(mx + 20, my + 54, mw - 40, 38, 8, 2, th->divider, 255);
+    draw_text_clipped(mx + 34, my + 63, g_search_query[0] ? g_search_query : "Type game or console...", 1, g_search_query[0] ? th->text : th->muted, 255, mw - 68);
+    int kw = 44, kh = 38, gap = 6;
+    int kx0 = mx + (mw - (10 * kw + 9 * gap)) / 2;
+    int ky0 = my + 108;
+    for (int r = 0; r < 4; r++) {
+        for (int c = 0; c < 10; c++) {
+            char ch = k_osk_rows[r][c];
+            char one[2] = { ch, '\0' };
+            const char *lbl = (ch == '_') ? "SP" : ((ch == '<') ? "DEL" : ((ch == '>') ? "OK" : one));
+            int bx = kx0 + c * (kw + gap);
+            int by = ky0 + r * (kh + gap);
+            int sel = (r == g_search_row && c == g_search_col);
+            fill_rrect(bx, by, kw, kh, 6, sel ? th->accent : th->circle, 255);
+            if (sel) stroke_rrect(bx - 1, by - 1, kw + 2, kh + 2, 7, 2, (Color){255, 255, 255}, 255);
+            draw_text_centered_sz(bx + kw / 2, by + 10, lbl, 0, sel ? (Color){255, 255, 255} : th->text, 255, kw - 4);
+        }
+    }
+    draw_text_centered_sz(SCR_W / 2, my + mh - 28, "A Type   X Clear   Y Backspace   START Apply   B Close", 0, th->muted, 255, mw - 20);
+}
+
 static void render_frame(const Theme *th) {
     switch (g_screen) {
         case SCR_HOME:        render_home(th); break;
@@ -6752,6 +6944,7 @@ static void render_frame(const Theme *th) {
         case SCR_CONFIRM:     render_confirm(th); break;
         case SCR_INFO:        render_info(th); break;
         case SCR_SLOTS:       render_slots_modal(th); break;
+        case SCR_SEARCH:      render_search(th); break;
     }
     if (g_toast_t > 0.01f) {
         uint8_t ta = g_toast_t < 0.4f ? (uint8_t)(g_toast_t / 0.4f * 235.0f) : 235;
@@ -7395,8 +7588,8 @@ static void handle_key_ex(int code, int down, int is_repeat) {
             apply_brightness(g_brightness - 10);
             g_bri_hud_t = 1.6f;
         } else if (!is_repeat && g_voldown_last_ms != 0 &&
-                   (g_last_input_ms - g_voldown_last_ms >= 60) &&
-                   (g_last_input_ms - g_voldown_last_ms <= 220) && g_volume > 0) {
+                   (g_last_input_ms - g_voldown_last_ms >= 90) &&
+                   (g_last_input_ms - g_voldown_last_ms <= 200) && g_volume > 10) {
             hw_apply_volume(0);
             g_vol_hud_t = 1.6f;
             g_voldown_last_ms = 0;
@@ -7410,11 +7603,23 @@ static void handle_key_ex(int code, int down, int is_repeat) {
         else save_config();
         return;
     }
-    /* Global Screenshot chord: hold SELECT (KEY_ESC) + press L1 (KEY_TAB) */
-    if (code == KEY_ESC) { g_sel_held_ui = down; return; }
+    /* Global Screenshot chord: hold SELECT (KEY_ESC) + press L1 (KEY_TAB); tap SELECT on Home -> Search */
+    if (code == KEY_ESC) {
+        if (down && !is_repeat) { g_sel_held_ui = 1; g_sel_chord_used = 0; }
+        else if (!down) {
+            int was_chord = g_sel_chord_used;
+            g_sel_held_ui = 0;
+            g_sel_chord_used = 0;
+            if (!was_chord && g_screen == SCR_HOME) {
+                g_search_row = 0; g_search_col = 0;
+                set_screen(SCR_SEARCH);
+            }
+        }
+        return;
+    }
     if (code == KEY_TAB) g_l1_held_ui = down;
     if (code == KEY_BACKSPACE) g_r1_held_ui = down;
-    if (code == KEY_TAB && down && g_sel_held_ui) { save_fb_screenshot(); return; }
+    if (code == KEY_TAB && down && g_sel_held_ui) { g_sel_chord_used = 1; save_fb_screenshot(); return; }
 
     /* Hardware Power button: short tap = real s2idle sleep, long press = Slide to Power Off */
     if (code == KEY_POWER) {
@@ -7517,11 +7722,15 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                             if (g_dark == 2) g_theme_glow = 1;
                             save_config();
                             show_toast(g_dark == 2 ? "OLED Glow applied" : (g_dark == 1 ? "Basic Black applied" : "Basic White applied"));
-                        } else {
+                        } else if (g_set_row == 3) {
                             g_theme_glow = !g_theme_glow;
                             if (!g_theme_glow && g_dark == 2) g_dark = 1;
                             save_config();
                             show_toast(g_theme_glow ? "Ambient Glow ON" : "Ambient Glow OFF");
+                        } else {
+                            g_loop_games = !g_loop_games;
+                            save_config();
+                            show_toast(g_loop_games ? "Loop Game Row ON" : "Loop Game Row OFF");
                         }
                     }
                     else if (g_set_cat == SET_DISPLAY && g_set_row == 2) {
@@ -7816,6 +8025,27 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     }
 
     /* Per-screen navigation */
+    if (g_screen == SCR_SEARCH) {
+        if (code == KEY_UP)    g_search_row = (g_search_row + 3) % 4;
+        else if (code == KEY_DOWN)  g_search_row = (g_search_row + 1) % 4;
+        else if (code == KEY_LEFT)  g_search_col = (g_search_col + 9) % 10;
+        else if (code == KEY_RIGHT) g_search_col = (g_search_col + 1) % 10;
+        else if (code == KEY_ENTER) { set_screen(SCR_HOME); }
+        else if (code == KEY_SPACE) { g_search_query[0] = '\0'; g_sel_game = 0; rebuild_filter(); }
+        else if (code == KEY_LEFTSHIFT) {
+            size_t len = strlen(g_search_query);
+            if (len > 0) g_search_query[len - 1] = '\0';
+            g_sel_game = 0; rebuild_filter();
+        } else if (code == KEY_LEFTCTRL) {
+            char ch = k_osk_rows[g_search_row][g_search_col];
+            size_t len = strlen(g_search_query);
+            if (ch == '>') { set_screen(SCR_HOME); }
+            else if (ch == '<') { if (len > 0) g_search_query[len - 1] = '\0'; g_sel_game = 0; rebuild_filter(); }
+            else if (ch == '_') { if (len + 1 < sizeof(g_search_query)) { g_search_query[len] = ' '; g_search_query[len + 1] = '\0'; g_sel_game = 0; rebuild_filter(); } }
+            else if (len + 1 < sizeof(g_search_query)) { g_search_query[len] = ch; g_search_query[len + 1] = '\0'; g_sel_game = 0; rebuild_filter(); }
+        }
+        return;
+    }
     if (g_screen == SCR_SLOTS && g_slot_game_idx >= 0) {
         GameEntry *g = &g_games[g_slot_game_idx];
         const char *cid = CONSOLES[g->console_idx].id;
@@ -8144,10 +8374,16 @@ static void handle_key_ex(int code, int down, int is_repeat) {
     } else if (code == KEY_UP) {
         g_zone = 0;
     } else if (code == KEY_LEFT) {
-        if (g_zone == 0 && g_sel_game > 0) g_sel_game--;
+        if (g_zone == 0 && g_filtered_count > 0) {
+            if (g_sel_game > 0) g_sel_game--;
+            else if (g_loop_games && g_filtered_count > 1) g_sel_game = g_filtered_count - 1;
+        }
         else if (g_zone == 1 && g_sel_dock > 0) g_sel_dock--;
     } else if (code == KEY_RIGHT) {
-        if (g_zone == 0 && g_sel_game + 1 < g_filtered_count) g_sel_game++;
+        if (g_zone == 0 && g_filtered_count > 0) {
+            if (g_sel_game + 1 < g_filtered_count) g_sel_game++;
+            else if (g_loop_games && g_filtered_count > 1) g_sel_game = 0;
+        }
         else if (g_zone == 1 && g_sel_dock + 1 < DOCK_COUNT) g_sel_dock++;
     }
 }

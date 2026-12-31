@@ -1,9 +1,9 @@
 /* arcadia_ff.c - Universal LD_PRELOAD fast-forward shim for Project Arcadia libretro emulators
  *
  * Works across ALL cores hosted by nzeus-emulators without modifying nzdata.img:
- *   - FN + R2 (KEY_PAGEDOWN, inner right) -> step UP:   1x -> 1.5x -> 1.75x -> 2x -> 3x (max 3x)
- *   - FN + L2 (KEY_PAGEUP,   inner left)  -> step DOWN: 3x -> 2x -> 1.75x -> 1.5x -> 1x (min 1x)
- *   - Draws crisp top-right corner speed badge (1.5x / 1.75x / 2x / 3x) on /dev/fb0
+ *   - FN + R2 (KEY_PAGEDOWN, inner right) -> step UP:   1x -> 1.5x -> 1.75x -> 2x -> 3x -> 4x (max 4x)
+ *   - FN + L2 (KEY_PAGEUP,   inner left)  -> step DOWN: 4x -> 3x -> 2x -> 1.75x -> 1.5x -> 1x (min 1x)
+ *   - Draws crisp top-right corner speed badge (1.5x / 1.75x / 2x / 3x / 4x) on /dev/fb0
  *   - Uses monotonic virtual clock + fractional ALSA frame decimation so speed stays exact
  *     and audio stays pitch-coherent without stalling on the ALSA ring buffer.
  *
@@ -29,8 +29,8 @@
 #include <time.h>
 #include <unistd.h>
 
-static const float g_ff_levels[5] = { 1.0f, 1.5f, 1.75f, 2.0f, 3.0f };
-static const char *g_ff_labels[5] = { "1x", "1.5x", "1.75x", "2x", "3x" };
+static const float g_ff_levels[6] = { 1.0f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f };
+static const char *g_ff_labels[6] = { "1x", "1.5x", "1.75x", "2x", "3x", "4x" };
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static int g_init_done = 0;
@@ -123,7 +123,7 @@ static uint64_t virt_now_ns_locked(uint64_t rnow) {
 int arcadia_ff_step(int cur_idx, int dir) {
     int n = cur_idx + dir;
     if (n < 0) n = 0;
-    if (n > 4) n = 4;
+    if (n > 5) n = 5;
     return n;
 }
 
@@ -184,6 +184,7 @@ static uint8_t glyph_row(char ch, int row) {
     static const uint8_t d1[7] = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E };
     static const uint8_t d2[7] = { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F };
     static const uint8_t d3[7] = { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E };
+    static const uint8_t d4[7] = { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 };
     static const uint8_t d5[7] = { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E };
     static const uint8_t d7[7] = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 };
     static const uint8_t gx[7] = { 0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11 };
@@ -193,6 +194,7 @@ static uint8_t glyph_row(char ch, int row) {
         case '1': return d1[row];
         case '2': return d2[row];
         case '3': return d3[row];
+        case '4': return d4[row];
         case '5': return d5[row];
         case '7': return d7[row];
         case 'x': return gx[row];
