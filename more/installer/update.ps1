@@ -74,9 +74,11 @@ function Copy-WithProgress([string]$from, [string]$to) {
                 $bars = [int](($pct * 24) / 100)
                 $bar = ("#" * $bars) + ("-" * (24 - $bars))
                 Write-Host -NoNewline ("`r  {0} [{1}] {2,3}%  ({3:N0}/{4:N0} MB @ {5:N1} MB/s)   " -f $leaf, $bar, $pct, ($copied / 1MB), ($total / 1MB), $mbps)
+                Write-Progress -Activity "Writing $leaf to SD card" -Status ("{0}% ({1:N0}/{2:N0} MB @ {3:N1} MB/s)" -f $pct, ($copied / 1MB), ($total / 1MB), $mbps) -PercentComplete $pct
             }
         }
         Write-Host ""
+        Write-Progress -Activity "Writing $leaf to SD card" -Completed
     } finally {
         $out.Dispose()
         $in.Dispose()
@@ -287,11 +289,25 @@ try {
             }
             Write-Host "Decompressing nzroot.img.gz..."
             $gin = [IO.File]::OpenRead($gzPath)
+            $gzTotal = [Math]::Max(1L, $gin.Length)
             $gzs = New-Object IO.Compression.GZipStream($gin, [IO.Compression.CompressionMode]::Decompress)
             $gout = [IO.File]::Create($sourceImg)
+            $gLastPct = -1
             try {
                 $gbuf = New-Object byte[] (4 * 1024 * 1024)
-                while (($gn = $gzs.Read($gbuf, 0, $gbuf.Length)) -gt 0) { $gout.Write($gbuf, 0, $gn) }
+                while (($gn = $gzs.Read($gbuf, 0, $gbuf.Length)) -gt 0) {
+                    $gout.Write($gbuf, 0, $gn)
+                    $gpct = [int][Math]::Min(100, ($gin.Position * 100) / $gzTotal)
+                    if ($gpct -ne $gLastPct) {
+                        $gLastPct = $gpct
+                        $gbars = [int](($gpct * 24) / 100)
+                        $gbar = ("#" * $gbars) + ("-" * (24 - $gbars))
+                        Write-Host -NoNewline ("`r  Extract [{0}] {1,3}%  ({2:N0} MB out)   " -f $gbar, $gpct, ($gout.Length / 1MB))
+                        Write-Progress -Activity "Decompressing nzroot.img.gz" -Status ("{0}% ({1:N0} MB extracted)" -f $gpct, ($gout.Length / 1MB)) -PercentComplete $gpct
+                    }
+                }
+                Write-Host ""
+                Write-Progress -Activity "Decompressing nzroot.img.gz" -Completed
             } finally {
                 $gout.Dispose(); $gzs.Dispose(); $gin.Dispose()
             }
@@ -313,7 +329,9 @@ try {
 
     # 5. Verify source SHA-256 (required for every online download — fail closed!)
     Write-Host "Computing SHA-256 of update image..."
+    Write-Progress -Activity "Verifying update image" -Status "Computing SHA-256 checksum..." -PercentComplete 50
     $srcSha = Get-FileSha256 $sourceImg
+    Write-Progress -Activity "Verifying update image" -Completed
     if ($downloadUrl -and ($expectedSha -notmatch '^[0-9a-f]{64}$')) {
         throw "No verified SHA-256 checksum available for downloaded update image. Aborting without touching the SD card."
     }
@@ -339,7 +357,9 @@ try {
     Copy-WithProgress -from $sourceImg -to $partImg
 
     Write-Host "Verifying copied image on SD card (SHA-256)..."
+    Write-Progress -Activity "Verifying SD card write" -Status "Computing SHA-256 of nzroot.img.part..." -PercentComplete 50
     $cardSha = Get-FileSha256 $partImg
+    Write-Progress -Activity "Verifying SD card write" -Completed
     if ($cardSha -ne $srcSha) {
         Remove-Item -LiteralPath $partImg -Force -ErrorAction SilentlyContinue
         throw "Verification failed on SD card (card write mismatch). Your existing OS was NOT overwritten."

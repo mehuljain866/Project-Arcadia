@@ -31,7 +31,7 @@ try {
 # Pre-flight check: make sure OS images from GitHub Releases are placed in card\nzeus\
 $missingImgs = @("nzroot.img", "nzdata.img") | Where-Object { -not (Test-Path (Join-Path $release "card\nzeus\$_")) }
 if ($missingImgs.Count -gt 0) {
-    Finish ("Missing OS image file(s) in card\nzeus\: " + ($missingImgs -join ", ") + "`nDownload nzroot.img.gz from https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5 (extract to nzroot.img) and nzdata.img from https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0, then place them in:`n  " + (Join-Path $release "card\nzeus\") + "`nThen run install-new-card.bat again.")
+    Finish ("Missing OS image file(s) in card\nzeus\: " + ($missingImgs -join ", ") + "`nDownload nzroot.img.gz from https://github.com/mehuljain866/Project-Arcadia/releases/latest (extract to nzroot.img) and nzdata.img from https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0, then place them in:`n  " + (Join-Path $release "card\nzeus\") + "`nThen run install-new-card.bat again.")
 }
 
 $version = (Get-Content (Join-Path $release "card/nzeus/VERSION") -Raw).Trim()

@@ -64,6 +64,7 @@ try {
         }
     }
 
+    Write-Progress -Activity "Project Arcadia Card Repair" -Status "Step 1/3: Clearing read-only flags..." -PercentComplete 15
     Write-Host "Running diskpart: attributes disk clear readonly + detail disk..."
     $dpTemp = Join-Path $env:TEMP "nzeus_dp_ro.txt"
     @(
@@ -106,13 +107,14 @@ try {
             Write-Host ""
             Write-Host ("Read-only check complete. Skipping ERASE/flash because OS image file(s) are missing in {0}:" -f (Join-Path $release "card\nzeus")) -ForegroundColor Yellow
             Write-Host ("  Missing: " + ($missingImgs -join ", "))
-            Write-Host "  Download nzroot.img.gz (v2.1.5) and nzdata.img (v2.0) from GitHub Releases,"
+            Write-Host "  Download nzroot.img.gz (v2.2.3) and nzdata.img (v2.0) from GitHub Releases,"
             Write-Host "  extract nzroot.img into card\nzeus\, then run FIX-CARD.bat again. Nothing was erased."
         } else {
             $confirm = Read-Host "This will ERASE everything on Disk $num and flash Project Arcadia OS + ROMs. Type ERASE to continue (or Enter to cancel)"
             if ($confirm -ne "ERASE") {
                 Write-Host "Cancelled. Nothing was erased."
             } else {
+                Write-Progress -Activity "Project Arcadia Card Repair" -Status "Step 2/3: Cleaning disk partition table..." -PercentComplete 40
                 Write-Host "Running diskpart clean on Disk $num..."
                 $dpClean = Join-Path $env:TEMP "nzeus_dp_clean.txt"
                 @(
@@ -129,8 +131,10 @@ try {
 
                 Start-Sleep -Seconds 2
                 Write-Host ""
+                Write-Progress -Activity "Project Arcadia Card Repair" -Status "Step 3/3: Flashing Project Arcadia OS..." -PercentComplete 60
                 Write-Host "Flashing Project Arcadia OS (with offline MPlayer, emulators, embedded DS, and bundled ROMs)..."
                 $res = Invoke-ArcadiaNewCard -Number $num -Release $release -BoardFile $boardFile -Rescue:$rescue
+                Write-Progress -Activity "Project Arcadia Card Repair" -Completed
                 Write-Host ""
                 Write-Host $res
             }

@@ -585,16 +585,28 @@ function Copy-ToPart([string]$from, [string]$to) {
                     $bars = [int](($pct * 24) / 100)
                     $bar = ("#" * $bars) + ("-" * (24 - $bars))
                     Write-Host -NoNewline ("`r  {0} [{1}] {2,3}%  ({3:N0}/{4:N0} MB @ {5:N1} MB/s)   " -f $leaf, $bar, $pct, ($copied / 1MB), ($total / 1MB), $mbps)
+                    Write-Progress -Activity "Copying $leaf to SD card" -Status ("{0}% ({1:N0}/{2:N0} MB @ {3:N1} MB/s)" -f $pct, ($copied / 1MB), ($total / 1MB), $mbps) -PercentComplete $pct
                 }
             }
             Write-Host ""
+            Write-Progress -Activity "Copying $leaf to SD card" -Completed
         } finally {
             $out.Dispose()
             $in.Dispose()
         }
     }
-    if ((Get-Sha $part) -ne (Get-Sha $from)) { Remove-Item -LiteralPath $part -Force; throw "$leaf did not copy correctly (the card may be failing)" }
-    if ($total -ge 1048576) { Write-Host ("  Verified {0}" -f $leaf) }
+    if ($total -ge 1048576) {
+        Write-Host -NoNewline ("  Verifying SHA-256 of {0}..." -f $leaf)
+        Write-Progress -Activity "Verifying $leaf" -Status "Computing SHA-256 on SD card & source..." -PercentComplete 50
+    }
+    if ((Get-Sha $part) -ne (Get-Sha $from)) {
+        if ($total -ge 1048576) { Write-Progress -Activity "Verifying $leaf" -Completed; Write-Host " FAILED!" }
+        Remove-Item -LiteralPath $part -Force; throw "$leaf did not copy correctly (the card may be failing)"
+    }
+    if ($total -ge 1048576) {
+        Write-Progress -Activity "Verifying $leaf" -Completed
+        Write-Host " OK!"
+    }
 }
 # All .part files become the real ones in one quick burst (VERSION last = finished).
 function Commit-Parts([string]$root, [string[]]$files) {
@@ -965,11 +977,17 @@ function Invoke-ArcadiaAddGames([int]$Number = -1, [string]$DiskImage, [string]$
         if ($need -gt $free) {
             $msg = "Not enough room on the card: the games need {0:N1} GB, the card has {1:N1} GB free. Nothing was copied." -f ($need / 1GB), ($free / 1GB)
         } else {
+            $ci = 0; $ctot = $copy.Count
             foreach ($c in $copy) {
+                $ci++
+                $pct = [int](($ci * 100) / [Math]::Max(1, $ctot))
+                Write-Progress -Activity "Copying games to SD card" -Status ("[{0}/{1}] {2}/{3}" -f $ci, $ctot, $c.System, $c.Name) -PercentComplete $pct
+                Write-Host ("  [{0}/{1}] {2}/{3}" -f $ci, $ctot, $c.System, $c.Name)
                 $dir = Join-Path $Root ("nzeus\games\roms\{0}" -f $c.System)
                 New-Item -ItemType Directory -Force -Path $dir | Out-Null
                 Copy-Item -LiteralPath $c.From -Destination (Join-Path $dir $c.Name) -ErrorAction Stop
             }
+            Write-Progress -Activity "Copying games to SD card" -Completed
             $already = $todo.Count - $copy.Count
             $msg = "Done. Copied {0} file(s) ({1:N0} MB) to the card." -f $copy.Count, ($need / 1MB)
             if ($already) { $msg += " $already were on the card already." }

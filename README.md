@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img src="assets/readme/hero-light.svg" alt="Project Arcadia v2.1.6: shared 640x480 handheld OS, overlays, and Windows Manager" width="100%">
+  <img src="assets/readme/hero-light.svg" alt="Project Arcadia v2.2.3: shared 640x480 handheld OS, overlays, and Windows Manager" width="100%">
 </picture>
 
 <p align="center">
@@ -32,7 +32,7 @@
 
 | Target | Chip / Arch / RAM | How it installs | Status | Install |
 | :--- | :--- | :--- | :--- | :--- |
-| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100, `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Hardware-tested (`v2.1.5`)** | [Install →](docs/INSTALL.md#hichip-e3100) |
+| **R36S V2.7 clone** (`HC16E3100V20`) | HiChip E3100, `mipsel`, 128 MB | Full OS image (`nzroot.img`) | **Latest `v2.2.3`** (`v2.1.5` HW-tested base pinned) | [Install →](docs/INSTALL.md#hichip-e3100) |
 | **R36S `GA36-MB` clone** | Allwinner A33, `armv7hf`, 512 MB | Overlay (`install-a33.bat` or `.sh`) | **VM-verified (512 MB Cortex-A7)**, physical test pending | [Install →](docs/INSTALL.md#allwinner-a33) |
 | **R36S / R36H** (`R36S-V12`, Panels 0–5) | Rockchip RK3326, `aarch64`, 1 GB | Overlay (`install-overlay.sh`) | Experimental, physical test pending | [Install →](docs/INSTALL.md#rockchip-rk3326) |
 | **RK3566 handhelds** | Rockchip RK3566, `aarch64`, 1–2 GB | Not started | Planned | — |
@@ -47,25 +47,25 @@
   <img src="assets/readme/pipeline-light.gif" alt="Setup flow across HiChip E3100, Allwinner A33, and Rockchip RK3326" width="100%">
 </picture>
 
-Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Project.Arcadia.Manager.exe` (`v2.2.1`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json), locks incompatible tools, offers a full read-only SD backup first, and auto-downloads the right files from GitHub.
+Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Project.Arcadia.Manager.exe` (`v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest)** first. On first launch (or via **CONFIGURE CONSOLE**), select your processor and RAM in MB. The app reads its device catalog from [`more/devices.json`](more/devices.json), locks incompatible tools, offers a full read-only SD backup first, and auto-downloads the right files from GitHub.
 
 ### Quick install by device
 
 **1. HiChip E3100 (`R36S V2.7 clone`) — full OS** ([full steps →](docs/INSTALL.md#hichip-e3100))
-- Updating an existing Arcadia card: plug it in and click **Update OS (Keep Data)**. It downloads `nzroot.img.gz` from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5), checks SHA-256, and keeps ROMs, saves, music, and photos.
-- First-time install / blank SD card: extract [`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Arcadia-OS.zip), place `nzroot.img` (extracted from [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5)) and `nzdata.img` (from [`v2.0`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0)) inside `card\nzeus\`, then run `install-new-card.bat` or `install.bat`. It reads your original card's `cubegm\Bubbles.scr` (or uses the built-in `rescue-board.scr` if you lost the original V2.7 card).
+- Updating an existing Arcadia card: plug it in and click **Update OS (Keep Data)**. It downloads `nzroot.img.gz` from [`v2.2` (Latest, `v2.2.3`)](https://github.com/mehuljain866/Project-Arcadia/releases/latest), checks SHA-256, shows live progress bars throughout download/extract/copy/verify, and keeps ROMs, saves, music, and photos.
+- First-time install / blank SD card: extract [`Arcadia-OS.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Arcadia-OS.zip), place `nzroot.img` (extracted from [`v2.2` Latest](https://github.com/mehuljain866/Project-Arcadia/releases/latest) or pinned [`v2.1.5`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.1.5)) and `nzdata.img` (from [`v2.0`](https://github.com/mehuljain866/Project-Arcadia/releases/tag/v2.0)) inside `card\nzeus\`, then run `install-new-card.bat` or `install.bat`. It reads your original card's `cubegm\Bubbles.scr` (or uses the built-in `rescue-board.scr` if you lost the original V2.7 card).
 - **R36SX V2.6 (unlocked bootloader, experimental — awaiting hardware test):** Same HiChip E3100 SoC, plain unwrapped [`vmlinux.uImage` + `avp.uImage` (`boot-v2.6-v2.1.5`)](https://github.com/mehuljain866/Project-Arcadia/releases/tag/boot-v2.6-v2.1.5), and an **open (unscrambled) FAT32 MBR**. Run [`ports/r36s-hichip/install-v26.bat`](ports/r36s-hichip/install-v26.bat) on a **spare blank FAT32 SD card** (reads `cubegm\Bubbles.scr` from your V2.6 stock card without modifying it). Do **not** scramble sector 0 or use V2.7's `advapi32.dll` on V2.6.
 
 **2. Allwinner A33 (`GA36-MB` & `RD36_V1.2` `TFGPT001`) — one-click overlay (zero SSH)** ([full steps →](docs/INSTALL.md#allwinner-a33))
 - Keep your working stock EmuELEC SD card (for a blank card, clone your stock backup `.img` first).
-- Extract [`Project-Arcadia-A33-Overlay-v2.1.6.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project-Arcadia-A33-Overlay-v2.1.6.zip) or click **Install Arcadia Port** in the Manager.
-- Double-click **`install-a33.bat`**. It lists only removable SD card drives, copies static ARMv7 binaries + `nano_j2me_libretro.so` + 10 native `.arc` games, and drops **`Project Arcadia.sh`** into `ports\`. On read-only squashfs rootfs (stock EmuELEC 4.7), it falls back to `/storage/arcadia`.
+- Extract [`Project-Arcadia-A33-Overlay-v2.2.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project-Arcadia-A33-Overlay-v2.2.zip) or click **Install Arcadia Port** in the Manager.
+- Double-click **`install-a33.bat`**. It lists only removable SD card drives, copies static ARMv7 binaries (`arcadia-home`, `arcadia-mirror`, `arcadia-screen`, `arcadia-taskmgr`) + `nano_j2me_libretro.so` + 10 native `.arc` games, and drops **`Project Arcadia.sh`** into `ports\`. On read-only squashfs rootfs (stock EmuELEC 4.7), it falls back to `/storage/arcadia`.
 - Boot the handheld and open **Ports -> Project Arcadia**. Your `script.bin`, kernel, and bootloader stay untouched.
 - Stock card unreadable on Windows? Back it up to an `.img` and run the read-only [`inspect-a33-img.bat`](ports/r36s-a33/inspect-a33-img.bat) to generate `a33-report.txt` (never click Format).
 
 **3. Rockchip RK3326 (`R36S / R36H`) — overlay** ([full steps →](docs/INSTALL.md#rockchip-rk3326))
 - Keep your existing ArkOS, AmberELEC, ROCKNIX, or Zenith SD card intact.
-- Extract [`Project-Arcadia-RK3326-Overlay-v2.1.6.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/download/v2.1.6/Project-Arcadia-RK3326-Overlay-v2.1.6.zip) (or click **Install Arcadia Port**), copy `r36s-rk3326/` to the console, and run `sudo sh install-overlay.sh`. Your panel `.dtb` stays untouched.
+- Extract [`Project-Arcadia-RK3326-Overlay-v2.2.zip`](https://github.com/mehuljain866/Project-Arcadia/releases/latest/download/Project-Arcadia-RK3326-Overlay-v2.2.zip) (or click **Install Arcadia Port**), copy `r36s-rk3326/` to the console, and run `sudo sh install-overlay.sh`. Your panel `.dtb` stays untouched.
 
 <details>
 <summary><strong>Do I need a .dtb, script.bin, or old OS card?</strong></summary>
@@ -113,9 +113,9 @@ Pick your chip in the **[Install Guide](docs/INSTALL.md)**, or download **[`Proj
   <img src="docs/screenshots/browser-format.png" width="32%" alt="Offline Browser bold, italic, underline, strikethrough, links, and headings">
 </p>
 
-## Windows Manager (`v2.2.1`)
+## Windows Manager (`v2.2.3`)
 
-Single portable WinForms executable built with .NET Framework 4.x. It checks for both App and OS updates without requiring an SD card plugged in.
+Single portable WinForms executable built with .NET Framework 4.x. It checks for both App and OS updates (`Major.Minor.Patch`) without requiring an SD card plugged in. Includes live progress bars across inline Admin card ops (`open-card.ps1` / `close-card.ps1`), cover syncing, and every `.bat` / `.ps1` helper script.
 
 <p align="center">
   <img src="docs/screenshots/manager-actions-light.png" width="49%" alt="Manager Actions tab in Light mode (HiChip E3100)">
@@ -136,8 +136,10 @@ Single portable WinForms executable built with .NET Framework 4.x. It checks for
 
 ## Features & systems
 
-- **Frontend (`src/arcadia-home/`):** Basic White, Basic Black, and Glow themes, Fit/Fill wallpapers, Favorites, playtime tracking, quick resume (`Y`), 3 save-state slots, PNG screenshots (`SELECT+L1`), sleep, and slide-to-power-off.
-- **Media & apps:** Music player (`.lrc` lyrics, cover art, seek), Photo Album, ArcadiaFlix offline shows/movies viewer, and offline `.arcweb` Browser (`Aa` Reading Mode).
+- **Frontend (`src/arcadia-home/`):** Basic White, Basic Black, and Glow themes, Fit/Fill wallpapers, Favorites, playtime tracking, quick resume (`Y`), 3 save-state slots, PNG screenshots (`SELECT+L1`), sleep, slide-to-power-off, **Search across all games** (magnifying glass beside USB; short-tap `SELECT`), and a toggleable **Loop Game Row (Wrap)** setting.
+- **Media & apps:** Music player (`.lrc` lyrics, cover art, seek, synced MPlayer `Vol-`), Photo Album, ArcadiaFlix offline shows/movies viewer, **Continue Watching** (persisted to SD storage at `/data/arcadia/video-resume.txt`), deduplicated `.mp4` scanning, **`SD:\arcadia\videos\`** + lightweight C **`arcadia-video-ctl`** hold-to-FWD/REW (replaces Python bridge), and offline `.arcweb` Browser (`Aa` Reading Mode).
+- **USB Live Mirror & 2nd Screen (`src/usb-display/`):** **`arcadia-mirror`** (`:7475`, toggle under Settings → USB) streams the live console screen at native resolution over USB using dirty-row RLE delta compression (`AMRF`/`AMRD`/`AMRU`, `0 B` when static) into the Manager's **`SCREEN`** tab with borderless **`FULLSCREEN` (`F11` / `Esc`)** and razor-sharp `NearestNeighbor` scaling — alongside **`arcadia-screen`** (`:7474`, PC → R36S 2nd screen + Stream Deck). *(Note: physical HDMI output on HiChip E3100 is not supported yet — no HDMI TX/PHY driver exists in `linux-hichip`.)*
+- **Fast covers & scripts:** 8-thread `fetch-covers.ps1` + GitHub tree-API box-art indexing + fuzzy region matching in `fetch-covers.ps1` and `sync-covers-usb.ps1`, plus live `Write-Progress` bars across all `.ps1` / `.bat` workflows (`update.ps1`, `ArcadiaCard.psm1`, `backup-card.ps1`, `fix-card.ps1`, `collect-logs.ps1`, `uninstall.ps1`).
 - **Emulators on HiChip E3100:** Built-in GBA, GBC, GB, NES, SNES, MD, SMS, GG, and PS1. Store adds PC Engine, Atari 2600/7800, WonderSwan, PICO-8, and 10 native C ports.
 - **Java ME (`.jar` / `.jad`):** Prebuilt **`nano_j2me_libretro.so`** cores (MIT, `lucinhu/nano_j2me`) for `mipsel` (MIPS32 JIT), `aarch64` (ARM64 JIT), and `armv7hf` (NEON).
 - **Shared PC & USB extras (HiChip E3100, Allwinner A33, RK3326):**
@@ -148,7 +150,7 @@ Single portable WinForms executable built with .NET Framework 4.x. It checks for
   - **Safe SHA-256 updaters** preserving ROMs, saves, music, and photos (`Update OS` on HiChip, `arcadia-update-overlay.sh` on A33 and RK3326)
   - **Moonlight streaming helpers (`arcadia-moonlight.sh`, also in Manager Store)** — `640×480@60` on RK3326 (`-platform rk` VPU), `640×480@30` CPU decode on A33, and experimental `640×360@30` (`1000 kbps`) on HiChip E3100 (requires `moonlight-embedded` on base OS; wired USB `arcadia-screen` `:7474` recommended on E3100)
   - *Kernel note:* USB gadget modes require `CONFIG_USB_CONFIGFS_F_FS` + a UDC controller on A33/RK3326 base OS kernels; MTP uses `umtprd` if installed.
-- **Multi-SoC extras:** Monotonic battery damper (`±1%` per 3 s tick), RTC auto-clock when `/dev/rtc0` is valid, and video playback fallback (`nzeus-video` -> `mpv` -> `ffplay` -> `mplayer`).
+- **Multi-SoC extras:** Monotonic battery damper (`±1%` per 3 s tick), RTC auto-clock when `/dev/rtc0` is valid, and video playback fallback (`arcadia-video` -> `nzeus-video` -> `mpv` -> `ffplay` -> `mplayer`).
 
 <details>
 <summary><strong>Build from source (Zig 0.13.0+ and csc.exe)</strong></summary>
@@ -190,7 +192,7 @@ Project-Arcadia/
 │   ├── platform/          # Hardware abstraction layer (hichip, rk3326, a33)
 │   ├── native-games/      # 10 pure-C /dev/fb0 games
 │   ├── usb-controller/    # Wired XInput / HID controller tools
-│   ├── usb-display/       # TCP :7474 USB 640x480 PC 2nd screen client
+│   ├── usb-display/       # TCP :7475 console->PC live mirror & :7474 PC->R36S 2nd screen
 │   └── system/            # HiChip scripts and fast-forward shim
 ├── ports/                 # r36s-hichip, r36s-a33, r36s-rk3326 overlays & binaries
 ├── more/                  # devices.json, version.json, HiChip installer scripts

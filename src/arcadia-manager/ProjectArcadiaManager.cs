@@ -16,9 +16,9 @@ using System.Reflection;
 [assembly: AssemblyCompany("Project Arcadia")]
 [assembly: AssemblyProduct("Project Arcadia Manager")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Project Arcadia (GNU GPLv3)")]
-[assembly: AssemblyVersion("2.2.2.0")]
-[assembly: AssemblyFileVersion("2.2.2.0")]
-[assembly: AssemblyInformationalVersion("2.2.2.0")]
+[assembly: AssemblyVersion("2.2.3.0")]
+[assembly: AssemblyFileVersion("2.2.3.0")]
+[assembly: AssemblyInformationalVersion("2.2.3.0")]
 
 namespace ProjectArcadiaManager
 {
@@ -411,10 +411,23 @@ namespace ProjectArcadiaManager
         private NumericUpDown _scrX, _scrY, _scrW, _scrH;
         private CheckBox _scrAutoChk;
         private NeoButton _scrDetectBtn, _scrCenterBtn, _scrStartBtn, _scrWinDispBtn, _scrFullBtn;
+        private NeoButton _scrModeMirrorBtn, _scrModeSecondBtn;
+        private NeoButton _mirDetectBtn, _mirStartBtn;
+        private Panel _scrModeBar, _mirPanel;
         private Label _scrStatusLbl, _scrInfoLbl, _scrIpLbl, _scrSrcLbl, _scrFpsLbl, _scrRegLbl;
-        private PictureBox _scrPrevPic, _scrFullPic;
+        private Label _mirInfoLbl, _mirIpLbl, _mirStatusLbl;
+        private TextBox _mirIpBox;
+        private CheckBox _mirAutoChk;
+        private SharpCanvas _scrPrevPic, _scrFullPic;
         private Form _scrFullForm;
         private System.Windows.Forms.Timer _scrAutoTimer;
+        private bool _scrMirrorMode = true;
+        private volatile bool _mirRunning = false;
+        private volatile bool _mirAutoProbing = false;
+        private readonly object _mirLock = new object();
+        private Bitmap _mirBmp;
+        private int[] _mirArgb;
+        private int _mirW, _mirH;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
@@ -2129,11 +2142,24 @@ namespace ProjectArcadiaManager
         private Panel BuildScreenPage()
         {
             Panel p = new Panel { Dock = DockStyle.Fill };
+
+            _scrModeBar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(2, 2, 2, 6) };
+            TableLayoutPanel modeGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            _scrModeMirrorBtn = new NeoButton { Text = "CONSOLE -> PC  (LIVE MIRROR :7475)", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0), ShadowOffset = 3, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
+            _scrModeSecondBtn = new NeoButton { Text = "PC -> CONSOLE  (2ND SCREEN :7474)", Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0), ShadowOffset = 3, Font = new Font("Segoe UI", 8.6f, FontStyle.Bold) };
+            _scrModeMirrorBtn.Click += (s, e) => SetScreenMode(true);
+            _scrModeSecondBtn.Click += (s, e) => SetScreenMode(false);
+            modeGrid.Controls.Add(_scrModeMirrorBtn, 0, 0);
+            modeGrid.Controls.Add(_scrModeSecondBtn, 1, 0);
+            _scrModeBar.Controls.Add(modeGrid);
+
             TableLayoutPanel grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54f));
 
-            _cardScrCfg = new NeoCard { Dock = DockStyle.Fill, HeaderText = "01  PC 2ND SCREEN  (640x480 USB)", Margin = new Padding(2, 0, 6, 4) };
+            _cardScrCfg = new NeoCard { Dock = DockStyle.Fill, HeaderText = "01  CONSOLE -> PC LIVE MIRROR  (USB)", Margin = new Padding(2, 0, 6, 4) };
             _scrInfoLbl = new Label
             {
                 Location = new Point(16, 36), Size = new Size(406, 40), Font = new Font("Segoe UI", 8.2f),
@@ -2186,11 +2212,35 @@ namespace ProjectArcadiaManager
             };
             _cardScrCfg.Controls.AddRange(new Control[] { _scrInfoLbl, _scrIpLbl, _scrIpBox, _scrDetectBtn, _scrSrcLbl, _scrSrcBox, _scrFpsLbl, _scrFpsBox, _scrRegLbl, _scrX, _scrY, _scrW, _scrH, _scrCenterBtn, _scrAutoChk, _scrStartBtn, _scrWinDispBtn, _scrStatusLbl });
 
-            _cardScrPrev = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  LIVE 640x480 PREVIEW", Margin = new Padding(6, 0, 2, 4) };
-            _scrPrevPic = new PictureBox
+            // Console -> PC Mirror panel (shares _cardScrCfg cleanly when active)
+            _mirPanel = new Panel { Location = new Point(10, 32), Size = new Size(418, 412) };
+            _mirInfoLbl = new Label
+            {
+                Location = new Point(6, 6), Size = new Size(404, 52), Font = new Font("Segoe UI", 8.4f),
+                UseMnemonic = false,
+                Text = "Mirrors your R36S screen live at native resolution over USB.\r\nOn R36S: Settings > USB > Mirror to PC (ON :7475).\r\nRuns in background so games & menus mirror cleanly!"
+            };
+            _mirIpLbl = new Label { Text = "Console USB IP:", Location = new Point(6, 68), AutoSize = true, Font = new Font("Segoe UI", 8.4f, FontStyle.Bold) };
+            _mirIpBox = new TextBox { Location = new Point(6, 86), Size = new Size(256, 25), Font = new Font("Consolas", 9.6f), BorderStyle = BorderStyle.FixedSingle, Text = "192.168.77.1" };
+            _mirDetectBtn = new NeoButton { Text = "DETECT IP", Size = new Size(138, 28), Location = new Point(272, 85), ShadowOffset = 3 };
+            _mirDetectBtn.Click += (s, e) => DetectConsoleUsbIpAsync();
+            _mirAutoChk = new CheckBox { Text = "Auto-connect when Console Mirror turns ON (:7475)", Location = new Point(6, 126), Size = new Size(404, 24), Checked = true, Font = new Font("Segoe UI", 8.3f, FontStyle.Bold) };
+            _mirStartBtn = new NeoButton { Text = "START CONSOLE MIRROR", Size = new Size(404, 48), Location = new Point(6, 162), ShadowOffset = 4, Font = new Font("Segoe UI", 9.4f, FontStyle.Bold) };
+            _mirStartBtn.Click += (s, e) => { if (_mirRunning) StopConsoleMirror(); else StartConsoleMirror(); };
+            _mirStatusLbl = new Label
+            {
+                Location = new Point(6, 224), Size = new Size(404, 170), Font = new Font("Consolas", 8.5f),
+                UseMnemonic = false,
+                Text = "Idle — waiting for R36S Mirror (:7475).\r\n\r\nPipeline:\r\n  * Native framebuffer resolution (no blur)\r\n  * Dirty-row RLE delta + raw fallback (AMRD/AMRF)\r\n  * TCP_NODELAY + single reusable Bitmap (no tearing)\r\n  * Sharp nearest-neighbor scaling in Fullscreen"
+            };
+            _mirPanel.Controls.AddRange(new Control[] { _mirInfoLbl, _mirIpLbl, _mirIpBox, _mirDetectBtn, _mirAutoChk, _mirStartBtn, _mirStatusLbl });
+            _cardScrCfg.Controls.Add(_mirPanel);
+
+            _cardScrPrev = new NeoCard { Dock = DockStyle.Fill, HeaderText = "02  LIVE NATIVE PREVIEW  (DOUBLE-CLICK = FULLSCREEN)", Margin = new Padding(6, 0, 2, 4) };
+            _scrPrevPic = new SharpCanvas
             {
                 Location = new Point(22, 48), Size = new Size(468, 351),
-                SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle,
+                BackColor = Color.Black, BorderStyle = BorderStyle.FixedSingle,
                 Cursor = Cursors.Hand
             };
             _scrPrevPic.DoubleClick += (s, e) => ToggleScreenFullscreen();
@@ -2199,21 +2249,54 @@ namespace ProjectArcadiaManager
             _cardScrPrev.Controls.Add(_scrPrevPic);
             _cardScrPrev.Controls.Add(_scrFullBtn);
 
-            // Auto-connect watcher (runs silently even before clicking SCREEN tab!)
-            _scrAutoTimer = new System.Windows.Forms.Timer { Interval = 2500 };
-            _scrAutoTimer.Tick += (s, e) => ProbeAutoConnectScreen();
+            // Auto-connect watcher (watches :7475 in Mirror mode, :7474 in 2nd Screen mode)
+            _scrAutoTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+            _scrAutoTimer.Tick += (s, e) =>
+            {
+                if (_scrMirrorMode) ProbeAutoConnectMirror();
+                else ProbeAutoConnectScreen();
+            };
             _scrAutoTimer.Start();
 
             grid.Controls.Add(_cardScrCfg, 0, 0);
             grid.Controls.Add(_cardScrPrev, 1, 0);
             p.Controls.Add(grid);
+            p.Controls.Add(_scrModeBar);
+            SetScreenMode(true);
             FormClosing += (s, e) =>
             {
                 _scrRunning = false;
+                _mirRunning = false;
                 if (_scrAutoTimer != null) _scrAutoTimer.Stop();
                 if (_scrFullForm != null && !_scrFullForm.IsDisposed) { _scrFullForm.Close(); }
             };
             return p;
+        }
+
+        private void SetScreenMode(bool mirror)
+        {
+            _scrMirrorMode = mirror;
+            if (mirror && _scrRunning) StopMirror();
+            if (!mirror && _mirRunning) StopConsoleMirror();
+            if (_mirPanel != null) _mirPanel.Visible = mirror;
+            foreach (Control c in new Control[] { _scrInfoLbl, _scrIpLbl, _scrIpBox, _scrDetectBtn, _scrSrcLbl, _scrSrcBox, _scrFpsLbl, _scrFpsBox, _scrRegLbl, _scrX, _scrY, _scrW, _scrH, _scrCenterBtn, _scrAutoChk, _scrStartBtn, _scrWinDispBtn, _scrStatusLbl })
+            {
+                if (c != null) c.Visible = !mirror;
+            }
+            if (_cardScrCfg != null)
+            {
+                _cardScrCfg.HeaderText = mirror ? "01  CONSOLE -> PC LIVE MIRROR  (USB :7475)" : "01  PC -> CONSOLE 2ND SCREEN  (USB :7474)";
+                _cardScrCfg.Invalidate();
+            }
+            if (_scrModeMirrorBtn != null && _scrModeSecondBtn != null)
+            {
+                _scrModeMirrorBtn.FillColor = mirror ? _th.Mint : _th.NeutralBtn;
+                _scrModeMirrorBtn.InkColor = mirror ? Color.FromArgb(17, 17, 17) : _th.Text;
+                _scrModeSecondBtn.FillColor = mirror ? _th.NeutralBtn : _th.Sky;
+                _scrModeSecondBtn.InkColor = mirror ? _th.Text : Color.FromArgb(17, 17, 17);
+                _scrModeMirrorBtn.Invalidate();
+                _scrModeSecondBtn.Invalidate();
+            }
         }
 
         private void ToggleScreenFullscreen()
@@ -2234,14 +2317,14 @@ namespace ProjectArcadiaManager
                 TopMost = true,
                 KeyPreview = true,
                 ShowInTaskbar = false,
-                Text = "Arcadia Screen"
+                Text = "Arcadia Mirror"
             };
-            var fp = new PictureBox
+            var fp = new SharpCanvas
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.Black,
-                SizeMode = PictureBoxSizeMode.Zoom,
-                Image = _scrPrevPic != null ? _scrPrevPic.Image : null
+                Image = _scrPrevPic != null ? _scrPrevPic.Image : null,
+                SyncLock = _mirLock
             };
             fp.DoubleClick += (s, e) => ff.Close();
             ff.KeyDown += (s, e) =>
@@ -2274,6 +2357,228 @@ namespace ProjectArcadiaManager
             }
             ff.Show(this);
             ff.Focus();
+        }
+
+        private void ProbeAutoConnectMirror()
+        {
+            if (_mirRunning || _mirAutoProbing || _mirAutoChk == null || !_mirAutoChk.Checked) return;
+            string curIp = _mirIpBox != null ? _mirIpBox.Text.Trim() : "";
+            _mirAutoProbing = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    string[] candidates = string.IsNullOrEmpty(curIp) ? new[] { "192.168.77.1", "192.168.7.2" } : new[] { curIp, "192.168.77.1", "192.168.7.2" };
+                    foreach (string ip in candidates)
+                    {
+                        try
+                        {
+                            using (var tc = new System.Net.Sockets.TcpClient())
+                            {
+                                var ar = tc.BeginConnect(ip, 7475, null, null);
+                                if (ar.AsyncWaitHandle.WaitOne(300) && tc.Connected)
+                                {
+                                    tc.EndConnect(ar);
+                                    BeginInvoke(new Action(() =>
+                                    {
+                                        if (!_mirRunning && _scrMirrorMode && _mirAutoChk.Checked)
+                                        {
+                                            _mirIpBox.Text = ip;
+                                            Log("[Mirror] Auto-detected R36S Live Mirror at " + ip + ":7475 — connecting!");
+                                            StartConsoleMirror();
+                                        }
+                                    }));
+                                    break;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                finally { _mirAutoProbing = false; }
+            });
+        }
+
+        private static bool ReadExact(Stream s, byte[] buf, int offset, int count)
+        {
+            int got = 0;
+            while (got < count)
+            {
+                int r = s.Read(buf, offset + got, count - got);
+                if (r <= 0) return false;
+                got += r;
+            }
+            return true;
+        }
+
+        private static int Rgb565ToPArgb(int p)
+        {
+            int r = (p >> 11) & 0x1F;
+            int g = (p >> 5) & 0x3F;
+            int b = p & 0x1F;
+            r = (r << 3) | (r >> 2);
+            g = (g << 2) | (g >> 4);
+            b = (b << 3) | (b >> 2);
+            return unchecked((int)0xFF000000u) | (r << 16) | (g << 8) | b;
+        }
+
+        private static bool DecodeRle565IntoArgb(byte[] pay, int start, int len, int[] dst, int dstOffset, int maxPx)
+        {
+            int ip = start, end = start + len, op = 0;
+            while (ip + 4 <= end)
+            {
+                int run = pay[ip] | (pay[ip + 1] << 8);
+                int px565 = pay[ip + 2] | (pay[ip + 3] << 8);
+                ip += 4;
+                if (run <= 0 || op + run > maxPx) return false;
+                int c = Rgb565ToPArgb(px565);
+                for (int i = 0; i < run; i++) dst[dstOffset + op++] = c;
+            }
+            return ip == end && op == maxPx;
+        }
+
+        private bool ApplyMirrorPacket(string magic, int w, int h, byte[] pay, int plen)
+        {
+            if (w <= 0 || h <= 0 || w > 1280 || h > 960) return false;
+            int total = w * h;
+            lock (_mirLock)
+            {
+                if (_mirBmp == null || _mirW != w || _mirH != h || _mirArgb == null || _mirArgb.Length != total)
+                {
+                    if (_mirBmp != null) _mirBmp.Dispose();
+                    _mirBmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    _mirArgb = new int[total];
+                    _mirW = w;
+                    _mirH = h;
+                }
+                if (magic == "AMRU")
+                {
+                    if (plen != total * 2) return false;
+                    for (int i = 0; i < total; i++)
+                        _mirArgb[i] = Rgb565ToPArgb(pay[i * 2] | (pay[i * 2 + 1] << 8));
+                }
+                else if (magic == "AMRF")
+                {
+                    if (!DecodeRle565IntoArgb(pay, 0, plen, _mirArgb, 0, total)) return false;
+                }
+                else if (magic == "AMRD")
+                {
+                    int ip = 0;
+                    while (ip + 4 <= plen)
+                    {
+                        int y = pay[ip] | (pay[ip + 1] << 8);
+                        int rl = pay[ip + 2] | (pay[ip + 3] << 8);
+                        ip += 4;
+                        if (y < 0 || y >= h || rl <= 0 || ip + rl > plen) return false;
+                        if (!DecodeRle565IntoArgb(pay, ip, rl, _mirArgb, y * w, w)) return false;
+                        ip += rl;
+                    }
+                    if (ip != plen) return false;
+                }
+                else return false;
+
+                var bd = _mirBmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                System.Runtime.InteropServices.Marshal.Copy(_mirArgb, 0, bd.Scan0, total);
+                _mirBmp.UnlockBits(bd);
+            }
+            return true;
+        }
+
+        private void StartConsoleMirror()
+        {
+            string ip = _mirIpBox.Text.Trim();
+            if (string.IsNullOrEmpty(ip))
+            {
+                MessageBox.Show("Enter the R36S USB IP address (shown on Settings > USB).", "IP Required");
+                return;
+            }
+            _mirRunning = true;
+            _mirStartBtn.Text = "STOP MIRROR";
+            _mirStartBtn.FillColor = _th.Coral;
+            _mirStartBtn.Invalidate();
+            _mirStatusLbl.Text = "Connecting to " + ip + ":7475 ...";
+
+            Task.Run(() =>
+            {
+                System.Net.Sockets.TcpClient cli = null;
+                try
+                {
+                    cli = new System.Net.Sockets.TcpClient();
+                    cli.NoDelay = true;
+                    cli.ReceiveBufferSize = 262144;
+                    cli.ReceiveTimeout = 4000;
+                    cli.Connect(ip, 7475);
+                    var ns = cli.GetStream();
+
+                    byte[] hdr = new byte[12];
+                    byte[] pay = new byte[1280 * 960 * 2];
+                    byte[] keyReq = System.Text.Encoding.ASCII.GetBytes("KEY\n");
+                    int frames = 0;
+                    long bytesWin = 0;
+                    var fpsSw = Stopwatch.StartNew();
+
+                    while (_mirRunning && cli.Connected)
+                    {
+                        if (!ReadExact(ns, hdr, 0, 12)) break;
+                        string magic = System.Text.Encoding.ASCII.GetString(hdr, 0, 4);
+                        int w = hdr[4] | (hdr[5] << 8);
+                        int h = hdr[6] | (hdr[7] << 8);
+                        uint ulen = (uint)(hdr[8] | (hdr[9] << 8) | (hdr[10] << 16) | (hdr[11] << 24));
+                        if (w <= 0 || h <= 0 || w > 1280 || h > 960 || ulen == 0 || ulen > (uint)pay.Length) break;
+                        int plen = (int)ulen;
+                        if (!ReadExact(ns, pay, 0, plen)) break;
+
+                        if (!ApplyMirrorPacket(magic, w, h, pay, plen))
+                        {
+                            try { ns.Write(keyReq, 0, keyReq.Length); } catch { break; }
+                            continue;
+                        }
+                        frames++;
+                        bytesWin += 12 + plen;
+
+                        BeginInvoke(new Action(() =>
+                        {
+                            Bitmap cur = _mirBmp;
+                            if (_scrPrevPic != null) { _scrPrevPic.SyncLock = _mirLock; _scrPrevPic.Image = cur; _scrPrevPic.Invalidate(); }
+                            if (_scrFullPic != null && !_scrFullPic.IsDisposed) { _scrFullPic.SyncLock = _mirLock; _scrFullPic.Image = cur; _scrFullPic.Invalidate(); }
+                        }));
+
+                        if (fpsSw.ElapsedMilliseconds >= 1000)
+                        {
+                            double sec = fpsSw.Elapsed.TotalSeconds;
+                            double curFps = frames / sec;
+                            double kbps = (bytesWin / 1024.0) / sec;
+                            string stat = string.Format("LIVE  {0}x{1}  ({2})\r\n{3:0.0} FPS  |  {4:0} KB/s\r\nPacket: {5}  |  TCP_NODELAY\r\n\r\nTip: Double-click the preview or press\r\nFULLSCREEN (F11 / Esc to exit).", w, h, ip, curFps, kbps, magic);
+                            frames = 0; bytesWin = 0; fpsSw.Restart();
+                            BeginInvoke(new Action(() => { if (_mirStatusLbl != null) _mirStatusLbl.Text = stat; }));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (_mirStatusLbl != null)
+                            _mirStatusLbl.Text = "Mirror stopped: " + ex.Message + "\r\nEnable R36S > Settings > USB > Mirror to PC.";
+                    }));
+                }
+                finally
+                {
+                    try { if (cli != null) cli.Close(); } catch { }
+                    BeginInvoke(new Action(StopConsoleMirror));
+                }
+            });
+        }
+
+        private void StopConsoleMirror()
+        {
+            _mirRunning = false;
+            if (_mirStartBtn != null)
+            {
+                _mirStartBtn.Text = "START CONSOLE MIRROR";
+                _mirStartBtn.FillColor = _th.Mint;
+                _mirStartBtn.Invalidate();
+            }
         }
 
         private void ProbeAutoConnectScreen()
@@ -2456,7 +2761,9 @@ namespace ProjectArcadiaManager
                 BeginInvoke(new Action(() =>
                 {
                     _scrIpBox.Text = found;
+                    if (_mirIpBox != null) _mirIpBox.Text = found;
                     _scrStatusLbl.Text = "Detected candidate USB IP: " + found + ":7474\r\nMake sure PC 2nd Screen is open on the R36S, then click START MIRROR.";
+                    if (_mirStatusLbl != null) _mirStatusLbl.Text = "Detected candidate USB IP: " + found + ":7475\r\nEnable R36S > Settings > USB > Mirror to PC, then click START.";
                 }));
             });
         }
@@ -2586,9 +2893,11 @@ namespace ProjectArcadiaManager
                                 int kb = plen / 1024;
                                 BeginInvoke(new Action(() =>
                                 {
+                                    if (_scrMirrorMode) return;
                                     Image oldImg = _scrPrevPic.Image;
                                     _scrPrevPic.Image = prevCopy;
-                                    if (_scrFullPic != null && !_scrFullPic.IsDisposed) _scrFullPic.Image = prevCopy;
+                                    _scrPrevPic.Invalidate();
+                                    if (_scrFullPic != null && !_scrFullPic.IsDisposed) { _scrFullPic.Image = prevCopy; _scrFullPic.Invalidate(); }
                                     if (oldImg != null) oldImg.Dispose();
                                     _scrStatusLbl.Text = "Streaming to " + ip + ":7474\r\n" + magic + " · " + kb + " KB/frame · Frame #" + frameCnt + " (" + fps + " FPS target)";
                                 }));
@@ -6143,6 +6452,29 @@ namespace ProjectArcadiaManager
                 _scrCenterBtn.FillColor = _th.NeutralBtn; _scrCenterBtn.InkColor = _th.Text;
                 if (_scrWinDispBtn != null) { _scrWinDispBtn.FillColor = _th.Sky; _scrWinDispBtn.InkColor = Color.FromArgb(17, 17, 17); _scrWinDispBtn.BorderColor = _th.Border; _scrWinDispBtn.ShadowColor = _th.Shadow; _scrWinDispBtn.Invalidate(); }
                 if (_scrFullBtn != null) { _scrFullBtn.FillColor = _th.Yellow; _scrFullBtn.InkColor = Color.FromArgb(17, 17, 17); _scrFullBtn.BorderColor = _th.Border; _scrFullBtn.ShadowColor = _th.Shadow; _scrFullBtn.Invalidate(); }
+                if (_scrModeBar != null) _scrModeBar.BackColor = _th.Bg;
+                if (_scrModeMirrorBtn != null && _scrModeSecondBtn != null)
+                {
+                    _scrModeMirrorBtn.FillColor = _scrMirrorMode ? _th.Mint : _th.NeutralBtn;
+                    _scrModeMirrorBtn.InkColor = _scrMirrorMode ? Color.FromArgb(17, 17, 17) : _th.Text;
+                    _scrModeSecondBtn.FillColor = _scrMirrorMode ? _th.NeutralBtn : _th.Sky;
+                    _scrModeSecondBtn.InkColor = _scrMirrorMode ? _th.Text : Color.FromArgb(17, 17, 17);
+                    foreach (NeoButton mb in new[] { _scrModeMirrorBtn, _scrModeSecondBtn })
+                    { mb.BorderColor = _th.Border; mb.ShadowColor = _th.Shadow; mb.Invalidate(); }
+                }
+                if (_mirPanel != null)
+                {
+                    _mirPanel.BackColor = _th.Card;
+                    _mirInfoLbl.ForeColor = _th.Text; _mirInfoLbl.BackColor = _th.Card;
+                    _mirIpLbl.ForeColor = _th.Text; _mirIpLbl.BackColor = _th.Card;
+                    _mirStatusLbl.ForeColor = _th.Text; _mirStatusLbl.BackColor = _th.Card;
+                    _mirIpBox.BackColor = _th.LogBg; _mirIpBox.ForeColor = _th.Text;
+                    _mirAutoChk.ForeColor = _th.Text; _mirAutoChk.BackColor = _th.Card;
+                    _mirDetectBtn.FillColor = _th.Yellow; _mirDetectBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    _mirStartBtn.FillColor = _mirRunning ? _th.Coral : _th.Mint; _mirStartBtn.InkColor = Color.FromArgb(17, 17, 17);
+                    foreach (NeoButton mb in new[] { _mirDetectBtn, _mirStartBtn })
+                    { mb.BorderColor = _th.Border; mb.ShadowColor = _th.Shadow; mb.Invalidate(); }
+                }
                 if (_scrAutoChk != null) { _scrAutoChk.ForeColor = _th.Text; _scrAutoChk.BackColor = _th.Card; }
                 foreach (NeoButton sb in new[] { _scrStartBtn, _scrDetectBtn, _scrCenterBtn })
                 { sb.BorderColor = _th.Border; sb.ShadowColor = _th.Shadow; sb.Invalidate(); }
@@ -7051,6 +7383,59 @@ namespace ProjectArcadiaManager
             if (InvokeRequired) { Invoke((Action)(() => Log(line))); return; }
             _logBox.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line + Environment.NewLine);
             _logBox.ScrollToCaret();
+        }
+    }
+
+    class SharpCanvas : Control
+    {
+        public Image Image;
+        public object SyncLock;
+        public BorderStyle BorderStyle = BorderStyle.None;
+
+        public SharpCanvas()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+            UpdateStyles();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighSpeed;
+
+            Image img = Image;
+            if (img != null)
+            {
+                object lk = SyncLock;
+                if (lk != null)
+                {
+                    lock (lk) { DrawFit(g, img); }
+                }
+                else
+                {
+                    DrawFit(g, img);
+                }
+            }
+            if (BorderStyle == BorderStyle.FixedSingle)
+            {
+                using (var pen = new Pen(Color.FromArgb(64, 64, 64)))
+                    g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+        }
+
+        private void DrawFit(Graphics g, Image img)
+        {
+            int iw = img.Width, ih = img.Height;
+            if (iw <= 0 || ih <= 0 || Width <= 0 || Height <= 0) return;
+            float scale = Math.Min((float)Width / iw, (float)Height / ih);
+            int dw = Math.Max(1, (int)Math.Round(iw * scale));
+            int dh = Math.Max(1, (int)Math.Round(ih * scale));
+            int dx = (Width - dw) / 2;
+            int dy = (Height - dh) / 2;
+            g.DrawImage(img, dx, dy, dw, dh);
         }
     }
 

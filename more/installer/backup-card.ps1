@@ -165,9 +165,11 @@ try {
                 $bars = [int](($pct * 24) / 100)
                 $bar = ("#" * $bars) + ("-" * (24 - $bars))
                 Write-Host -NoNewline ("`r  Backup [{0}] {1,3}%  ({2:N2}/{3:N2} GiB @ {4:N1} MB/s)   " -f $bar, $pct, ([double]$copied / 1GB), ([double]$totalBytes / 1GB), $mbps)
+                Write-Progress -Activity "Backing up SD card (read-only)" -Status ("{0}% ({1:N2}/{2:N2} GiB @ {3:N1} MB/s)" -f $pct, ([double]$copied / 1GB), ([double]$totalBytes / 1GB), $mbps) -PercentComplete $pct
             }
         }
         Write-Host ""
+        Write-Progress -Activity "Backing up SD card (read-only)" -Completed
         $out.Flush()
     } catch {
         $out.Dispose(); $out = $null

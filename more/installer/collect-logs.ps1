@@ -39,7 +39,10 @@ $destBase = if (Test-Path -LiteralPath (Join-Path $release "card")) {
 $dest = Join-Path $destBase ("arcadia-logs-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 Write-Host ""
 Write-Host ("Copying Project Arcadia logs from: {0}, {1:N1} GB" -f $card.FriendlyName, ($card.SizeBytes / 1GB))
-Finish (Invoke-ArcadiaCollectLogs -Number $card.Number -Dest $dest)
+Write-Progress -Activity "Collecting Arcadia Logs" -Status "Opening card & copying logs..." -PercentComplete 50
+$res = Invoke-ArcadiaCollectLogs -Number $card.Number -Dest $dest
+Write-Progress -Activity "Collecting Arcadia Logs" -Completed
+Finish $res
 } catch {
     Finish "Something went wrong: $($_.Exception.Message) Put the card back in the card reader (if it was taken out) and run collect-logs.bat again."
 }

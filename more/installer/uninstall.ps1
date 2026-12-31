@@ -39,7 +39,10 @@ Write-Host ("The console's own system will come back on: {0}, {1:N1} GB" -f $car
 $ok = Read-Host "Type Y and press Enter to start"
 if ($ok -ne "Y" -and $ok -ne "y") { Finish "Nothing was changed." }
 $del = Read-Host "Also delete your Project Arcadia files and settings (nzeus/nzdata.img)? Type DELETE to delete them, or just press Enter to keep them"
-Finish (Invoke-ArcadiaUninstall -Number $card.Number -DeleteData:($del -eq "DELETE"))
+Write-Progress -Activity "Restoring Stock System" -Status "Restoring stock boot files & locking card..." -PercentComplete 50
+$res = Invoke-ArcadiaUninstall -Number $card.Number -DeleteData:($del -eq "DELETE")
+Write-Progress -Activity "Restoring Stock System" -Completed
+Finish $res
 } catch {
     Finish "Something went wrong: $($_.Exception.Message) Put the card back in the card reader (if it was taken out) and run uninstall.bat again."
 }

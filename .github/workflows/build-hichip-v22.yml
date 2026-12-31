@@ -30,6 +30,7 @@ jobs:
           mkdir -p "$OUT"
           zig cc -target mipsel-linux-musl -static -O2 -s -Isrc/arcadia-home src/arcadia-home/arcadia_home.c -lm -lpthread -o "$OUT/arcadia-home"
           zig cc -target mipsel-linux-musl -static -O2 -s src/usb-display/arcadia_screen.c -o "$OUT/arcadia-screen"
+          zig cc -target mipsel-linux-musl -static -O2 -s -Wall -Wextra -Werror src/usb-display/arcadia_mirror.c -o "$OUT/arcadia-mirror"
           zig cc -target mipsel-linux-musl -static -O2 -s src/task-manager/arcadia_taskmgr.c -lm -o "$OUT/arcadia-taskmgr"
           zig cc -target mipsel-linux-musl -static -Os -s -Wall -Wextra -Werror src/n64-lab/n64_watchdog.c -o "$OUT/n64-watchdog"
           zig cc -target mipsel-linux-musl -static -Os -s -Wall -Wextra -Werror src/system/arcadia_video_ctl.c -o "$OUT/arcadia-video-ctl"
@@ -84,6 +85,13 @@ jobs:
             fi
           done
 
+          # Install low-latency Console -> PC mirror daemon (TCP :7475, USB-only bind)
+          sudo mkdir -p "$MNT/usr/local/sbin"
+          sudo cp "/tmp/v22-bins/arcadia-mirror" "$MNT/usr/local/sbin/arcadia-mirror"
+          sudo chmod 0755 "$MNT/usr/local/sbin/arcadia-mirror"
+          sudo chown 0:0 "$MNT/usr/local/sbin/arcadia-mirror"
+          echo "Installed: $MNT/usr/local/sbin/arcadia-mirror" | tee -a "$REPORT"
+
           # Install N64-only lightweight SELECT+START watchdog & zero-Python video control bridge
           sudo mkdir -p "$MNT/usr/local/bin"
           sudo cp "/tmp/v22-bins/n64-watchdog" "$MNT/usr/local/bin/n64-watchdog"
@@ -118,12 +126,12 @@ jobs:
           fi
 
           # Update version markers cleanly
-          echo "2.2.2" | sudo tee "$MNT/etc/arcadia-version" >/dev/null
+          echo "2.2.3" | sudo tee "$MNT/etc/arcadia-version" >/dev/null
           sudo chmod 0644 "$MNT/etc/arcadia-version"
 
           # Ensure N64/DS/DC/PSP/32X core dirs exist if /usr/local/share/arcadia is present
           sudo mkdir -p "$MNT/usr/local/share/arcadia"
-          echo "2.2.2" | sudo tee "$MNT/usr/local/share/arcadia/VERSION" >/dev/null
+          echo "2.2.3" | sudo tee "$MNT/usr/local/share/arcadia/VERSION" >/dev/null
 
           # Disk space check after injection
           df -h "$MNT" | tee -a "$REPORT"

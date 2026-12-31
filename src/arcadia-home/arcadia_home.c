@@ -4088,7 +4088,7 @@ static int settings_row_count(int cat) {
         case SET_THEME:   return 5; /* Basic White, Basic Black, OLED Glow, Ambient Glow, Loop Game Row */
         case SET_DISPLAY: return 6; /* Brightness, Volume, Speaker, Screen Off, Sleep Auto-Off, Wallpaper */
         case SET_TIME:    return 7; /* Day, Month, Year, Hour, Min, TZ, Show Clock */
-        case SET_USB:     return 4; /* MTP, USB Host/PC, PC 2nd Screen, Bluetooth Controller */
+        case SET_USB:     return 5; /* MTP, USB Host/PC, PC 2nd Screen, Bluetooth Controller, Mirror to PC */
         case SET_STORAGE: return 1; /* zram toggle */
         case SET_ABOUT:   return 1; /* Launch Desktop */
         case SET_POWER:   return 3; /* Restart UI, Reboot, Power Off */
@@ -4262,34 +4262,46 @@ static void render_settings(const Theme *th) {
                  (!g_usb_host_mode && g_usb_pc_conn) ? " - Connected!" : "");
         draw_text_sz(px, 118, line, 1, g_usb_pc_conn ? th->accent : th->text, 255);
 
-        for (int i = 0; i < 4; i++) {
-            int ry = 142 + i * 44;
-            int sel = (g_set_in_pane && g_set_row == i);
-            fill_rrect(px, ry, pw, 38, 6, th->circle, 255);
-            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 42, 7, 3, pulse, 255);
-            if (i == 0) {
-                draw_text_sz(px + 16, ry + 10, "MTP File Transfer", 1, th->text, 255);
-                const char *st = g_usb_mtp_on ? "ON" : "OFF";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
-            } else if (i == 1) {
-                draw_text_sz(px + 16, ry + 10, "USB-C Port Mode", 1, th->text, 255);
-                const char *st = g_usb_host_mode ? "Host (KB/Mouse)" : "PC (MTP)";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, th->accent, 255);
-            } else if (i == 2) {
-                draw_text_sz(px + 16, ry + 10, "PC 2nd Screen (640x480)", 1, th->text, 255);
-                const char *st = "Launch";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, th->accent, 255);
-            } else {
-                draw_text_sz(px + 16, ry + 10, "Bluetooth Controller (Pair)", 1, th->text, 255);
-                const char *st = g_has_bt ? "Ready" : "No BT";
-                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 10, st, 1, g_has_bt ? th->accent : th->muted, 255);
+        int mirror_on = 0;
+        {
+            FILE *mf = fopen("/run/arcadia-mirror.pid", "r");
+            if (mf) {
+                long mp = 0;
+                if (fscanf(mf, "%ld", &mp) == 1 && mp > 1 && kill((pid_t)mp, 0) == 0) mirror_on = 1;
+                fclose(mf);
             }
         }
-        draw_text_sz(px, 326, "2xFN outside Controller opens Wireless & BT settings.", 0, th->muted, 255);
-        draw_text_sz(px, 348, "2nd Screen mirrors PC over USB via Manager SCREEN tab.", 0, th->muted, 255);
-        snprintf(line, sizeof line, "Wi-Fi: %s  |  BT: %s  |  USB IP: %s:7474",
+        for (int i = 0; i < 5; i++) {
+            int ry = 138 + i * 40;
+            int sel = (g_set_in_pane && g_set_row == i);
+            fill_rrect(px, ry, pw, 34, 6, th->circle, 255);
+            if (sel) stroke_rrect(px - 2, ry - 2, pw + 4, 38, 7, 3, pulse, 255);
+            if (i == 0) {
+                draw_text_sz(px + 16, ry + 8, "MTP File Transfer", 1, th->text, 255);
+                const char *st = g_usb_mtp_on ? "ON" : "OFF";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 8, st, 1, g_usb_mtp_on ? th->accent : th->muted, 255);
+            } else if (i == 1) {
+                draw_text_sz(px + 16, ry + 8, "USB-C Port Mode", 1, th->text, 255);
+                const char *st = g_usb_host_mode ? "Host (KB/Mouse)" : "PC (MTP)";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 8, st, 1, th->accent, 255);
+            } else if (i == 2) {
+                draw_text_sz(px + 16, ry + 8, "PC 2nd Screen (PC -> R36S)", 1, th->text, 255);
+                const char *st = "Launch";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 8, st, 1, th->accent, 255);
+            } else if (i == 3) {
+                draw_text_sz(px + 16, ry + 8, "Bluetooth Controller (Pair)", 1, th->text, 255);
+                const char *st = g_has_bt ? "Ready" : "No BT";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 8, st, 1, g_has_bt ? th->accent : th->muted, 255);
+            } else {
+                draw_text_sz(px + 16, ry + 8, "Mirror to PC (R36S -> PC)", 1, th->text, 255);
+                const char *st = mirror_on ? "ON :7475" : "OFF";
+                draw_text_sz(px + pw - 18 - text_width_sz(st, 1), ry + 8, st, 1, mirror_on ? th->accent : th->muted, 255);
+            }
+        }
+        draw_text_sz(px, 344, "Mirror streams live native screen over USB to Manager.", 0, th->muted, 255);
+        snprintf(line, sizeof line, "Wi-Fi: %s  |  BT: %s  |  USB IP: %s:7475",
                  g_has_wifi ? "ON" : "No", g_has_bt ? "ON" : "No", g_usb_ip[0] ? g_usb_ip : "auto");
-        draw_text_sz(px, 374, line, 0, th->muted, 255);
+        draw_text_sz(px, 368, line, 0, th->muted, 255);
     } else if (g_set_cat == SET_STORAGE) {
         struct statvfs sv;
         char b[96];
@@ -7757,6 +7769,28 @@ static void handle_key_ex(int code, int down, int is_repeat) {
                                 run_usb_cmd_async(ucmd, "Switching back to PC (MTP) mode...");
                                 g_usb_host_mode = 0;
                             }
+                        } else if (g_set_row == 4) {
+                            long mp = 0;
+                            FILE *mf = fopen("/run/arcadia-mirror.pid", "r");
+                            if (mf) { if (fscanf(mf, "%ld", &mp) != 1) mp = 0; fclose(mf); }
+                            if (mp > 1 && kill((pid_t)mp, 0) == 0) {
+                                kill((pid_t)mp, SIGTERM);
+                                unlink("/run/arcadia-mirror.pid");
+                                show_toast("Mirror to PC stopped");
+                            } else {
+                                const char *mbin = (access("/usr/local/sbin/arcadia-mirror", X_OK) == 0)
+                                    ? "/usr/local/sbin/arcadia-mirror"
+                                    : (access("/usr/local/bin/arcadia-mirror", X_OK) == 0 ? "/usr/local/bin/arcadia-mirror" : NULL);
+                                if (mbin) {
+                                    char mcmd[220];
+                                    snprintf(mcmd, sizeof mcmd, "%s 7475 >/run/arcadia-mirror.log 2>&1 &", mbin);
+                                    int rc = system(mcmd); (void)rc;
+                                    show_toast("Mirror to PC ON (:7475) — open Manager SCREEN tab");
+                                } else {
+                                    show_notice_fb("Missing arcadia-mirror", "Update OS to enable live Mirror to PC", 2200);
+                                }
+                            }
+                            g_need_full_redraw = 1;
                         } else if (g_set_row == 3) {
                             const char *btsh = find_arcadia_script("arcadia-bt-pad.sh", "/usr/local/bin/arcadia-bt-pad.sh");
                             if (g_has_bt && access(btsh, F_OK) == 0) {
