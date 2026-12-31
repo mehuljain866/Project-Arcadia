@@ -38,6 +38,7 @@
 #define HOLD_MS      120u
 #define TERM_GRACE_MS 1500u
 
+#ifndef N64WD_SELFTEST
 static volatile sig_atomic_t g_got_sig = 0;
 
 static void on_sig(int s) { g_got_sig = (sig_atomic_t)s; }
@@ -123,6 +124,7 @@ static void usage(const char *prog) {
         "N64-only lightweight watchdog: frees arcadia-home RSS while keeping SELECT+START exit.\n",
         prog);
 }
+#endif
 
 /* Pure chord hold check (shared with self-test). */
 int n64wd_chord_triggered(int sel_held, int start_held, uint64_t tnow, uint64_t *chord_start_ms) {
