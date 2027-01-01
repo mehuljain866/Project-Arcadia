@@ -372,8 +372,8 @@ code {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 .shot:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--shadow); }
-.shot img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
-.shot.contain img { object-fit: contain; background: var(--bg); padding: 8px; }
+.shot img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.shot.contain img { object-fit: contain; background: var(--bg); padding: 0; }
 .shot.contain.dark-frame img { background: #141418; }
 .shot figcaption {
   padding: 10px 12px;
