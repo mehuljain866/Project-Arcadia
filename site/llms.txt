@@ -35,10 +35,11 @@ Current project version: v2.2.3. Current Windows Manager version: v2.2.3.
 - [GitHub Pages Website](https://mehuljain866.github.io/Project-Arcadia/): Project overview, interactive game transfer workflow, shortcut simulator, and screenshots.
 - [Latest Release Downloads](https://github.com/mehuljain866/Project-Arcadia/releases/latest): Contains `Project.Arcadia.Manager.exe` (v2.2.3), `Arcadia-OS-Guide.pdf`, `Arcadia-OS.zip`, `nzroot.img.gz`, `nzroot.img.sha256`, and `nzdata.img`.
 - [Two-Page PDF Manual](https://github.com/mehuljain866/Project-Arcadia/blob/main/Arcadia-OS-Guide.pdf): Printable vertical R36S button diagram and shortcut sheet.
+- [Dev.to Write-Up](https://dev.to/mehuljain866/building-a-pure-c-linux-os-and-software-fast3d-pipeline-for-a-128-mb-mips-r36s-clone-ajj): Technical article on building Arcadia OS and N64 LAB for 128 MB MIPS R36S clones.
 - [Full AI Context](https://mehuljain866.github.io/Project-Arcadia/llms-full.txt): Detailed specifications, installation steps, controls, and FAQs.
 
 ## Author & Related Projects
-- Author: **Mehul Jain** ([@mehuljain866](https://github.com/mehuljain866), [portfolio](https://mehuljain866.github.io/), [LinkedIn](https://www.linkedin.com/in/mehul-jain-9ba9a1361/), [X](https://x.com/MehulJain1024))
+- Author: **Mehul Jain** ([@mehuljain866](https://github.com/mehuljain866), [portfolio](https://mehuljain866.github.io/), [DEV](https://dev.to/mehuljain866), [LinkedIn](https://www.linkedin.com/in/mehul-jain-9ba9a1361/), [X](https://x.com/MehulJain1024))
 - [Pixel-NAS](https://github.com/mehuljain866/Pixel-NAS) ([site](https://mehuljain866.github.io/Pixel-NAS/))
 - [BitStream](https://github.com/mehuljain866/BitStream)
 - [MemWault](https://github.com/mehuljain866/MemWault)
